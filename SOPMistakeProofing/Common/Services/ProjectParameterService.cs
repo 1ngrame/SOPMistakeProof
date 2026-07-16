@@ -1,0 +1,234 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Windows.Forms;
+using SOPMistakeProofing.DAL;
+using SOPMistakeProofing.Common.Models;
+
+namespace SOPMistakeProofing.Common.Services
+{
+    /// <summary>
+    /// 项目参数持久化服务。
+    /// 负责项目目录、项目清单以及项目参数文件的读写。
+    /// </summary>
+    public static class ProjectManagerService
+    {
+        private const string ProjectCatalogRelativePath = "Config\\Projects.json";
+        private const string ProjectRootRelativePath = "Projects";
+        private const string DefaultProjectName = "默认项目";
+        private const string ProjectParameterFileName = "ProjectParameters.json";
+
+        public static ProjectCatalog LoadCatalog()
+        {
+            var filePath = GetCatalogPath();
+            var catalog = File.Exists(filePath) ? XmlHelper.LoadObjFromJson<ProjectCatalog>(filePath) : null;
+            if (catalog == null)
+            {
+                catalog = CreateDefaultCatalog();
+            }
+
+            if (catalog.Projects == null)
+            {
+                catalog.Projects = new System.Collections.Generic.List<ProjectProfile>();
+            }
+
+            if (catalog.Projects.Count == 0)
+            {
+                catalog.Projects.Add(CreateDefaultProject());
+            }
+
+            foreach (var project in catalog.Projects)
+            {
+                if (string.IsNullOrWhiteSpace(project.FolderName))
+                {
+                    project.FolderName = BuildProjectFolderName(project.ProjectName);
+                }
+
+                EnsureProjectDirectory(project);
+            }
+
+            if (!catalog.Projects.Any(item => string.Equals(item.ProjectName, catalog.CurrentProjectName, StringComparison.OrdinalIgnoreCase)))
+            {
+                catalog.CurrentProjectName = catalog.Projects[0].ProjectName;
+            }
+
+            SaveCatalog(catalog);
+            return catalog;
+        }
+
+        public static void SaveCatalog(ProjectCatalog catalog)
+        {
+            var filePath = GetCatalogPath();
+            var directory = Path.GetDirectoryName(filePath);
+            if (!string.IsNullOrWhiteSpace(directory) && !Directory.Exists(directory))
+            {
+                Directory.CreateDirectory(directory);
+            }
+
+            XmlHelper.SaveObjToJson(catalog, filePath);
+        }
+
+        public static string GetCurrentProjectName()
+        {
+            return LoadCatalog().CurrentProjectName;
+        }
+
+        public static string GetProjectDirectory(string projectName)
+        {
+            var catalog = LoadCatalog();
+            var project = catalog.Projects.FirstOrDefault(item => string.Equals(item.ProjectName, projectName, StringComparison.OrdinalIgnoreCase));
+            var folderName = project == null ? BuildProjectFolderName(projectName) : project.FolderName;
+            return BuildProjectDirectory(folderName);
+        }
+
+        public static void EnsureProjectDirectory(ProjectProfile project)
+        {
+            var folderName = string.IsNullOrWhiteSpace(project.FolderName) ? BuildProjectFolderName(project.ProjectName) : project.FolderName;
+            var projectDirectory = BuildProjectDirectory(folderName);
+            Directory.CreateDirectory(projectDirectory);
+            Directory.CreateDirectory(Path.Combine(projectDirectory, "Config"));
+            Directory.CreateDirectory(Path.Combine(projectDirectory, "Images"));
+        }
+
+        public static string BuildProjectFolderName(string projectName)
+        {
+            if (string.IsNullOrWhiteSpace(projectName))
+            {
+                return "Project";
+            }
+
+            var invalidChars = Path.GetInvalidFileNameChars();
+            var builder = new StringBuilder(projectName.Length);
+            foreach (var item in projectName)
+            {
+                builder.Append(invalidChars.Contains(item) ? '_' : item);
+            }
+
+            return builder.ToString().Trim().TrimEnd('.');
+        }
+
+        public static ProjectParameters LoadProjectParameters(string projectName)
+        {
+            var filePath = GetProjectParameterFilePath(projectName);
+            var parameters = File.Exists(filePath) ? XmlHelper.LoadObjFromJson<ProjectParameters>(filePath) : null;
+            if (parameters == null)
+            {
+                parameters = CreateDefaultParameters();
+                MigrateLegacyConfig(projectName, parameters);
+                SaveProjectParameters(projectName, parameters);
+            }
+
+            if (parameters.ProductionConfig == null)
+            {
+                parameters.ProductionConfig = new ProductionConfig();
+            }
+
+            if (parameters.CameraConfig == null)
+            {
+                parameters.CameraConfig = new HikCameraParameterInfo();
+            }
+
+            if (parameters.SopActions == null)
+            {
+                parameters.SopActions = new System.Collections.Generic.List<SopActionItem>();
+            }
+
+            return parameters;
+        }
+
+        public static void SaveProjectParameters(string projectName, ProjectParameters parameters)
+        {
+            var filePath = GetProjectParameterFilePath(projectName);
+            var directory = Path.GetDirectoryName(filePath);
+            if (!string.IsNullOrWhiteSpace(directory) && !Directory.Exists(directory))
+            {
+                Directory.CreateDirectory(directory);
+            }
+
+            XmlHelper.SaveObjToJson(parameters, filePath);
+        }
+
+        public static void UpdateProjectParameters(string projectName, Action<ProjectParameters> updater)
+        {
+            var parameters = LoadProjectParameters(projectName);
+            updater(parameters);
+            SaveProjectParameters(projectName, parameters);
+        }
+
+        public static string GetProjectParameterFilePath(string projectName)
+        {
+            return Path.Combine(GetProjectDirectory(projectName), "Config", ProjectParameterFileName);
+        }
+
+        private static ProjectCatalog CreateDefaultCatalog()
+        {
+            return new ProjectCatalog
+            {
+                CurrentProjectName = DefaultProjectName,
+                Projects = new System.Collections.Generic.List<ProjectProfile> { CreateDefaultProject() }
+            };
+        }
+
+        private static ProjectProfile CreateDefaultProject()
+        {
+            return new ProjectProfile
+            {
+                ProjectName = DefaultProjectName,
+                Description = "系统默认项目",
+                CreatedTime = DateTime.Now,
+                FolderName = BuildProjectFolderName(DefaultProjectName)
+            };
+        }
+
+        private static ProjectParameters CreateDefaultParameters()
+        {
+            return new ProjectParameters();
+        }
+
+        private static string GetCatalogPath()
+        {
+            return Path.Combine(Application.StartupPath, ProjectCatalogRelativePath);
+        }
+
+        private static string BuildProjectDirectory(string folderName)
+        {
+            return Path.Combine(Application.StartupPath, ProjectRootRelativePath, folderName);
+        }
+
+        private static void MigrateLegacyConfig(string projectName, ProjectParameters parameters)
+        {
+            var projectConfigDirectory = Path.Combine(GetProjectDirectory(projectName), "Config");
+            var legacySopPath = Path.Combine(projectConfigDirectory, "SopActions.json");
+            var legacyProductPath = Path.Combine(projectConfigDirectory, "ProductConfig.json");
+            var legacyCameraPath = Path.Combine(projectConfigDirectory, "CameraConfig.json");
+
+            if (File.Exists(legacySopPath))
+            {
+                var actions = XmlHelper.LoadObjFromJson<System.Collections.Generic.List<SopActionItem>>(legacySopPath);
+                if (actions != null)
+                {
+                    parameters.SopActions = actions;
+                }
+            }
+
+            if (File.Exists(legacyProductPath))
+            {
+                var productionConfig = XmlHelper.LoadObjFromJson<ProductionConfig>(legacyProductPath);
+                if (productionConfig != null)
+                {
+                    parameters.ProductionConfig = productionConfig;
+                }
+            }
+
+            if (File.Exists(legacyCameraPath))
+            {
+                var cameraConfig = XmlHelper.LoadObjFromJson<HikCameraParameterInfo>(legacyCameraPath);
+                if (cameraConfig != null)
+                {
+                    parameters.CameraConfig = cameraConfig;
+                }
+            }
+        }
+    }
+}
