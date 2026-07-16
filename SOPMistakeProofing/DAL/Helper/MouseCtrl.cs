@@ -13,12 +13,14 @@ namespace SOPMistakeProofing.DAL
         /// </summary>
         public static MouseCtrl AttachTo(PictureBox pb)
         {
+            var originalDock = pb.Dock;
             var mc = new MouseCtrl(pb, pb.Location, pb.ClientSize)
             {
                 //BackColor = Color.Black,
                 pbSizeMode = PictureBoxSizeMode.StretchImage,
                 pbLayout = ImageLayout.Stretch
             };
+            pb.Dock = originalDock;
 
             // 内部注册控件自身的鼠标事件（如果有此方法）
             mc.RegisterEvent();
@@ -208,6 +210,48 @@ namespace SOPMistakeProofing.DAL
                     }
                 }
             }
+        }
+
+        /// <summary>用于平移图像的鼠标按键，默认保持左键。</summary>
+        public MouseButtons TranslateButton
+        {
+            get { return _translateBtn; }
+            set { _translateBtn = value; }
+        }
+
+        /// <summary>将PictureBox客户区坐标转换为原始图像坐标。</summary>
+        public bool TryClientToImage(Point clientPoint, out PointF imagePoint)
+        {
+            imagePoint = PointF.Empty;
+            if (_zoomMatrix == null || !_zoomMatrix.IsInvertible)
+            {
+                return false;
+            }
+
+            using (var inverse = _zoomMatrix.Clone())
+            {
+                inverse.Invert();
+                var points = new[] { new PointF(clientPoint.X, clientPoint.Y) };
+                inverse.TransformPoints(points);
+                imagePoint = points[0];
+            }
+
+            return imagePoint.X >= 0 && imagePoint.Y >= 0 && imagePoint.X <= _imgWidth && imagePoint.Y <= _imgHeight;
+        }
+
+        /// <summary>将原始图像坐标转换为PictureBox客户区坐标。</summary>
+        public PointF ImageToClient(PointF imagePoint)
+        {
+            var points = new[] { imagePoint };
+            _zoomMatrix.TransformPoints(points);
+            return points[0];
+        }
+
+        public RectangleF ImageToClient(Rectangle imageRectangle)
+        {
+            var topLeft = ImageToClient(new PointF(imageRectangle.Left, imageRectangle.Top));
+            var bottomRight = ImageToClient(new PointF(imageRectangle.Right, imageRectangle.Bottom));
+            return RectangleF.FromLTRB(topLeft.X, topLeft.Y, bottomRight.X, bottomRight.Y);
         }
 
 

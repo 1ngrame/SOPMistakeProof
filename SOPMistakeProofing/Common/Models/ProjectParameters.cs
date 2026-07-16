@@ -146,6 +146,11 @@ namespace SOPMistakeProofing.Common.Models
     /// </summary>
     public class SopActionItem
     {
+        public SopActionItem()
+        {
+            Roi = new HoleRoiDefinition();
+        }
+
         /// <summary>
         /// 步骤序号。
         /// </summary>
@@ -186,6 +191,40 @@ namespace SOPMistakeProofing.Common.Models
         /// </summary>
         public string Description { get; set; }
 
+        /// <summary>与当前SOP步骤绑定的孔位ROI。</summary>
+        public HoleRoiDefinition Roi { get; set; }
+
+        [Browsable(false)]
+        public string HoleId
+        {
+            get { return Roi == null ? string.Empty : Roi.HoleId; }
+        }
+
+        public string RoiStatus
+        {
+            get { return Roi != null && Roi.IsConfigured ? "已确认" : "未设置"; }
+        }
+
+        public int StayTimeMs
+        {
+            get { return Roi == null ? 0 : Roi.MinStayMs; }
+        }
+
+        public string RoiRectangleText
+        {
+            get
+            {
+                return Roi == null || !Roi.IsConfigured
+                    ? "-"
+                    : string.Format("X:{0} Y:{1} W:{2} H:{3}", Roi.X, Roi.Y, Roi.Width, Roi.Height);
+            }
+        }
+
+        public string AngleRangeText
+        {
+            get { return Roi == null ? "-" : string.Format("{0:0.#}°~{1:0.#}°", Roi.AngleMin, Roi.AngleMax); }
+        }
+
         public SopActionItem Clone()
         {
             return new SopActionItem
@@ -197,7 +236,48 @@ namespace SOPMistakeProofing.Common.Models
                 TriggerCondition = TriggerCondition,
                 TimeoutSeconds = TimeoutSeconds,
                 Enabled = Enabled,
-                Description = Description
+                Description = Description,
+                Roi = Roi == null ? new HoleRoiDefinition() : Roi.Clone()
+            };
+        }
+    }
+
+    /// <summary>
+    /// 孔位ROI和视觉有效动作判定参数。ROI坐标均为原始图像像素坐标。
+    /// </summary>
+    public class HoleRoiDefinition
+    {
+        public string HoleId { get; set; }
+        public string HoleName { get; set; }
+        public int X { get; set; }
+        public int Y { get; set; }
+        public int Width { get; set; }
+        public int Height { get; set; }
+        public double AngleMin { get; set; } = 60D;
+        public double AngleMax { get; set; } = 120D;
+        public int MinStayMs { get; set; } = 800;
+        public string ReferenceImagePath { get; set; }
+
+        [Browsable(false)]
+        public bool IsConfigured
+        {
+            get { return Width > 0 && Height > 0; }
+        }
+
+        public HoleRoiDefinition Clone()
+        {
+            return new HoleRoiDefinition
+            {
+                HoleId = HoleId,
+                HoleName = HoleName,
+                X = X,
+                Y = Y,
+                Width = Width,
+                Height = Height,
+                AngleMin = AngleMin,
+                AngleMax = AngleMax,
+                MinStayMs = MinStayMs,
+                ReferenceImagePath = ReferenceImagePath
             };
         }
     }
