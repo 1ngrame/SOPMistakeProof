@@ -15,6 +15,8 @@ namespace SOPMistakeProofing.Common.Models
         {
             ProductionConfig = new ProductionConfig();
             CameraConfig = new HikCameraParameterInfo();
+            Camera1Config = new CameraTuningParameters();
+            Camera2Config = new CameraTuningParameters();
             SopActions = new List<SopActionItem>();
         }
 
@@ -28,6 +30,10 @@ namespace SOPMistakeProofing.Common.Models
         /// </summary>
         public HikCameraParameterInfo CameraConfig { get; set; }
 
+        public CameraTuningParameters Camera1Config { get; set; }
+
+        public CameraTuningParameters Camera2Config { get; set; }
+
         /// <summary>
         /// 当前项目的 SOP 动作集合。
         /// </summary>
@@ -39,8 +45,29 @@ namespace SOPMistakeProofing.Common.Models
             {
                 ProductionConfig = ProductionConfig == null ? new ProductionConfig() : ProductionConfig.Clone(),
                 CameraConfig = CameraConfig == null ? new HikCameraParameterInfo() : CameraConfig.Clone(),
+                Camera1Config = Camera1Config == null ? new CameraTuningParameters() : Camera1Config.Clone(),
+                Camera2Config = Camera2Config == null ? new CameraTuningParameters() : Camera2Config.Clone(),
                 SopActions = SopActions == null ? new List<SopActionItem>() : SopActions.ConvertAll(item => item.Clone())
             };
+        }
+    }
+
+    /// <summary>单台相机允许操作员修改的参数。</summary>
+    public class CameraTuningParameters
+    {
+        [Category("采集参数")]
+        [DisplayName("曝光时间 (μs)")]
+        [Description("相机曝光时间，单位为微秒。")]
+        public double ExposureTime { get; set; } = 10000D;
+
+        [Category("采集参数")]
+        [DisplayName("增益 (dB)")]
+        [Description("相机模拟增益，单位为 dB。")]
+        public double Gain { get; set; }
+
+        public CameraTuningParameters Clone()
+        {
+            return new CameraTuningParameters { ExposureTime = ExposureTime, Gain = Gain };
         }
     }
 

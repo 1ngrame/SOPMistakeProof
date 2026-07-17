@@ -8,11 +8,6 @@ namespace SOPMistakeProofing
         public FrmLogin()
         {
             InitializeComponent();
-            Text = "用户登录";
-            lbl_Username.Text = "用户名：";
-            lbl_Password.Text = "密码：";
-            btn_Login.Text = "登录";
-            btn_Cancel.Text = "取消";
             txt_Username.Text = "user";
             txt_Password.Text = "1234";
         }
@@ -31,6 +26,11 @@ namespace SOPMistakeProofing
                 txt_Password.SelectAll();
                 txt_Password.Focus();
             }
+        }
+
+        private void btn_Cancel_Click(object sender, EventArgs e)
+        {
+            this.Close();
         }
     }
 }

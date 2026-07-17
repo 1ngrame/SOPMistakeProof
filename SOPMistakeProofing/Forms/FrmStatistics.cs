@@ -33,9 +33,6 @@ namespace SOPMistakeProofing.Forms
             InitializeChart();
             LoadDemoStatistics();
 
-            btnQuery.Click += BtnQuery_Click;
-            btnReset.Click += BtnReset_Click;
-            btnClose.Click += BtnClose_Click;
 
             QueryStatistics();
         }
@@ -101,12 +98,6 @@ namespace SOPMistakeProofing.Forms
             dtpEndDate.Value = DateTime.Today;
             cboShift.SelectedIndex = 0;
             QueryStatistics();
-        }
-
-        private void BtnClose_Click(object sender, EventArgs e)
-        {
-            DialogResult = DialogResult.Cancel;
-            Close();
         }
 
         private void QueryStatistics()

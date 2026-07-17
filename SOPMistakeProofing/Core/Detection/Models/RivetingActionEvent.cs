@@ -1,0 +1,38 @@
+using System;
+
+namespace SOPMistakeProofing.Core.Detection.Models
+{
+    /// <summary>
+    /// 一次拉铆动作事件。
+    /// 注意：该事件表示视觉有效动作，不等价于真实拉铆完成质量确认。
+    /// </summary>
+    public class RivetingActionEvent
+    {
+        public string HoleId { get; set; }
+
+        public int StepNo { get; set; }
+
+        public DateTime StartTime { get; set; }
+
+        public DateTime HoldQualifiedTime { get; set; }
+
+        public DateTime EndTime { get; set; }
+
+        public int DurationMilliseconds
+        {
+            get { return (int)(EndTime - StartTime).TotalMilliseconds; }
+        }
+
+        public int HoldMilliseconds { get; set; }
+
+        public bool IsValid { get; set; }
+
+        public string Message { get; set; }
+
+        public RivetingActionEvent()
+        {
+            HoleId = string.Empty;
+            Message = string.Empty;
+        }
+    }
+}

@@ -18,12 +18,6 @@ namespace SOPMistakeProofing.Forms
 
         private void InitializeProjectManager()
         {
-            btnAdd.Click += BtnAdd_Click;
-            btnDelete.Click += BtnDelete_Click;
-            btnSwitch.Click += BtnSwitch_Click;
-            btnClose.Click += BtnClose_Click;
-            lstProjects.SelectedIndexChanged += LstProjects_SelectedIndexChanged;
-            lstProjects.DoubleClick += LstProjects_DoubleClick;
 
             _catalog = ProjectManagerService.LoadCatalog();
             RefreshProjectList();

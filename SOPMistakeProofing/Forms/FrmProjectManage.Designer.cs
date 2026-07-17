@@ -49,6 +49,7 @@
             // 
             // panelHeader
             // 
+            this.panelHeader.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(14)))), ((int)(((byte)(37)))), ((int)(((byte)(51)))));
             this.panelHeader.Controls.Add(this.lblCurrentProject);
             this.panelHeader.Controls.Add(this.label1);
             this.panelHeader.Dock = System.Windows.Forms.DockStyle.Top;
@@ -62,6 +63,7 @@
             // 
             this.lblCurrentProject.AutoSize = true;
             this.lblCurrentProject.Font = new System.Drawing.Font("微软雅黑", 10.5F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(134)));
+            this.lblCurrentProject.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(92)))), ((int)(((byte)(199)))), ((int)(((byte)(214)))));
             this.lblCurrentProject.Location = new System.Drawing.Point(98, 20);
             this.lblCurrentProject.Name = "lblCurrentProject";
             this.lblCurrentProject.Size = new System.Drawing.Size(51, 19);
@@ -71,6 +73,7 @@
             // label1
             // 
             this.label1.AutoSize = true;
+            this.label1.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(225)))), ((int)(((byte)(235)))), ((int)(((byte)(242)))));
             this.label1.Location = new System.Drawing.Point(19, 21);
             this.label1.Name = "label1";
             this.label1.Size = new System.Drawing.Size(83, 17);
@@ -79,6 +82,7 @@
             // 
             // splitContainer1
             // 
+            this.splitContainer1.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(10)))), ((int)(((byte)(22)))), ((int)(((byte)(31)))));
             this.splitContainer1.Dock = System.Windows.Forms.DockStyle.Fill;
             this.splitContainer1.Location = new System.Drawing.Point(0, 62);
             this.splitContainer1.Name = "splitContainer1";
@@ -96,8 +100,10 @@
             // 
             // groupBoxProjects
             // 
+            this.groupBoxProjects.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(18)))), ((int)(((byte)(32)))), ((int)(((byte)(43)))));
             this.groupBoxProjects.Controls.Add(this.lstProjects);
             this.groupBoxProjects.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.groupBoxProjects.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(225)))), ((int)(((byte)(235)))), ((int)(((byte)(242)))));
             this.groupBoxProjects.Location = new System.Drawing.Point(0, 0);
             this.groupBoxProjects.Name = "groupBoxProjects";
             this.groupBoxProjects.Padding = new System.Windows.Forms.Padding(12);
@@ -108,19 +114,25 @@
             // 
             // lstProjects
             // 
+            this.lstProjects.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(12)))), ((int)(((byte)(24)))), ((int)(((byte)(33)))));
             this.lstProjects.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.lstProjects.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(225)))), ((int)(((byte)(235)))), ((int)(((byte)(242)))));
             this.lstProjects.FormattingEnabled = true;
             this.lstProjects.ItemHeight = 17;
             this.lstProjects.Location = new System.Drawing.Point(12, 28);
             this.lstProjects.Name = "lstProjects";
             this.lstProjects.Size = new System.Drawing.Size(236, 319);
             this.lstProjects.TabIndex = 0;
+            this.lstProjects.SelectedIndexChanged += new System.EventHandler(this.LstProjects_SelectedIndexChanged);
+            this.lstProjects.DoubleClick += new System.EventHandler(this.LstProjects_DoubleClick);
             // 
             // groupBoxEditor
             // 
+            this.groupBoxEditor.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(18)))), ((int)(((byte)(32)))), ((int)(((byte)(43)))));
             this.groupBoxEditor.Controls.Add(this.tableLayoutPanel1);
             this.groupBoxEditor.Controls.Add(this.panelButtons);
             this.groupBoxEditor.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.groupBoxEditor.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(225)))), ((int)(((byte)(235)))), ((int)(((byte)(242)))));
             this.groupBoxEditor.Location = new System.Drawing.Point(0, 0);
             this.groupBoxEditor.Name = "groupBoxEditor";
             this.groupBoxEditor.Padding = new System.Windows.Forms.Padding(12);
@@ -131,6 +143,7 @@
             // 
             // tableLayoutPanel1
             // 
+            this.tableLayoutPanel1.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(18)))), ((int)(((byte)(32)))), ((int)(((byte)(43)))));
             this.tableLayoutPanel1.ColumnCount = 2;
             this.tableLayoutPanel1.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 90F));
             this.tableLayoutPanel1.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 100F));
@@ -153,7 +166,7 @@
             // lblProjectFolder
             // 
             this.lblProjectFolder.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.lblProjectFolder.ForeColor = System.Drawing.Color.DimGray;
+            this.lblProjectFolder.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(168)))), ((int)(((byte)(188)))), ((int)(((byte)(201)))));
             this.lblProjectFolder.Location = new System.Drawing.Point(93, 174);
             this.lblProjectFolder.Name = "lblProjectFolder";
             this.lblProjectFolder.Size = new System.Drawing.Size(400, 73);
@@ -171,7 +184,9 @@
             // 
             // txtProjectDescription
             // 
+            this.txtProjectDescription.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(12)))), ((int)(((byte)(24)))), ((int)(((byte)(33)))));
             this.txtProjectDescription.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.txtProjectDescription.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(225)))), ((int)(((byte)(235)))), ((int)(((byte)(242)))));
             this.txtProjectDescription.Location = new System.Drawing.Point(93, 49);
             this.txtProjectDescription.Multiline = true;
             this.txtProjectDescription.Name = "txtProjectDescription";
@@ -190,7 +205,9 @@
             // 
             // txtProjectName
             // 
+            this.txtProjectName.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(12)))), ((int)(((byte)(24)))), ((int)(((byte)(33)))));
             this.txtProjectName.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.txtProjectName.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(225)))), ((int)(((byte)(235)))), ((int)(((byte)(242)))));
             this.txtProjectName.Location = new System.Drawing.Point(93, 3);
             this.txtProjectName.Name = "txtProjectName";
             this.txtProjectName.Size = new System.Drawing.Size(400, 23);
@@ -207,6 +224,7 @@
             // 
             // panelButtons
             // 
+            this.panelButtons.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(14)))), ((int)(((byte)(27)))), ((int)(((byte)(37)))));
             this.panelButtons.Controls.Add(this.btnClose);
             this.panelButtons.Controls.Add(this.btnSwitch);
             this.panelButtons.Controls.Add(this.btnDelete);
@@ -219,51 +237,69 @@
             // 
             // btnClose
             // 
+            this.btnClose.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(27)))), ((int)(((byte)(43)))), ((int)(((byte)(56)))));
             this.btnClose.DialogResult = System.Windows.Forms.DialogResult.Cancel;
+            this.btnClose.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
+            this.btnClose.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(225)))), ((int)(((byte)(235)))), ((int)(((byte)(242)))));
             this.btnClose.Location = new System.Drawing.Point(390, 20);
             this.btnClose.Name = "btnClose";
             this.btnClose.Size = new System.Drawing.Size(92, 32);
             this.btnClose.TabIndex = 3;
             this.btnClose.Text = "关闭";
-            this.btnClose.UseVisualStyleBackColor = true;
+            this.btnClose.UseVisualStyleBackColor = false;
+            this.btnClose.Click += new System.EventHandler(this.BtnClose_Click);
             // 
             // btnSwitch
             // 
+            this.btnSwitch.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(31)))), ((int)(((byte)(122)))), ((int)(((byte)(89)))));
+            this.btnSwitch.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
+            this.btnSwitch.ForeColor = System.Drawing.Color.White;
             this.btnSwitch.Location = new System.Drawing.Point(270, 20);
             this.btnSwitch.Name = "btnSwitch";
             this.btnSwitch.Size = new System.Drawing.Size(104, 32);
             this.btnSwitch.TabIndex = 2;
             this.btnSwitch.Text = "切换到该项目";
-            this.btnSwitch.UseVisualStyleBackColor = true;
+            this.btnSwitch.UseVisualStyleBackColor = false;
+            this.btnSwitch.Click += new System.EventHandler(this.BtnSwitch_Click);
             // 
             // btnDelete
             // 
+            this.btnDelete.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(151)))), ((int)(((byte)(57)))), ((int)(((byte)(62)))));
+            this.btnDelete.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
+            this.btnDelete.ForeColor = System.Drawing.Color.White;
             this.btnDelete.Location = new System.Drawing.Point(150, 20);
             this.btnDelete.Name = "btnDelete";
             this.btnDelete.Size = new System.Drawing.Size(104, 32);
             this.btnDelete.TabIndex = 1;
             this.btnDelete.Text = "删除项目";
-            this.btnDelete.UseVisualStyleBackColor = true;
+            this.btnDelete.UseVisualStyleBackColor = false;
+            this.btnDelete.Click += new System.EventHandler(this.BtnDelete_Click);
             // 
             // btnAdd
             // 
+            this.btnAdd.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(35)))), ((int)(((byte)(106)))), ((int)(((byte)(140)))));
+            this.btnAdd.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
+            this.btnAdd.ForeColor = System.Drawing.Color.White;
             this.btnAdd.Location = new System.Drawing.Point(30, 20);
             this.btnAdd.Name = "btnAdd";
             this.btnAdd.Size = new System.Drawing.Size(104, 32);
             this.btnAdd.TabIndex = 0;
             this.btnAdd.Text = "新增项目";
-            this.btnAdd.UseVisualStyleBackColor = true;
+            this.btnAdd.UseVisualStyleBackColor = false;
+            this.btnAdd.Click += new System.EventHandler(this.BtnAdd_Click);
             // 
             // FrmProjectManage
             // 
             this.AcceptButton = this.btnAdd;
             this.AutoScaleDimensions = new System.Drawing.SizeF(7F, 17F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
+            this.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(10)))), ((int)(((byte)(22)))), ((int)(((byte)(31)))));
             this.CancelButton = this.btnClose;
             this.ClientSize = new System.Drawing.Size(784, 421);
             this.Controls.Add(this.splitContainer1);
             this.Controls.Add(this.panelHeader);
-            this.Font = new System.Drawing.Font("微软雅黑", 9F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(134)));
+            this.Font = new System.Drawing.Font("Microsoft YaHei UI", 9F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(134)));
+            this.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(225)))), ((int)(((byte)(235)))), ((int)(((byte)(242)))));
             this.MaximizeBox = false;
             this.MinimizeBox = false;
             this.Name = "FrmProjectManage";

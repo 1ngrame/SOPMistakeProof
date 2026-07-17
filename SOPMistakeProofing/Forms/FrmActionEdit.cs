@@ -74,27 +74,10 @@ namespace SOPMistakeProofing.Forms
             dgvActions.AutoGenerateColumns = false;
             dgvActions.DataSource = _bindingSource;
 
-            btnNew.Click += BtnNew_Click;
-            btnDelete.Click += BtnDelete_Click;
-            btnMoveUp.Click += BtnMoveUp_Click;
-            btnMoveDown.Click += BtnMoveDown_Click;
-            btnApply.Click += BtnApply_Click;
-            btnReset.Click += BtnReset_Click;
-            btnSave.Click += BtnSave_Click;
-            dgvActions.SelectionChanged += DgvActions_SelectionChanged;
-            btnLoadRoiImage.Click += BtnLoadRoiImage_Click;
-            btnClearRoi.Click += BtnClearRoi_Click;
             _imageMouseCtrl = MouseCtrl.AttachTo(picRoiImage);
             _imageMouseCtrl.TranslateButton = MouseButtons.Middle;
+            picRoiImage.Paint -= PicRoiImage_Paint;
             picRoiImage.Paint += PicRoiImage_Paint;
-            picRoiImage.MouseDown += PicRoiImage_MouseDown;
-            picRoiImage.MouseMove += PicRoiImage_MouseMove;
-            picRoiImage.MouseUp += PicRoiImage_MouseUp;
-            picRoiImage.Resize += (sender, args) => picRoiImage.Invalidate();
-            numRoiX.ValueChanged += RoiNumeric_ValueChanged;
-            numRoiY.ValueChanged += RoiNumeric_ValueChanged;
-            numRoiWidth.ValueChanged += RoiNumeric_ValueChanged;
-            numRoiHeight.ValueChanged += RoiNumeric_ValueChanged;
 
             LoadActionsFromStorage();
             RefreshSummary();
@@ -376,7 +359,7 @@ namespace SOPMistakeProofing.Forms
                 RuntimeContextService.UpdateProjectParameters(_projectName, parameters =>
                 {
                     var items = ActionItems.Select(item => item.Clone()).ToList();
-                    foreach (var item in items.Where(item => item.Roi != null))
+                    foreach (var item in items.Where(item => item.Roi != null && !string.IsNullOrWhiteSpace(_sharedReferenceImagePath)))
                     {
                         item.Roi.ReferenceImagePath = _sharedReferenceImagePath;
                     }
@@ -706,6 +689,11 @@ namespace SOPMistakeProofing.Forms
             }
             SetRoiRectangle(roi);
             UpdateRoiStatus();
+            picRoiImage.Invalidate();
+        }
+
+        private void PicRoiImage_Resize(object sender, EventArgs e)
+        {
             picRoiImage.Invalidate();
         }
 

@@ -88,6 +88,15 @@
     <Compile Include="Core\Camera\Models\TeliCamModel.cs" />
     <Compile Include="Core\Camera\Services\DalsaClass_JS.cs" />
     <Compile Include="Core\Camera\Services\TelicamClass_JS.cs" />
+    <Compile Include="Core\Detection\Models\HoleRoiDefinition.cs" />
+    <Compile Include="Core\Detection\Models\NozzleFrameObservation.cs" />
+    <Compile Include="Core\Detection\Models\RivetingActionEvent.cs" />
+    <Compile Include="Core\Detection\Models\RivetingActionJudgeConfig.cs" />
+    <Compile Include="Core\Detection\Models\RivetingActionJudgeResult.cs" />
+    <Compile Include="Core\Detection\Models\SopSequenceJudgeResult.cs" />
+    <Compile Include="Core\Detection\Services\RivetingActionDetector.cs" />
+    <Compile Include="Core\Detection\Services\SopDetectionFactory.cs" />
+    <Compile Include="Core\Detection\Services\SopSequenceStateMachine.cs" />
     <Compile Include="DAL\Helper\DAL_Method.cs" />
     <Compile Include="DAL\Helper\IniConfigHelper.cs" />
     <Compile Include="DAL\Helper\IniHelper.cs" />
@@ -108,9 +117,6 @@
     </Compile>
     <Compile Include="Forms\FrmActionEdit.Designer.cs">
       <DependentUpon>FrmActionEdit.cs</DependentUpon>
-    </Compile>
-    <Compile Include="Forms\FrmCameraSet.cs">
-      <SubType>Form</SubType>
     </Compile>
     <Compile Include="Forms\FrmConfig.cs">
       <SubType>Form</SubType>
@@ -146,9 +152,6 @@
     <Compile Include="Properties\AssemblyInfo.cs" />
     <EmbeddedResource Include="Forms\FrmActionEdit.resx">
       <DependentUpon>FrmActionEdit.cs</DependentUpon>
-    </EmbeddedResource>
-    <EmbeddedResource Include="Forms\FrmCameraSet.resx">
-      <DependentUpon>FrmCameraSet.cs</DependentUpon>
     </EmbeddedResource>
     <EmbeddedResource Include="Forms\FrmConfig.resx">
       <DependentUpon>FrmConfig.cs</DependentUpon>

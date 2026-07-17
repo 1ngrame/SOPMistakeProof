@@ -137,7 +137,7 @@ namespace SOPMistakeProofing.Common.Services
                 if (_currentContext != null && string.Equals(_currentContext.CurrentProjectName, projectName, StringComparison.OrdinalIgnoreCase))
                 {
                     _currentContext.CurrentProjectParameters = parameters.Clone();
-                    _currentContext.CurrentCameraState = BuildCameraState(parameters.CameraConfig);
+                    _currentContext.CurrentCameraState = BuildCameraState(parameters.CameraConfig, parameters.Camera1Config);
                     _currentContext.CurrentDetectionState.CurrentActionName = BuildCurrentActionName(parameters);
                     RaiseRuntimeContextChanged(_currentContext.Clone());
                 }
@@ -253,20 +253,21 @@ namespace SOPMistakeProofing.Common.Services
                     IsInspectionEnabled = true,
                     CurrentActionName = BuildCurrentActionName(parameters)
                 },
-                CurrentCameraState = BuildCameraState(parameters.CameraConfig),
+                CurrentCameraState = BuildCameraState(parameters.CameraConfig, parameters.Camera1Config),
                 CurrentStatisticsState = new StatisticsRuntimeState()
             };
         }
 
-        private static CameraRuntimeState BuildCameraState(HikCameraParameterInfo cameraConfig)
+        private static CameraRuntimeState BuildCameraState(HikCameraParameterInfo cameraConfig, CameraTuningParameters tuning)
         {
             var safeCameraConfig = cameraConfig ?? new HikCameraParameterInfo();
+            var safeTuning = tuning ?? new CameraTuningParameters();
             return new CameraRuntimeState
             {
                 IsConnected = !string.IsNullOrWhiteSpace(safeCameraConfig.CameraName) && safeCameraConfig.CameraName != "当前未连接",
                 CameraName = safeCameraConfig.CameraName,
-                ExposureTime = safeCameraConfig.ExposureTime,
-                Gain = safeCameraConfig.Gain,
+                ExposureTime = safeTuning.ExposureTime,
+                Gain = safeTuning.Gain,
                 TriggerMode = safeCameraConfig.TriggerMode
             };
         }

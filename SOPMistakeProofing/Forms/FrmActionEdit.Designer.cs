@@ -75,6 +75,8 @@ namespace SOPMistakeProofing.Forms
 
         private void InitializeComponent()
         {
+            System.Windows.Forms.DataGridViewCellStyle dataGridViewCellStyle1 = new System.Windows.Forms.DataGridViewCellStyle();
+            System.Windows.Forms.DataGridViewCellStyle dataGridViewCellStyle2 = new System.Windows.Forms.DataGridViewCellStyle();
             this.panelToolbar = new System.Windows.Forms.Panel();
             this.btnSave = new System.Windows.Forms.Button();
             this.btnMoveDown = new System.Windows.Forms.Button();
@@ -160,6 +162,7 @@ namespace SOPMistakeProofing.Forms
             // 
             // panelToolbar
             // 
+            this.panelToolbar.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(14)))), ((int)(((byte)(37)))), ((int)(((byte)(51)))));
             this.panelToolbar.Controls.Add(this.btnSave);
             this.panelToolbar.Controls.Add(this.btnMoveDown);
             this.panelToolbar.Controls.Add(this.btnMoveUp);
@@ -175,51 +178,67 @@ namespace SOPMistakeProofing.Forms
             // btnSave
             // 
             this.btnSave.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right)));
+            this.btnSave.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(31)))), ((int)(((byte)(122)))), ((int)(((byte)(89)))));
+            this.btnSave.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
             this.btnSave.Location = new System.Drawing.Point(422, 12);
             this.btnSave.Name = "btnSave";
             this.btnSave.Size = new System.Drawing.Size(95, 32);
             this.btnSave.TabIndex = 4;
             this.btnSave.Text = "保存";
-            this.btnSave.UseVisualStyleBackColor = true;
+            this.btnSave.UseVisualStyleBackColor = false;
+            this.btnSave.Click += new System.EventHandler(this.BtnSave_Click);
             // 
             // btnMoveDown
             // 
+            this.btnMoveDown.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(25)))), ((int)(((byte)(47)))), ((int)(((byte)(61)))));
+            this.btnMoveDown.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
             this.btnMoveDown.Location = new System.Drawing.Point(321, 12);
             this.btnMoveDown.Name = "btnMoveDown";
             this.btnMoveDown.Size = new System.Drawing.Size(95, 32);
             this.btnMoveDown.TabIndex = 3;
             this.btnMoveDown.Text = "顺序下移";
-            this.btnMoveDown.UseVisualStyleBackColor = true;
+            this.btnMoveDown.UseVisualStyleBackColor = false;
+            this.btnMoveDown.Click += new System.EventHandler(this.BtnMoveDown_Click);
             // 
             // btnMoveUp
             // 
+            this.btnMoveUp.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(25)))), ((int)(((byte)(47)))), ((int)(((byte)(61)))));
+            this.btnMoveUp.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
             this.btnMoveUp.Location = new System.Drawing.Point(220, 12);
             this.btnMoveUp.Name = "btnMoveUp";
             this.btnMoveUp.Size = new System.Drawing.Size(95, 32);
             this.btnMoveUp.TabIndex = 2;
             this.btnMoveUp.Text = "顺序上移";
-            this.btnMoveUp.UseVisualStyleBackColor = true;
+            this.btnMoveUp.UseVisualStyleBackColor = false;
+            this.btnMoveUp.Click += new System.EventHandler(this.BtnMoveUp_Click);
             // 
             // btnDelete
             // 
+            this.btnDelete.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(151)))), ((int)(((byte)(57)))), ((int)(((byte)(62)))));
+            this.btnDelete.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
             this.btnDelete.Location = new System.Drawing.Point(119, 12);
             this.btnDelete.Name = "btnDelete";
             this.btnDelete.Size = new System.Drawing.Size(95, 32);
             this.btnDelete.TabIndex = 1;
             this.btnDelete.Text = "删除孔位";
-            this.btnDelete.UseVisualStyleBackColor = true;
+            this.btnDelete.UseVisualStyleBackColor = false;
+            this.btnDelete.Click += new System.EventHandler(this.BtnDelete_Click);
             // 
             // btnNew
             // 
+            this.btnNew.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(35)))), ((int)(((byte)(106)))), ((int)(((byte)(140)))));
+            this.btnNew.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
             this.btnNew.Location = new System.Drawing.Point(18, 12);
             this.btnNew.Name = "btnNew";
             this.btnNew.Size = new System.Drawing.Size(95, 32);
             this.btnNew.TabIndex = 0;
             this.btnNew.Text = "新增孔位";
-            this.btnNew.UseVisualStyleBackColor = true;
+            this.btnNew.UseVisualStyleBackColor = false;
+            this.btnNew.Click += new System.EventHandler(this.BtnNew_Click);
             // 
             // splitContainerMain
             // 
+            this.splitContainerMain.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(10)))), ((int)(((byte)(22)))), ((int)(((byte)(31)))));
             this.splitContainerMain.Dock = System.Windows.Forms.DockStyle.Fill;
             this.splitContainerMain.Location = new System.Drawing.Point(0, 56);
             this.splitContainerMain.Name = "splitContainerMain";
@@ -239,8 +258,10 @@ namespace SOPMistakeProofing.Forms
             // 
             // groupBoxList
             // 
+            this.groupBoxList.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(18)))), ((int)(((byte)(32)))), ((int)(((byte)(43)))));
             this.groupBoxList.Controls.Add(this.dgvActions);
             this.groupBoxList.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.groupBoxList.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(225)))), ((int)(((byte)(235)))), ((int)(((byte)(242)))));
             this.groupBoxList.Location = new System.Drawing.Point(0, 0);
             this.groupBoxList.Name = "groupBoxList";
             this.groupBoxList.Padding = new System.Windows.Forms.Padding(10, 12, 10, 10);
@@ -255,7 +276,11 @@ namespace SOPMistakeProofing.Forms
             this.dgvActions.AllowUserToDeleteRows = false;
             this.dgvActions.AllowUserToResizeRows = false;
             this.dgvActions.AutoSizeColumnsMode = System.Windows.Forms.DataGridViewAutoSizeColumnsMode.Fill;
-            this.dgvActions.BackgroundColor = System.Drawing.Color.White;
+            this.dgvActions.BackgroundColor = System.Drawing.Color.FromArgb(((int)(((byte)(12)))), ((int)(((byte)(24)))), ((int)(((byte)(33)))));
+            dataGridViewCellStyle1.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(27)))), ((int)(((byte)(43)))), ((int)(((byte)(56)))));
+            dataGridViewCellStyle1.Font = new System.Drawing.Font("Microsoft YaHei UI", 9F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(134)));
+            dataGridViewCellStyle1.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(225)))), ((int)(((byte)(235)))), ((int)(((byte)(242)))));
+            this.dgvActions.ColumnHeadersDefaultCellStyle = dataGridViewCellStyle1;
             this.dgvActions.ColumnHeadersHeightSizeMode = System.Windows.Forms.DataGridViewColumnHeadersHeightSizeMode.AutoSize;
             this.dgvActions.Columns.AddRange(new System.Windows.Forms.DataGridViewColumn[] {
             this.colStepNo,
@@ -265,7 +290,17 @@ namespace SOPMistakeProofing.Forms
             this.colTriggerCondition,
             this.colEnabled,
             this.colRoiStatus});
+            dataGridViewCellStyle2.Alignment = System.Windows.Forms.DataGridViewContentAlignment.MiddleLeft;
+            dataGridViewCellStyle2.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(18)))), ((int)(((byte)(32)))), ((int)(((byte)(43)))));
+            dataGridViewCellStyle2.Font = new System.Drawing.Font("Microsoft YaHei UI", 9F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(134)));
+            dataGridViewCellStyle2.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(225)))), ((int)(((byte)(235)))), ((int)(((byte)(242)))));
+            dataGridViewCellStyle2.SelectionBackColor = System.Drawing.Color.FromArgb(((int)(((byte)(35)))), ((int)(((byte)(92)))), ((int)(((byte)(119)))));
+            dataGridViewCellStyle2.SelectionForeColor = System.Drawing.Color.White;
+            dataGridViewCellStyle2.WrapMode = System.Windows.Forms.DataGridViewTriState.False;
+            this.dgvActions.DefaultCellStyle = dataGridViewCellStyle2;
             this.dgvActions.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.dgvActions.EnableHeadersVisualStyles = false;
+            this.dgvActions.GridColor = System.Drawing.Color.FromArgb(((int)(((byte)(45)))), ((int)(((byte)(64)))), ((int)(((byte)(77)))));
             this.dgvActions.Location = new System.Drawing.Point(10, 28);
             this.dgvActions.MultiSelect = false;
             this.dgvActions.Name = "dgvActions";
@@ -275,6 +310,7 @@ namespace SOPMistakeProofing.Forms
             this.dgvActions.SelectionMode = System.Windows.Forms.DataGridViewSelectionMode.FullRowSelect;
             this.dgvActions.Size = new System.Drawing.Size(573, 527);
             this.dgvActions.TabIndex = 0;
+            this.dgvActions.SelectionChanged += new System.EventHandler(this.DgvActions_SelectionChanged);
             // 
             // colStepNo
             // 
@@ -343,6 +379,11 @@ namespace SOPMistakeProofing.Forms
             this.picRoiImage.Size = new System.Drawing.Size(487, 411);
             this.picRoiImage.TabIndex = 1;
             this.picRoiImage.TabStop = false;
+            this.picRoiImage.Paint += new System.Windows.Forms.PaintEventHandler(this.PicRoiImage_Paint);
+            this.picRoiImage.MouseDown += new System.Windows.Forms.MouseEventHandler(this.PicRoiImage_MouseDown);
+            this.picRoiImage.MouseMove += new System.Windows.Forms.MouseEventHandler(this.PicRoiImage_MouseMove);
+            this.picRoiImage.MouseUp += new System.Windows.Forms.MouseEventHandler(this.PicRoiImage_MouseUp);
+            this.picRoiImage.Resize += new System.EventHandler(this.PicRoiImage_Resize);
             // 
             // lblRoiStatus
             // 
@@ -357,6 +398,7 @@ namespace SOPMistakeProofing.Forms
             // roiToolbar
             // 
             this.roiToolbar.AutoScroll = true;
+            this.roiToolbar.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(14)))), ((int)(((byte)(27)))), ((int)(((byte)(37)))));
             this.roiToolbar.Controls.Add(this.btnLoadRoiImage);
             this.roiToolbar.Controls.Add(this.btnClearRoi);
             this.roiToolbar.Controls.Add(this.lblHoleName);
@@ -384,21 +426,27 @@ namespace SOPMistakeProofing.Forms
             // 
             // btnLoadRoiImage
             // 
+            this.btnLoadRoiImage.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(25)))), ((int)(((byte)(47)))), ((int)(((byte)(61)))));
+            this.btnLoadRoiImage.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
             this.btnLoadRoiImage.Location = new System.Drawing.Point(6, 6);
             this.btnLoadRoiImage.Name = "btnLoadRoiImage";
             this.btnLoadRoiImage.Size = new System.Drawing.Size(108, 30);
             this.btnLoadRoiImage.TabIndex = 0;
             this.btnLoadRoiImage.Text = "加载参考图";
-            this.btnLoadRoiImage.UseVisualStyleBackColor = true;
+            this.btnLoadRoiImage.UseVisualStyleBackColor = false;
+            this.btnLoadRoiImage.Click += new System.EventHandler(this.BtnLoadRoiImage_Click);
             // 
             // btnClearRoi
             // 
+            this.btnClearRoi.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(151)))), ((int)(((byte)(57)))), ((int)(((byte)(62)))));
+            this.btnClearRoi.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
             this.btnClearRoi.Location = new System.Drawing.Point(120, 6);
             this.btnClearRoi.Name = "btnClearRoi";
             this.btnClearRoi.Size = new System.Drawing.Size(92, 30);
             this.btnClearRoi.TabIndex = 1;
             this.btnClearRoi.Text = "清除ROI";
-            this.btnClearRoi.UseVisualStyleBackColor = true;
+            this.btnClearRoi.UseVisualStyleBackColor = false;
+            this.btnClearRoi.Click += new System.EventHandler(this.BtnClearRoi_Click);
             // 
             // lblHoleName
             // 
@@ -412,6 +460,8 @@ namespace SOPMistakeProofing.Forms
             // 
             // txtHoleName
             // 
+            this.txtHoleName.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(12)))), ((int)(((byte)(24)))), ((int)(((byte)(33)))));
+            this.txtHoleName.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(225)))), ((int)(((byte)(235)))), ((int)(((byte)(242)))));
             this.txtHoleName.Location = new System.Drawing.Point(280, 8);
             this.txtHoleName.Margin = new System.Windows.Forms.Padding(3, 5, 3, 3);
             this.txtHoleName.Name = "txtHoleName";
@@ -537,6 +587,7 @@ namespace SOPMistakeProofing.Forms
             this.numRoiX.Name = "numRoiX";
             this.numRoiX.Size = new System.Drawing.Size(72, 23);
             this.numRoiX.TabIndex = 13;
+            this.numRoiX.ValueChanged += new System.EventHandler(this.RoiNumeric_ValueChanged);
             // 
             // lblRoiY
             // 
@@ -559,6 +610,7 @@ namespace SOPMistakeProofing.Forms
             this.numRoiY.Name = "numRoiY";
             this.numRoiY.Size = new System.Drawing.Size(72, 23);
             this.numRoiY.TabIndex = 15;
+            this.numRoiY.ValueChanged += new System.EventHandler(this.RoiNumeric_ValueChanged);
             // 
             // lblRoiWidth
             // 
@@ -581,6 +633,7 @@ namespace SOPMistakeProofing.Forms
             this.numRoiWidth.Name = "numRoiWidth";
             this.numRoiWidth.Size = new System.Drawing.Size(72, 23);
             this.numRoiWidth.TabIndex = 17;
+            this.numRoiWidth.ValueChanged += new System.EventHandler(this.RoiNumeric_ValueChanged);
             // 
             // lblRoiHeight
             // 
@@ -603,21 +656,26 @@ namespace SOPMistakeProofing.Forms
             this.numRoiHeight.Name = "numRoiHeight";
             this.numRoiHeight.Size = new System.Drawing.Size(72, 23);
             this.numRoiHeight.TabIndex = 19;
+            this.numRoiHeight.ValueChanged += new System.EventHandler(this.RoiNumeric_ValueChanged);
             // 
             // btnApply
             // 
             this.btnApply.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right)));
+            this.btnApply.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(35)))), ((int)(((byte)(106)))), ((int)(((byte)(140)))));
             this.btnApply.Location = new System.Drawing.Point(218, 6);
             this.btnApply.Name = "btnApply";
             this.btnApply.Size = new System.Drawing.Size(92, 30);
             this.btnApply.TabIndex = 1;
             this.btnApply.Text = "保存孔位";
-            this.btnApply.UseVisualStyleBackColor = true;
+            this.btnApply.UseVisualStyleBackColor = false;
+            this.btnApply.Click += new System.EventHandler(this.BtnApply_Click);
             // 
             // groupBoxEditor
             // 
+            this.groupBoxEditor.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(18)))), ((int)(((byte)(32)))), ((int)(((byte)(43)))));
             this.groupBoxEditor.Controls.Add(this.editorLayout);
             this.groupBoxEditor.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.groupBoxEditor.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(225)))), ((int)(((byte)(235)))), ((int)(((byte)(242)))));
             this.groupBoxEditor.Location = new System.Drawing.Point(0, 0);
             this.groupBoxEditor.Name = "groupBoxEditor";
             this.groupBoxEditor.Padding = new System.Windows.Forms.Padding(10, 12, 10, 10);
@@ -628,6 +686,7 @@ namespace SOPMistakeProofing.Forms
             // 
             // editorLayout
             // 
+            this.editorLayout.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(18)))), ((int)(((byte)(32)))), ((int)(((byte)(43)))));
             this.editorLayout.ColumnCount = 2;
             this.editorLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 90F));
             this.editorLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 100F));
@@ -747,6 +806,8 @@ namespace SOPMistakeProofing.Forms
             // txtStepNo
             // 
             this.txtStepNo.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right)));
+            this.txtStepNo.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(12)))), ((int)(((byte)(24)))), ((int)(((byte)(33)))));
+            this.txtStepNo.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(225)))), ((int)(((byte)(235)))), ((int)(((byte)(242)))));
             this.txtStepNo.Location = new System.Drawing.Point(93, 8);
             this.txtStepNo.Name = "txtStepNo";
             this.txtStepNo.ReadOnly = true;
@@ -756,6 +817,8 @@ namespace SOPMistakeProofing.Forms
             // txtActionName
             // 
             this.txtActionName.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right)));
+            this.txtActionName.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(12)))), ((int)(((byte)(24)))), ((int)(((byte)(33)))));
+            this.txtActionName.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(225)))), ((int)(((byte)(235)))), ((int)(((byte)(242)))));
             this.txtActionName.Location = new System.Drawing.Point(93, 50);
             this.txtActionName.Name = "txtActionName";
             this.txtActionName.Size = new System.Drawing.Size(371, 21);
@@ -764,7 +827,9 @@ namespace SOPMistakeProofing.Forms
             // cboActionType
             // 
             this.cboActionType.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right)));
+            this.cboActionType.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(12)))), ((int)(((byte)(24)))), ((int)(((byte)(33)))));
             this.cboActionType.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
+            this.cboActionType.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(225)))), ((int)(((byte)(235)))), ((int)(((byte)(242)))));
             this.cboActionType.FormattingEnabled = true;
             this.cboActionType.Location = new System.Drawing.Point(93, 97);
             this.cboActionType.Name = "cboActionType";
@@ -774,6 +839,8 @@ namespace SOPMistakeProofing.Forms
             // txtDevice
             // 
             this.txtDevice.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right)));
+            this.txtDevice.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(12)))), ((int)(((byte)(24)))), ((int)(((byte)(33)))));
+            this.txtDevice.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(225)))), ((int)(((byte)(235)))), ((int)(((byte)(242)))));
             this.txtDevice.Location = new System.Drawing.Point(93, 142);
             this.txtDevice.Name = "txtDevice";
             this.txtDevice.Size = new System.Drawing.Size(371, 21);
@@ -782,6 +849,8 @@ namespace SOPMistakeProofing.Forms
             // txtTrigger
             // 
             this.txtTrigger.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right)));
+            this.txtTrigger.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(12)))), ((int)(((byte)(24)))), ((int)(((byte)(33)))));
+            this.txtTrigger.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(225)))), ((int)(((byte)(235)))), ((int)(((byte)(242)))));
             this.txtTrigger.Location = new System.Drawing.Point(93, 188);
             this.txtTrigger.Name = "txtTrigger";
             this.txtTrigger.Size = new System.Drawing.Size(371, 21);
@@ -819,7 +888,9 @@ namespace SOPMistakeProofing.Forms
             // 
             // txtDescription
             // 
+            this.txtDescription.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(12)))), ((int)(((byte)(24)))), ((int)(((byte)(33)))));
             this.txtDescription.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.txtDescription.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(225)))), ((int)(((byte)(235)))), ((int)(((byte)(242)))));
             this.txtDescription.Location = new System.Drawing.Point(93, 313);
             this.txtDescription.Multiline = true;
             this.txtDescription.Name = "txtDescription";
@@ -829,6 +900,7 @@ namespace SOPMistakeProofing.Forms
             // 
             // panelEditorButtons
             // 
+            this.panelEditorButtons.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(14)))), ((int)(((byte)(27)))), ((int)(((byte)(37)))));
             this.panelEditorButtons.Controls.Add(this.btnReset);
             this.panelEditorButtons.Controls.Add(this.btnApply);
             this.panelEditorButtons.Dock = System.Windows.Forms.DockStyle.Fill;
@@ -840,15 +912,18 @@ namespace SOPMistakeProofing.Forms
             // btnReset
             // 
             this.btnReset.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right)));
+            this.btnReset.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(27)))), ((int)(((byte)(43)))), ((int)(((byte)(56)))));
             this.btnReset.Location = new System.Drawing.Point(170, 7);
             this.btnReset.Name = "btnReset";
             this.btnReset.Size = new System.Drawing.Size(95, 32);
             this.btnReset.TabIndex = 0;
             this.btnReset.Text = "清空编辑";
-            this.btnReset.UseVisualStyleBackColor = true;
+            this.btnReset.UseVisualStyleBackColor = false;
+            this.btnReset.Click += new System.EventHandler(this.BtnReset_Click);
             // 
             // panelFooter
             // 
+            this.panelFooter.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(14)))), ((int)(((byte)(27)))), ((int)(((byte)(37)))));
             this.panelFooter.Controls.Add(this.lblSummary);
             this.panelFooter.Dock = System.Windows.Forms.DockStyle.Bottom;
             this.panelFooter.Location = new System.Drawing.Point(0, 621);
@@ -861,6 +936,7 @@ namespace SOPMistakeProofing.Forms
             // 
             this.lblSummary.AutoSize = true;
             this.lblSummary.Dock = System.Windows.Forms.DockStyle.Left;
+            this.lblSummary.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(168)))), ((int)(((byte)(205)))), ((int)(((byte)(219)))));
             this.lblSummary.Location = new System.Drawing.Point(12, 0);
             this.lblSummary.Name = "lblSummary";
             this.lblSummary.Padding = new System.Windows.Forms.Padding(0, 8, 0, 0);
@@ -873,11 +949,13 @@ namespace SOPMistakeProofing.Forms
             this.AcceptButton = this.btnApply;
             this.AutoScaleDimensions = new System.Drawing.SizeF(7F, 17F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
+            this.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(10)))), ((int)(((byte)(22)))), ((int)(((byte)(31)))));
             this.ClientSize = new System.Drawing.Size(1084, 661);
             this.Controls.Add(this.splitContainerMain);
             this.Controls.Add(this.panelFooter);
             this.Controls.Add(this.panelToolbar);
             this.Font = new System.Drawing.Font("Microsoft YaHei UI", 9F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(134)));
+            this.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(225)))), ((int)(((byte)(235)))), ((int)(((byte)(242)))));
             this.MaximizeBox = false;
             this.MinimizeBox = false;
             this.MinimumSize = new System.Drawing.Size(1100, 700);

@@ -33,22 +33,16 @@ namespace SOPMistakeProofing.Forms
         {
             treeView1.Nodes.Clear();
 
-            var productionConfig = ObjParam as ProductionConfig;
-            if (productionConfig == null)
-            {
-                productionConfig = new ProductionConfig();
-                ObjParam = productionConfig;
-            }
-
-            var item = new TreeNode
-            {
-                Text = "生产参数",
-                Tag = productionConfig
-            };
-
-            treeView1.Nodes.Add(item);
-            treeView1.SelectedNode = item;
-            propertyGrid1.SelectedObject = productionConfig;
+            var parameters = ObjParam as ProjectParameters ?? new ProjectParameters();
+            ObjParam = parameters;
+            var productionNode = new TreeNode("生产参数") { Tag = parameters.ProductionConfig };
+            var cameraRoot = new TreeNode("相机参数");
+            cameraRoot.Nodes.Add(new TreeNode("相机 1") { Tag = parameters.Camera1Config });
+            cameraRoot.Nodes.Add(new TreeNode("相机 2") { Tag = parameters.Camera2Config });
+            treeView1.Nodes.Add(productionNode);
+            treeView1.Nodes.Add(cameraRoot);
+            treeView1.SelectedNode = productionNode;
+            propertyGrid1.SelectedObject = parameters.ProductionConfig;
             propertyGrid1.ExpandAllGridItems();
         }
 
@@ -94,13 +88,13 @@ namespace SOPMistakeProofing.Forms
             }
 
             ObjParam = string.Equals(_projectName, RuntimeContextService.CurrentProjectName, StringComparison.OrdinalIgnoreCase)
-                ? RuntimeContextService.CurrentProjectParameters.ProductionConfig ?? new ProductionConfig()
-                : ProjectManagerService.LoadProjectParameters(_projectName).ProductionConfig ?? new ProductionConfig();
+                ? RuntimeContextService.CurrentProjectParameters
+                : ProjectManagerService.LoadProjectParameters(_projectName);
         }
 
         private void SaveConfig()
         {
-            var config = ObjParam as ProductionConfig;
+            var config = ObjParam as ProjectParameters;
             if (config == null)
             {
                 return;
@@ -108,12 +102,11 @@ namespace SOPMistakeProofing.Forms
 
             RuntimeContextService.UpdateProjectParameters(_projectName, parameters =>
             {
-                parameters.ProductionConfig = new ProductionConfig
-                {
-                    SaveImageEnabled = config.SaveImageEnabled,
-                    SaveImagePath = config.SaveImagePath,
-                    SaveImageRetentionDays = config.SaveImageRetentionDays
-                };
+                parameters.ProductionConfig = config.ProductionConfig.Clone();
+                parameters.Camera1Config = config.Camera1Config.Clone();
+                parameters.Camera2Config = config.Camera2Config.Clone();
+                parameters.CameraConfig.ExposureTime = config.Camera1Config.ExposureTime;
+                parameters.CameraConfig.Gain = config.Camera1Config.Gain;
             });
         }
     }

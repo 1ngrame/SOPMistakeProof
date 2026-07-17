@@ -19,14 +19,6 @@ namespace SOPMistakeProofing
         public FrmMain()
         {
             InitializeComponent();
-            Btn_ActionEdit.Click += Btn_ActionEdit_Click;
-            Btn_CameraConfig.Click += Btn_CameraConfig_Click;
-            Btn_ProjectManage.Click += OpenProjectManageDialog;
-            Btn_SwitchProject.Click += OpenProjectManageDialog;
-            Btn_Start.Click += Btn_Start_Click;
-            Btn_Stop.Click += Btn_Stop_Click;
-            Chk_UseInsp.CheckedChanged += Chk_UseInsp_CheckedChanged;
-            button5.Click += Button5_Click;
             RuntimeContextService.CurrentProjectChanged += RuntimeContextService_CurrentProjectChanged;
             RuntimeContextService.RuntimeContextChanged += RuntimeContextService_RuntimeContextChanged;
             LoadCurrentProjectContext();
@@ -63,25 +55,6 @@ namespace SOPMistakeProofing
         {
             using (var frm = new FrmConfig(_currentProjectName))
             {
-                frm.ShowDialog(this);
-            }
-        }
-
-        private void Btn_CameraConfig_Click(object sender, EventArgs e)
-        {
-            using (var frm = new FrmCameraSet(_currentProjectName))
-            {
-                var cameraParameters = _runtimeContext == null ? new HikCameraParameterInfo() : _runtimeContext.CurrentProjectParameters.CameraConfig.Clone();
-                if (string.IsNullOrWhiteSpace(cameraParameters.CameraName) || cameraParameters.CameraName == "当前未连接")
-                {
-                    cameraParameters.CameraName = "HikCamera-01";
-                }
-
-                frm.LoadCameraParameters(cameraParameters);
-                frm.ExposureTimeChangedDelegate = value => AppendLog(string.Format("曝光时间修改为：{0}", value));
-                frm.GainChangedDelegate = value => AppendLog(string.Format("增益修改为：{0}", value));
-                frm.TriggerModeChangedDelegate = mode => AppendLog(string.Format("触发模式修改为：{0}", mode == HikTriggerMode.Continuous ? "连续模式" : "触发模式"));
-
                 frm.ShowDialog(this);
             }
         }

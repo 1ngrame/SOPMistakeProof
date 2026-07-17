@@ -1,50 +1,41 @@
-# SOP 动作防错系统实现方案
+# SOP 拉铆动作防错系统实现方案
 
 ## 1. 系统目标
 
 本系统用于在装配工位上通过海康摄像头实时监控员工拉铆作业过程，判断拉铆枪是否按照预设 SOP 顺序依次完成指定孔位的拉铆动作。
 
-系统核心目标：
+初版系统目标：
 
 - 实时显示工位视频画面；
 - 在视频中标记拉铆枪、枪嘴、孔位 ROI、当前 SOP 步骤和检测状态；
 - 判断枪嘴是否到达指定孔位 ROI；
-- 判断枪嘴方向是否满足拉铆姿态要求；
-- 判断枪嘴在孔位 ROI 内的停留时间是否满足有效动作要求；
+- 判断枪体角度、枪嘴指向、停留时间、动作轨迹是否满足有效动作要求；
 - 根据 SOP 时序判断孔位拉铆顺序是否正确；
-- 出现错序、漏序、超时、动作无效时进行报警；
-- 保存异常图像作为追溯证据；
+- 出现错序、漏序、重复、超时、动作无效时报警；
+- 保存当前异常图像作为追溯证据；
 - 按时间、班次统计 OK/NG、良率，并以直方图展示。
 
 ## 2. 总体技术路线
 
-系统采用连续视频流检测方式，而不是 PLC 触发拍照方式。
-
-整体流程：
+系统采用连续视频流检测方式，不采用 PLC 触发拍照方式。
 
 ```text
 海康摄像头连续视频流
     ↓
 WinForm 实时视频显示
     ↓
-每 200ms 抽取一帧进行 AI 检测
+每 200ms 抽取最新一帧进行 AI 检测
     ↓
-YOLO 检测拉铆枪/枪嘴/标靶/工件区域
+YOLO 检测拉铆枪 / 枪嘴 / 工件区域
     ↓
-判断枪嘴是否进入当前孔位 ROI
+动作事件生成器判断是否形成一次视觉有效拉铆动作
     ↓
-判断枪嘴方向是否向下/姿态是否满足要求
+SOP 状态机判断该动作孔位顺序是否正确
     ↓
-判断停留时间是否达到阈值
-    ↓
-生成有效拉铆动作事件
-    ↓
-SOP 状态机校验孔位顺序
-    ↓
-OK/NG 判定、报警、截图、统计
+OK / NG / 报警 / 截图 / 统计
 ```
 
-推荐检测频率：
+推荐频率：
 
 ```text
 视频显示：20~25 FPS
@@ -62,207 +53,424 @@ flowchart TD
     C --> E["抽帧推理调度<br/>5 FPS"]
     E --> F["YOLO 检测模块"]
     F --> G["枪嘴/工具结果解析"]
-    G --> H["孔位 ROI 判断"]
-    H --> I["方向与停留时间判断"]
-    I --> J["有效动作事件生成"]
-    J --> K["SOP 时序状态机"]
-    K --> L["OK/NG/报警判定"]
-    L --> M["异常截图保存"]
-    L --> N["检测记录保存"]
-    N --> O["良率统计与直方图"]
-    L --> D
+    G --> H["动作事件生成器<br/>RivetingActionDetector"]
+    H --> I["视觉有效拉铆动作事件"]
+    I --> J["SOP 时序状态机"]
+    J --> K["OK/NG/报警判定"]
+    K --> L["异常截图保存"]
+    K --> M["检测记录保存"]
+    M --> N["良率统计与直方图"]
+    K --> D
 ```
 
-## 4. 软件功能模块
+## 4. 核心检测逻辑
 
-### 4.1 视频采集与实时显示模块
+### 4.1 两层判断模型
 
-功能：
+系统必须把“动作是否有效”和“动作顺序是否正确”拆开。
 
-- 接入海康摄像头；
-- 支持 RTSP 视频流或海康 SDK；
-- 实时显示工位视频；
-- 支持断线重连；
-- 支持本地视频文件回放测试；
-- 视频画面叠加检测框、ROI、当前步骤、报警信息。
-
-建议实现：
+第一层：动作事件层
 
 ```text
-IVideoSource
-    ├── HikRtspVideoSource
-    ├── HikSdkVideoSource
-    └── VideoFileSource
+判断是否发生了一次视觉有效拉铆动作。
+输出：孔位 H03 发生一次视觉有效拉铆动作，耗时 1.4 秒。
 ```
 
-界面显示与 AI 推理分离：
-
-- UI 持续显示最新视频帧；
-- AI 每 200ms 取最新帧检测；
-- 检测结果缓存后叠加到视频画面。
-
-### 4.2 AI 检测模块
-
-初版建议使用 YOLO 检测以下目标：
+第二层：SOP 顺序层
 
 ```text
-rivet_gun      拉铆枪
-gun_nozzle     枪嘴
-gun_marker     枪体标靶，可选
-workpiece      工件
-hand           手，可选
+判断这次有效动作是否发生在当前 SOP 期望孔位。
+例如当前应拉 H02，但检测到 H03，则判定错序 NG。
 ```
 
-如果枪嘴较小或容易被遮挡，建议在拉铆枪上增加视觉标靶，通过标靶辅助估算枪嘴位置和工具姿态。
-
-AI 检测输出：
+这样可以避免逻辑混乱：
 
 ```text
-类别
-置信度
-检测框
-中心点
-方向角
-时间戳
+H03 这次动作本身可能是视觉有效动作；
+但如果当前 SOP 期望 H02，则 SOP 结果仍然是 NG。
+```
+
+### 4.2 视觉有效动作判定规则
+
+在只有单个 2D 相机、不贴靶标、不接工具信号的条件下，系统不能彻底确认枪嘴真实接触孔位，只能进行“视觉动作合规判断”。
+
+初版有效动作判定规则如下：
+
+```text
+1. 枪嘴先进入目标孔位外围 ROI；
+2. 枪嘴再进入目标孔位核心 ROI；
+3. 枪体角度符合该孔位配置范围；
+4. 枪嘴方向指向孔位中心；
+5. 枪嘴在核心 ROI 内稳定停留达到阈值；
+6. 停留时间处于合理范围；
+7. 停留期间允许少量 YOLO 丢帧；
+8. 最后离开核心 ROI 后生成动作完成事件。
+```
+
+推荐不要使用单个大 ROI，而是每个孔位配置两个 ROI：
+
+```text
+外围 ROI：用于判断靠近过程；
+核心 ROI：用于有效动作判定。
+```
+
+### 4.3 动作状态机
+
+动作事件生成器内部状态：
+
+```text
+Idle
+    ↓ 枪嘴进入外围 ROI
+Approaching
+    ↓ 枪嘴进入核心 ROI
+Holding
+    ↓ 角度、指向、稳定性、停留时间满足
+ValidCandidate
+    ↓ 枪嘴离开核心 ROI
+Completed
+```
+
+如果中途角度不满足、目标丢失、离开 ROI 或停留不足，则输出无效动作或取消当前动作。
+
+### 4.4 动作耗时计算
+
+动作耗时建议分两个时间：
+
+```text
+动作总耗时 = 离开核心 ROI 时间 - 进入外围 ROI 时间
+核心停留时间 = 离开核心 ROI 时间 - 进入核心 ROI 时间
+```
+
+用于判定有效性的主要是“核心停留时间”。
+
+示例：
+
+```text
+10:01:02.200 进入 H03 外围 ROI
+10:01:02.400 进入 H03 核心 ROI
+10:01:03.400 停留满足 1 秒
+10:01:03.600 离开 H03 核心 ROI
+
+输出：
+孔位：H03
+动作总耗时：1.4 秒
+核心停留时间：1.2 秒
+结果：视觉有效动作
+```
+
+### 4.5 为什么要离开核心 ROI 后再确认完成
+
+如果枪嘴进入 ROI 并停留满足时间后立即判定完成，可能导致枪嘴长时间悬停时提前计数。
+
+因此初版建议：
+
+```text
+停留时间满足 → 有效候选；
+离开核心 ROI → 确认一次动作完成。
+```
+
+界面可以在停留满足时提示“动作已满足”，但检测记录建议在离开核心 ROI 后生成。
+
+## 5. 已新增代码类
+
+当前项目已新增一套独立动作判定核心类，路径：
+
+```text
+Core/Detection/Models
+Core/Detection/Services
+```
+
+### 5.1 HoleRoiDefinition
+
+文件：
+
+```text
+Core/Detection/Models/HoleRoiDefinition.cs
+```
+
+作用：
+
+```text
+定义每个拉铆孔位的核心 ROI、外围 ROI、角度范围、最短停留时间、最长允许时间和步骤号。
+```
+
+核心字段：
+
+```text
+HoleId
+StepNo
+DisplayName
+CoreRoi
+OuterRoi
+MinAngleDegrees
+MaxAngleDegrees
+MinStayMilliseconds
+MaxStayMilliseconds
+Enabled
+```
+
+### 5.2 NozzleFrameObservation
+
+文件：
+
+```text
+Core/Detection/Models/NozzleFrameObservation.cs
+```
+
+作用：
+
+```text
+表示单帧 YOLO 检测后的枪嘴/枪体状态。
+```
+
+核心字段：
+
+```text
+Timestamp
+IsDetected
+NozzleCenter
+GunAngleDegrees
+Confidence
+```
+
+后续 YOLO 模块只需要把检测结果转换成该对象，再输入动作判定器。
+
+### 5.3 RivetingActionJudgeConfig
+
+文件：
+
+```text
+Core/Detection/Models/RivetingActionJudgeConfig.cs
+```
+
+作用：
+
+```text
+配置动作有效性判定参数。
+```
+
+核心字段：
+
+```text
+MinConfidence
+MaxLostFrames
+MaxPositionJitterPixels
+MaxAngleJitterDegrees
+MaxPointingErrorDegrees
+RequireOuterBeforeCore
+CompleteOnLeaveCoreRoi
+```
+
+建议初始值：
+
+```text
+MinConfidence = 0.5
+MaxLostFrames = 2
+MaxPositionJitterPixels = 12
+MaxAngleJitterDegrees = 20
+MaxPointingErrorDegrees = 45
+RequireOuterBeforeCore = true
+CompleteOnLeaveCoreRoi = true
+```
+
+### 5.4 RivetingActionEvent
+
+文件：
+
+```text
+Core/Detection/Models/RivetingActionEvent.cs
+```
+
+作用：
+
+```text
+表示一次拉铆动作事件。
+```
+
+核心字段：
+
+```text
+HoleId
+StepNo
+StartTime
+HoldQualifiedTime
+EndTime
+DurationMilliseconds
+HoldMilliseconds
+IsValid
+Message
 ```
 
 注意：
 
-- YOLO 实时检测本质是对视频流逐帧抽图检测；
-- 不建议每帧都推理，初版按 5 FPS 即可；
-- 推理结果必须携带时间戳，避免检测结果和画面时序混乱。
-
-### 4.3 孔位 ROI 配置模块
-
-编辑 SOP 时，需要预先设置每个拉铆孔位的 ROI 区域。
-
-每个孔位 ROI 建议包含：
-
 ```text
-孔位编号
-孔位名称
-ROI 坐标
-允许角度范围
-最短停留时间
-最长允许时间
-所属 SOP 步骤
-是否启用
+该事件表示视觉有效动作，不等价于真实拉铆完成质量确认。
 ```
 
-示例：
+### 5.5 RivetingActionJudgeResult
 
-```json
+文件：
+
+```text
+Core/Detection/Models/RivetingActionJudgeResult.cs
+```
+
+作用：
+
+```text
+表示每一帧动作判定后的实时状态，用于 WinForm 界面显示。
+```
+
+核心字段：
+
+```text
+Stage
+CurrentHoleId
+HoldMilliseconds
+IsInCoreRoi
+IsInOuterRoi
+IsAngleOk
+IsPointingOk
+IsStable
+Message
+CompletedEvent
+```
+
+### 5.6 RivetingActionDetector
+
+文件：
+
+```text
+Core/Detection/Services/RivetingActionDetector.cs
+```
+
+作用：
+
+```text
+动作事件生成器。
+输入每一帧的 NozzleFrameObservation；
+输出每帧判定状态；
+当一次动作完成时输出 RivetingActionEvent。
+```
+
+调用方式示例：
+
+```csharp
+var holes = LoadHoleRoisFromRecipe();
+var config = new RivetingActionJudgeConfig();
+var detector = new RivetingActionDetector(holes, config);
+
+// 每 200ms 调用一次
+NozzleFrameObservation frame = ConvertYoloResultToObservation(yoloResult);
+RivetingActionJudgeResult result = detector.ProcessFrame(frame);
+
+if (result.CompletedEvent != null && result.CompletedEvent.IsValid)
 {
-  "hole_id": "H01",
-  "step_no": 1,
-  "roi": [120, 230, 60, 60],
-  "angle_min": 60,
-  "angle_max": 120,
-  "min_stay_ms": 800,
-  "timeout_ms": 5000,
-  "enabled": true
+    // 将有效动作事件交给 SOP 状态机判断顺序
+    sopStateMachine.ProcessAction(result.CompletedEvent);
 }
 ```
 
-ROI 配置要求：
+## 6. SOP 时序校验逻辑
 
-- 支持在视频画面上绘制矩形 ROI；
-- 支持移动、缩放、删除 ROI；
-- 支持 ROI 与 SOP 步骤绑定；
-- 支持保存到当前产品配方；
-- 运行时在视频画面中显示 ROI。
+### 6.1 标准孔位顺序
 
-### 4.4 枪嘴方向与停留时间判定模块
-
-一次视觉有效拉铆动作不应只根据“枪嘴进入 ROI”判断，而应同时满足多个条件。
-
-推荐判定条件：
+示例：
 
 ```text
-当前 SOP 状态 = 等待该孔位拉铆
-枪嘴中心点进入当前孔位 ROI
-枪嘴方向角满足向下/指定角度范围
-枪嘴在 ROI 内连续停留达到最短时间
-检测置信度达到阈值
-期间未发生明显离开 ROI 的情况
+H01 → H02 → H03 → H04 → H05 → H06 → H07 → H08 → H09 → H10
 ```
 
-有效动作判定：
+系统运行时维护一个当前索引：
 
 ```text
-枪嘴进入当前孔位 ROI
-+ 姿态角度符合
-+ 连续停留时间 >= MinStayMs
-+ 当前 SOP 步骤匹配
-= 当前孔位视觉有效拉铆动作
+currentIndex = 0
+expectedHole = H01
 ```
 
-建议使用连续帧判定，避免单帧误判：
+### 6.2 动作事件与 SOP 比对
+
+当 `RivetingActionDetector` 输出一次有效动作事件：
 
 ```text
-5 FPS 下，若要求停留 1 秒，则至少需要连续约 5 次检测满足条件。
+动作事件：H03，有效，耗时 1.4 秒
 ```
 
-### 4.5 SOP 时序校验模块
-
-SOP 时序校验负责判断拉铆孔位顺序是否正确。
-
-例如标准顺序：
+SOP 状态机执行：
 
 ```text
-H01 → H02 → H03 → H04 → H05
+当前期望孔位 = SOP[currentIndex]
+实际动作孔位 = event.HoleId
+
+如果实际动作孔位 == 当前期望孔位：
+    记录该孔位 OK
+    currentIndex++
+    进入下一个孔位
+否则：
+    判定错序 NG
+    报警
+    保存异常图像
 ```
 
-运行时状态：
+### 6.3 SOP 异常类型
+
+需要支持：
 
 ```text
-当前等待孔位：H01
-检测到有效动作：H01
-状态切换到：H02
-
-当前等待孔位：H02
-检测到有效动作：H04
-判定：错序 NG，报警
+错序：当前应拉 H02，但检测到 H04；
+漏序：未完成 H02，直接进入后续孔位；
+重复：已完成 H02，再次检测到 H02；
+超时：当前孔位超过设定时间仍未完成；
+动作无效：进入 ROI 但角度、指向、稳定性或停留时间不满足。
 ```
 
-需要支持的异常类型：
+## 7. WinForm 实时显示建议
+
+主界面建议实时显示：
 
 ```text
-错序：当前应拉 H02，但检测到 H04
-漏序：未完成 H02，直接进入后续孔位
-重复：已完成 H02，再次检测到 H02
-超时：当前孔位超过设定时间仍未完成
-动作无效：进入 ROI 但角度或停留时间不满足
+当前 SOP 名称
+当前期望孔位
+当前检测孔位
+动作阶段：Idle / Approaching / Holding / ValidCandidate / Completed
+当前停留时间
+枪体角度
+枪嘴是否在核心 ROI
+枪嘴是否在外围 ROI
+角度是否合格
+指向是否合格
+稳定性是否合格
+OK / NG / 报警信息
 ```
 
-SOP 状态机基本逻辑：
+视频叠加内容：
 
 ```text
-等待当前孔位
-    ↓
-检测有效拉铆动作
-    ↓
-判断是否为当前孔位
-    ↓
-是：记录 OK，进入下一孔位
-否：记录 NG，触发报警
+枪嘴检测点
+拉铆枪检测框
+孔位外围 ROI
+孔位核心 ROI
+当前期望孔位高亮
+错误孔位红色高亮
+当前动作状态文字
 ```
 
-### 4.6 异常报警与截图保存模块
+## 8. 异常报警与截图保存
 
-当出现以下情况时，需要报警：
+出现以下情况时报警：
 
 ```text
-孔位顺序错乱
+孔位顺序错误
 当前孔位超时未完成
 枪嘴进入错误孔位
-枪嘴角度不符合
-枪嘴停留时间不足
+枪体角度不符合
+枪嘴指向孔位不符合
+核心 ROI 内停留时间不足
 重复拉铆
-检测目标丢失
+检测目标连续丢失
 ```
 
-报警时需要保存：
+报警时保存：
 
 ```text
 报警时间
@@ -283,17 +491,17 @@ SOP 状态机基本逻辑：
 Data/Images/NG/yyyyMMdd/班次/时间_孔位_异常类型.jpg
 ```
 
-例如：
+示例：
 
 ```text
-Data/Images/NG/20260716/白班/103015_H02_WrongSequence.jpg
+Data/Images/NG/20260717/白班/103015_H02_WrongSequence.jpg
 ```
 
-### 4.7 检测记录与统计模块
+## 9. 检测记录与良率统计
 
-每次产品检测或每个 SOP 周期结束后，需要保存一条检测记录。
+### 9.1 检测记录
 
-记录字段建议：
+每个 SOP 周期结束后保存一条检测记录：
 
 ```text
 记录ID
@@ -311,21 +519,20 @@ NG类型
 操作员，可选
 ```
 
-每个孔位步骤记录建议：
+每个孔位步骤保存一条步骤记录：
 
 ```text
 产品记录ID
 孔位编号
 标准顺序号
 实际完成时间
-耗时
+动作总耗时
+核心停留时间
 检测结果
 异常类型
 ```
 
-### 4.8 良率统计与直方图模块
-
-需要根据时间和班次统计良率。
+### 9.2 良率统计
 
 统计维度：
 
@@ -359,22 +566,13 @@ NG数量
 良率 = OK数量 / 检测总数 × 100%
 ```
 
-直方图建议展示：
-
-```text
-按小时统计 OK/NG 数量
-按班次统计良率
-按孔位统计异常次数
-按异常类型统计发生次数
-```
-
 WinForm 可使用：
 
 ```text
 System.Windows.Forms.DataVisualization.Charting.Chart
 ```
 
-展示：
+推荐图表：
 
 ```text
 柱状图：每小时 OK/NG 数量
@@ -383,155 +581,88 @@ System.Windows.Forms.DataVisualization.Charting.Chart
 饼图：异常类型占比
 ```
 
-## 5. 初版运行流程
+## 10. 关键风险与边界
 
-```mermaid
-sequenceDiagram
-    participant User as 操作员
-    participant UI as WinForm界面
-    participant Cam as 海康摄像头
-    participant AI as YOLO检测
-    participant Judge as SOP判定
-    participant DB as 数据/图片保存
-
-    User->>UI: 选择产品配方/SOP
-    User->>UI: 点击开始检测
-    UI->>Cam: 打开视频流
-    Cam-->>UI: 连续返回视频帧
-    UI->>AI: 每200ms抽取最新帧
-    AI-->>UI: 返回枪嘴/工具检测结果
-    UI->>Judge: ROI、角度、停留时间、当前步骤
-    Judge-->>UI: OK/NG/报警结果
-    UI->>UI: 视频画面叠加检测框与状态
-    Judge->>DB: 保存检测记录
-    Judge->>DB: 异常时保存截图
-```
-
-## 6. 关键风险与边界说明
-
-### 6.1 倾斜拍摄的投影误判风险
+### 10.1 单目 2D 投影误判风险
 
 由于采用单目 2D 倾斜拍摄，存在以下风险：
 
 ```text
-枪嘴实际悬浮在孔位上方，
-但在 2D 图像投影中落入孔位 ROI，
-从而造成视觉误判。
+枪嘴实际悬浮在孔位上方；
+但在 2D 图像投影中落入孔位 ROI；
+若角度、停留时间也满足，系统可能误判为视觉有效动作。
 ```
 
-因此初版系统的判定应定义为：
+在当前约束下：
 
 ```text
-视觉有效拉铆动作判定
+单个 2D 相机 + 不贴靶标 + 不接工具信号
 ```
 
-而不是：
+该风险不能彻底消除，只能通过规则降低概率。
+
+### 10.2 降低误判措施
+
+初版已采用以下措施：
 
 ```text
-真实拉铆完成质量确认
+外围 ROI → 核心 ROI；
+枪体角度约束；
+枪嘴指向孔位中心；
+核心 ROI 内稳定性判断；
+最短停留时间；
+最长停留时间；
+允许短暂丢帧；
+离开核心 ROI 后才确认完成；
+SOP 当前步骤强绑定。
 ```
 
-### 6.2 降低误判的工程措施
-
-建议采用以下措施降低误判：
+仍需在方案和验收中明确：
 
 ```text
-提高相机俯视角，避免过低侧视
-使用稳定补光，保证枪嘴/标靶清晰
-缩小孔位 ROI，减少投影误判范围
-增加枪嘴方向角判断
-增加停留时间判断
-增加动作轨迹判断
-使用连续帧确认，而不是单帧确认
-必要时在枪体贴视觉标靶
+系统用于判断拉铆动作过程是否符合视觉规范；
+不作为真实拉铆完成质量的唯一确认依据。
 ```
 
-### 6.3 如需更高可靠性
-
-如果客户要求确认“真实完成拉铆”，建议扩展：
+如果客户要求确认真实拉铆完成，建议扩展：
 
 ```text
-拉铆枪触发/完成信号
-或
-侧向辅助相机
-或
-局部相机
+拉铆枪触发/完成信号；
+侧向辅助相机；
+局部高分辨率相机；
+3D/深度信息。
 ```
 
-最终可靠判定应为：
-
-```text
-视觉动作合规
-+ 工具完成信号
-= 拉铆完成确认
-```
-
-## 7. 推荐项目目录结构
-
-```text
-SOPMistakeProofing
-├── Forms
-│   ├── FrmMain.cs                主监控界面
-│   ├── FrmSopConfig.cs           SOP时序配置
-│   ├── FrmRoiConfig.cs           孔位ROI配置
-│   ├── FrmCameraConfig.cs        摄像头配置
-│   ├── FrmRecordQuery.cs         检测记录查询
-│   └── FrmStatistics.cs          良率/节拍统计
-│
-├── Core
-│   ├── Video                     视频采集
-│   ├── Vision                    YOLO推理
-│   ├── Roi                       ROI判断
-│   ├── SopEngine                 SOP状态机
-│   ├── Detection                 检测流程调度
-│   └── Alarm                     报警处理
-│
-├── Common
-│   ├── Models                    数据模型
-│   ├── Configs                   配置模型
-│   └── Utils                     通用工具
-│
-├── Data
-│   ├── Entities                  数据实体
-│   ├── Repositories              数据读写
-│   └── LocalDb                   SQLite数据库
-│
-└── DataFiles
-    ├── Images                    OK/NG截图
-    ├── Videos                    异常视频，可选
-    ├── Models                    YOLO模型文件
-    └── Config                    SOP/ROI/相机配置
-```
-
-## 8. 初版最小可交付范围
+## 11. 初版最小可交付范围
 
 初版建议优先完成：
 
 ```text
-1. 海康视频接入与实时显示
-2. YOLO模型加载与枪嘴/工具检测
-3. 孔位ROI配置
-4. 枪嘴方向与停留时间判断
-5. SOP孔位顺序配置
-6. SOP错序/漏序/超时报警
-7. 异常截图保存
-8. 检测记录保存
-9. 按时间/班次统计良率
-10. 良率与异常直方图展示
+1. 海康视频接入与实时显示；
+2. YOLO 模型加载与枪嘴/工具检测；
+3. 孔位外围 ROI / 核心 ROI 配置；
+4. 动作事件生成器接入；
+5. 枪体角度、指向、稳定性、停留时间判断；
+6. SOP 孔位顺序配置；
+7. SOP 错序、漏序、重复、超时报警；
+8. 异常截图保存；
+9. 检测记录保存；
+10. 按时间/班次统计良率；
+11. 良率与异常直方图展示。
 ```
 
-初版不建议把以下内容作为强依赖：
+初版不建议强依赖：
 
 ```text
-铆钉小目标检测
-真实拉铆力确认
-3D深度判断
-复杂人体骨骼动作识别
-MES/PLC深度集成
+铆钉小目标检测；
+真实拉铆力确认；
+3D 深度判断；
+复杂人体骨骼动作识别；
+MES/PLC 深度集成。
 ```
 
-这些可作为后续增强项。
+这些作为后续增强项。
 
-## 9. 一句话总结
+## 12. 一句话总结
 
-本系统初版采用“海康摄像头连续视频流 + YOLO枪嘴/工具检测 + 孔位ROI + 枪嘴方向/停留时间 + SOP时序状态机”的方式，实现拉铆动作的视觉合规判断；当孔位顺序错误、停留不足、角度异常或超时时进行报警并保存异常图像，同时按时间和班次统计检测良率并以直方图展示。
+本系统初版采用“海康摄像头连续视频流 + YOLO 枪嘴/工具检测 + 外围 ROI/核心 ROI + 枪体角度/枪嘴指向/稳定停留 + 动作事件生成器 + SOP 时序状态机”的方式，实现拉铆动作的视觉合规判断；当孔位顺序错误、停留不足、角度异常、指向异常或超时时进行报警并保存异常图像，同时按时间和班次统计检测良率并以直方图展示。

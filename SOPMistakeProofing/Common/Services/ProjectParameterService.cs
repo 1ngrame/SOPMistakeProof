@@ -129,6 +129,28 @@ namespace SOPMistakeProofing.Common.Services
                 parameters.CameraConfig = new HikCameraParameterInfo();
             }
 
+            if (parameters.Camera1Config == null)
+            {
+                parameters.Camera1Config = new CameraTuningParameters
+                {
+                    ExposureTime = parameters.CameraConfig.ExposureTime,
+                    Gain = parameters.CameraConfig.Gain
+                };
+            }
+            else if (parameters.CameraConfig.ExposureTime > 0D
+                     && parameters.Camera1Config.ExposureTime == 10000D
+                     && parameters.Camera1Config.Gain == 0D)
+            {
+                // 兼容旧项目：旧 JSON 没有 Camera1Config 时，沿用原单相机参数。
+                parameters.Camera1Config.ExposureTime = parameters.CameraConfig.ExposureTime;
+                parameters.Camera1Config.Gain = parameters.CameraConfig.Gain;
+            }
+
+            if (parameters.Camera2Config == null)
+            {
+                parameters.Camera2Config = new CameraTuningParameters();
+            }
+
             if (parameters.SopActions == null)
             {
                 parameters.SopActions = new System.Collections.Generic.List<SopActionItem>();
@@ -227,6 +249,11 @@ namespace SOPMistakeProofing.Common.Services
                 if (cameraConfig != null)
                 {
                     parameters.CameraConfig = cameraConfig;
+                    parameters.Camera1Config = new CameraTuningParameters
+                    {
+                        ExposureTime = cameraConfig.ExposureTime,
+                        Gain = cameraConfig.Gain
+                    };
                 }
             }
         }
