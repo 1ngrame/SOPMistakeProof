@@ -264,7 +264,8 @@ namespace SOPMistakeProofing.Common.Services
             var safeTuning = tuning ?? new CameraTuningParameters();
             return new CameraRuntimeState
             {
-                IsConnected = !string.IsNullOrWhiteSpace(safeCameraConfig.CameraName) && safeCameraConfig.CameraName != "当前未连接",
+                // 设备地址和名称仅代表配置完成，真实连接状态只能由实时预览服务在运行时更新。
+                IsConnected = false,
                 CameraName = safeCameraConfig.CameraName,
                 ExposureTime = safeTuning.ExposureTime,
                 Gain = safeTuning.Gain,

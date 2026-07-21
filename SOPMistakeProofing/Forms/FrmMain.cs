@@ -7,6 +7,7 @@ using System.Windows.Forms.DataVisualization.Charting;
 using SOPMistakeProofing.DAL;
 using SOPMistakeProofing.Common.Models;
 using SOPMistakeProofing.Common.Services;
+using SOPMistakeProofing.Core.Camera.Services;
 using SOPMistakeProofing.Forms;
 
 namespace SOPMistakeProofing
@@ -15,6 +16,7 @@ namespace SOPMistakeProofing
     {
         private string _currentProjectName;
         private AppRuntimeContext _runtimeContext;
+        private readonly HikvisionPreviewService _cameraPreview = new HikvisionPreviewService();
 
         public FrmMain()
         {
@@ -30,11 +32,13 @@ namespace SOPMistakeProofing
         {
             RuntimeContextService.CurrentProjectChanged -= RuntimeContextService_CurrentProjectChanged;
             RuntimeContextService.RuntimeContextChanged -= RuntimeContextService_RuntimeContextChanged;
+            _cameraPreview.Dispose();
             base.OnFormClosed(e);
         }
 
         private void RuntimeContextService_CurrentProjectChanged(AppRuntimeContext context)
         {
+            _cameraPreview.StopPreview();
             ApplyRuntimeContext(context, true);
         }
 
@@ -72,15 +76,40 @@ namespace SOPMistakeProofing
 
         private void Btn_Start_Click(object sender, EventArgs e)
         {
-            var currentActionName = ResolveCurrentActionName();
-            RuntimeContextService.StartDetection(currentActionName);
-            AppendLog(string.Format("启动检测：{0}", currentActionName));
+            var configuration = (_runtimeContext == null ? null : _runtimeContext.CurrentProjectParameters.CameraConfig)
+                                ?? new HikCameraParameterInfo();
+            try
+            {
+                _cameraPreview.StartPreview(configuration, pictureBox1.Handle);
+                RuntimeContextService.UpdateCurrentCameraState(state =>
+                {
+                    state.IsConnected = true;
+                    state.CameraName = configuration.DeviceAddress;
+                });
+
+                var currentActionName = ResolveCurrentActionName();
+                RuntimeContextService.StartDetection(currentActionName);
+                AppendLog(string.Format("相机 {0} 实时预览已启动。", configuration.DeviceAddress));
+                AppendLog(string.Format("启动检测：{0}", currentActionName));
+            }
+            catch (Exception ex)
+            {
+                RuntimeContextService.UpdateCurrentCameraState(state =>
+                {
+                    state.IsConnected = false;
+                    state.CameraName = configuration.DeviceAddress;
+                });
+                AppendLog("启动相机失败：" + ex.Message);
+                MessageBox.Show(this, ex.Message, "相机连接失败", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
         }
 
         private void Btn_Stop_Click(object sender, EventArgs e)
         {
+            _cameraPreview.StopPreview();
+            RuntimeContextService.UpdateCurrentCameraState(state => state.IsConnected = false);
             RuntimeContextService.StopDetection();
-            AppendLog("停止检测");
+            AppendLog("实时预览和检测已停止。");
         }
 
         private void Chk_UseInsp_CheckedChanged(object sender, EventArgs e)

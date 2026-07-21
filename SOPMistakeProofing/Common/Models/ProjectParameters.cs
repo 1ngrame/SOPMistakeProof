@@ -117,8 +117,32 @@ namespace SOPMistakeProofing.Common.Models
         public HikCameraParameterInfo()
         {
             CameraName = "当前未连接";
+            DeviceAddress = "192.168.1.64";
+            DevicePort = 8000;
+            UserName = "admin";
+            Password = string.Empty;
+            Channel = 1;
+            StreamType = HikStreamType.SubStream;
             TriggerMode = HikTriggerMode.Continuous;
         }
+
+        [Category("网络连接"), DisplayName("设备地址"), Description("海康网络摄像机的 IPv4 地址或域名。")]
+        public string DeviceAddress { get; set; }
+
+        [Category("网络连接"), DisplayName("SDK 端口"), Description("设备 SDK 服务端口，海康设备通常为 8000。")]
+        public ushort DevicePort { get; set; }
+
+        [Category("网络连接"), DisplayName("用户名")]
+        public string UserName { get; set; }
+
+        [Category("网络连接"), DisplayName("密码"), PasswordPropertyText(true)]
+        public string Password { get; set; }
+
+        [Category("预览参数"), DisplayName("通道号"), Description("摄像机直连通常使用通道 1。")]
+        public int Channel { get; set; }
+
+        [Category("预览参数"), DisplayName("码流类型"), Description("实时检测预览建议先使用子码流。")]
+        public HikStreamType StreamType { get; set; }
 
         /// <summary>
         /// 当前相机名称。
@@ -145,6 +169,12 @@ namespace SOPMistakeProofing.Common.Models
             return new HikCameraParameterInfo
             {
                 CameraName = CameraName,
+                DeviceAddress = DeviceAddress,
+                DevicePort = DevicePort,
+                UserName = UserName,
+                Password = Password,
+                Channel = Channel,
+                StreamType = StreamType,
                 ExposureTime = ExposureTime,
                 Gain = Gain,
                 TriggerMode = TriggerMode
@@ -166,6 +196,24 @@ namespace SOPMistakeProofing.Common.Models
         /// 触发采集模式。
         /// </summary>
         Trigger = 1
+    }
+
+    /// <summary>
+    /// 海康实时预览码流类型。
+    /// </summary>
+    public enum HikStreamType
+    {
+        [Description("主码流")]
+        MainStream = 0,
+
+        [Description("子码流")]
+        SubStream = 1,
+
+        [Description("码流 3")]
+        ThirdStream = 2,
+
+        [Description("码流 4")]
+        FourthStream = 3
     }
 
     /// <summary>
