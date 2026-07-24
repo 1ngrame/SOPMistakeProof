@@ -1,13 +1,19 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
+using System.IO;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 using System.Windows.Forms.DataVisualization.Charting;
 using SOPMistakeProofing.DAL;
 using SOPMistakeProofing.Common.Models;
 using SOPMistakeProofing.Common.Services;
+using SOPMistakeProofing.Core.Camera.Models;
 using SOPMistakeProofing.Core.Camera.Services;
+using SOPMistakeProofing.Core.Detection.Services;
 using SOPMistakeProofing.Forms;
 
 namespace SOPMistakeProofing
@@ -17,10 +23,16 @@ namespace SOPMistakeProofing
         private string _currentProjectName;
         private AppRuntimeContext _runtimeContext;
         private readonly HikvisionPreviewService _cameraPreview = new HikvisionPreviewService();
+        private YoloV8OnnxPersonDetector _personDetector;
+        private Task _inferenceTask = Task.CompletedTask;
+        private int _inferenceBusy;
+        private int _lastPersonCount = -1;
+        private volatile bool _frameDetectionEnabled;
 
         public FrmMain()
         {
             InitializeComponent();
+            _cameraPreview.FrameSampled += CameraPreview_FrameSampled;
             RuntimeContextService.CurrentProjectChanged += RuntimeContextService_CurrentProjectChanged;
             RuntimeContextService.RuntimeContextChanged += RuntimeContextService_RuntimeContextChanged;
             LoadCurrentProjectContext();
@@ -32,12 +44,20 @@ namespace SOPMistakeProofing
         {
             RuntimeContextService.CurrentProjectChanged -= RuntimeContextService_CurrentProjectChanged;
             RuntimeContextService.RuntimeContextChanged -= RuntimeContextService_RuntimeContextChanged;
+            _cameraPreview.FrameSampled -= CameraPreview_FrameSampled;
+            StopFrameDetection(true);
             _cameraPreview.Dispose();
+            if (_personDetector != null)
+            {
+                _personDetector.Dispose();
+                _personDetector = null;
+            }
             base.OnFormClosed(e);
         }
 
         private void RuntimeContextService_CurrentProjectChanged(AppRuntimeContext context)
         {
+            StopFrameDetection(false);
             _cameraPreview.StopPreview();
             ApplyRuntimeContext(context, true);
         }
@@ -80,6 +100,8 @@ namespace SOPMistakeProofing
                                 ?? new HikCameraParameterInfo();
             try
             {
+                EnsurePersonDetectorInitialized();
+                _frameDetectionEnabled = true;
                 _cameraPreview.StartPreview(configuration, pictureBox1.Handle);
                 RuntimeContextService.UpdateCurrentCameraState(state =>
                 {
@@ -90,10 +112,12 @@ namespace SOPMistakeProofing
                 var currentActionName = ResolveCurrentActionName();
                 RuntimeContextService.StartDetection(currentActionName);
                 AppendLog(string.Format("相机 {0} 实时预览已启动。", configuration.DeviceAddress));
+                AppendLog("YOLOv8人员抽帧检测已启动，抽样频率约5 FPS。");
                 AppendLog(string.Format("启动检测：{0}", currentActionName));
             }
             catch (Exception ex)
             {
+                StopFrameDetection(false);
                 RuntimeContextService.UpdateCurrentCameraState(state =>
                 {
                     state.IsConnected = false;
@@ -106,10 +130,147 @@ namespace SOPMistakeProofing
 
         private void Btn_Stop_Click(object sender, EventArgs e)
         {
+            StopFrameDetection(false);
             _cameraPreview.StopPreview();
             RuntimeContextService.UpdateCurrentCameraState(state => state.IsConnected = false);
             RuntimeContextService.StopDetection();
             AppendLog("实时预览和检测已停止。");
+        }
+
+        /// <summary>
+        /// 将PlayCtrl抽样帧提交到单任务推理通道；模型忙时直接丢弃新帧。
+        /// </summary>
+        private void CameraPreview_FrameSampled(object sender, DecodedVideoFrameEventArgs frame)
+        {
+            if (!_frameDetectionEnabled
+                || _personDetector == null
+                || Interlocked.CompareExchange(ref _inferenceBusy, 1, 0) != 0)
+            {
+                return;
+            }
+
+            _inferenceTask = Task.Run(() =>
+            {
+                try
+                {
+                    var stopwatch = Stopwatch.StartNew();
+                    var detections = _personDetector.DetectPerson(frame);
+                    stopwatch.Stop();
+                    if (_frameDetectionEnabled)
+                    {
+                        _cameraPreview.UpdateDetectionOverlay(detections, frame.Width, frame.Height);
+                        ReportDetectionStatus(detections.Count, stopwatch.Elapsed.TotalMilliseconds);
+                    }
+                }
+                catch (Exception exception)
+                {
+                    ReportDetectionError(exception.Message);
+                }
+                finally
+                {
+                    Interlocked.Exchange(ref _inferenceBusy, 0);
+                }
+            });
+        }
+
+        /// <summary>
+        /// 首次开始检测时加载输出目录中的YOLOv8n ONNX模型并完成预热。
+        /// </summary>
+        private void EnsurePersonDetectorInitialized()
+        {
+            if (_personDetector != null)
+            {
+                return;
+            }
+
+            var modelPath = Path.Combine(Application.StartupPath, "Models", "yolov8n.onnx");
+            _personDetector = new YoloV8OnnxPersonDetector(modelPath);
+            AppendLog("YOLOv8n COCO模型加载成功，当前检测类别：person。");
+        }
+
+        /// <summary>
+        /// 停止接收新帧并清除检测框；关闭窗体时有限等待正在运行的推理结束。
+        /// </summary>
+        private void StopFrameDetection(bool waitForInference)
+        {
+            _frameDetectionEnabled = false;
+            _cameraPreview.ClearDetectionOverlay();
+            _lastPersonCount = -1;
+            if (!waitForInference || _inferenceTask == null)
+            {
+                return;
+            }
+
+            try
+            {
+                _inferenceTask.Wait(2000);
+            }
+            catch (AggregateException)
+            {
+                // 推理异常已经由后台任务转发到界面日志，关闭阶段不重复抛出。
+            }
+        }
+
+        /// <summary>
+        /// 将推理耗时和人员数量异步更新到主界面状态栏，并仅在数量变化时写日志。
+        /// </summary>
+        private void ReportDetectionStatus(int personCount, double elapsedMilliseconds)
+        {
+            if (IsDisposed || !IsHandleCreated)
+            {
+                return;
+            }
+
+            BeginInvoke(
+                new Action<int, double>(UpdateDetectionStatus),
+                personCount,
+                elapsedMilliseconds);
+        }
+
+        /// <summary>
+        /// 在UI线程显示最新person数量和单帧推理耗时。
+        /// </summary>
+        private void UpdateDetectionStatus(int personCount, double elapsedMilliseconds)
+        {
+            if (!_frameDetectionEnabled)
+            {
+                return;
+            }
+
+            var cameraName = _runtimeContext == null
+                ? string.Empty
+                : _runtimeContext.CurrentCameraState.CameraName;
+            Ts_Camera.Text = string.Format(
+                "相机已连接：{0} | person：{1} | 推理：{2:0} ms",
+                cameraName,
+                personCount,
+                elapsedMilliseconds);
+            if (personCount != _lastPersonCount)
+            {
+                _lastPersonCount = personCount;
+                AppendLog(string.Format("YOLO检测到 person：{0} 个。", personCount));
+            }
+        }
+
+        /// <summary>
+        /// 将后台推理异常安全转发到UI日志，避免终止相机解码线程。
+        /// </summary>
+        private void ReportDetectionError(string message)
+        {
+            if (IsDisposed || !IsHandleCreated)
+            {
+                return;
+            }
+
+            BeginInvoke(new Action<string>(AppendDetectionError), message);
+        }
+
+        /// <summary>
+        /// 在UI线程记录一次YOLO推理错误。
+        /// </summary>
+        private void AppendDetectionError(string message)
+        {
+            AppendLog("YOLO抽帧检测失败：" + message);
         }
 
         private void Chk_UseInsp_CheckedChanged(object sender, EventArgs e)

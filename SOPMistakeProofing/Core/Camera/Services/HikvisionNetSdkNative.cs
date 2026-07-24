@@ -17,6 +17,14 @@ namespace SOPMistakeProofing.Core.Camera.Services
         [UnmanagedFunctionPointer(CallingConvention.StdCall)]
         internal delegate void LoginResultCallback(int userId, int result, IntPtr deviceInfo, IntPtr userData);
 
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+        internal delegate void RealDataCallback(
+            int realHandle,
+            uint dataType,
+            IntPtr buffer,
+            uint bufferSize,
+            IntPtr userData);
+
         [StructLayout(LayoutKind.Sequential)]
         internal struct UserLoginInfo
         {
@@ -147,7 +155,11 @@ namespace SOPMistakeProofing.Core.Camera.Services
 
         /// <summary>启动实时预览并由 SDK 直接渲染到窗口。</summary>
         [DllImport("HCNetSDK.dll")]
-        internal static extern int NET_DVR_RealPlay_V40(int userId, ref PreviewInfo previewInfo, IntPtr realDataCallback, IntPtr userData);
+        internal static extern int NET_DVR_RealPlay_V40(
+            int userId,
+            ref PreviewInfo previewInfo,
+            RealDataCallback realDataCallback,
+            IntPtr userData);
 
         /// <summary>停止指定实时预览句柄。</summary>
         [DllImport("HCNetSDK.dll")]

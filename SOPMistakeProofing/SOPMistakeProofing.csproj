@@ -52,6 +52,10 @@
       <SpecificVersion>False</SpecificVersion>
       <HintPath>D:\Program Files\MVS\Development\DotNet\win64\MvCameraControl.Net.dll</HintPath>
     </Reference>
+    <Reference Include="Microsoft.ML.OnnxRuntime">
+      <HintPath>ThirdParty\OnnxRuntime\Microsoft.ML.OnnxRuntime.dll</HintPath>
+      <Private>True</Private>
+    </Reference>
     <Reference Include="Newtonsoft.Json, Version=13.0.0.0, Culture=neutral, PublicKeyToken=30ad4fe6b2a6aeed, processorArchitecture=MSIL">
       <HintPath>..\packages\Newtonsoft.Json.13.0.4\lib\net45\Newtonsoft.Json.dll</HintPath>
     </Reference>
@@ -63,6 +67,22 @@
     </Reference>
     <Reference Include="System.Data.SQLite.EF6, Version=2.0.3.0, Culture=neutral, PublicKeyToken=db937bc2d44ff139, processorArchitecture=MSIL">
       <HintPath>..\packages\System.Data.SQLite.EF6.2.0.3\lib\net471\System.Data.SQLite.EF6.dll</HintPath>
+    </Reference>
+    <Reference Include="System.Buffers">
+      <HintPath>ThirdParty\OnnxRuntime\System.Buffers.dll</HintPath>
+      <Private>True</Private>
+    </Reference>
+    <Reference Include="System.Memory">
+      <HintPath>ThirdParty\OnnxRuntime\System.Memory.dll</HintPath>
+      <Private>True</Private>
+    </Reference>
+    <Reference Include="System.Numerics.Vectors">
+      <HintPath>ThirdParty\OnnxRuntime\System.Numerics.Vectors.dll</HintPath>
+      <Private>True</Private>
+    </Reference>
+    <Reference Include="System.Runtime.CompilerServices.Unsafe">
+      <HintPath>ThirdParty\OnnxRuntime\System.Runtime.CompilerServices.Unsafe.dll</HintPath>
+      <Private>True</Private>
     </Reference>
     <Reference Include="System.Transactions" />
     <Reference Include="System.Windows.Forms.DataVisualization" />
@@ -85,7 +105,9 @@
     <Compile Include="Core\Algorithm\Models\NotchInspModel.cs" />
     <Compile Include="Core\Algorithm\Services\NotchInspServices.cs" />
     <Compile Include="Core\Camera\Models\DalsaModel.cs" />
+    <Compile Include="Core\Camera\Models\DecodedVideoFrameEventArgs.cs" />
     <Compile Include="Core\Camera\Services\HikvisionNetSdkNative.cs" />
+    <Compile Include="Core\Camera\Services\HikvisionPlayCtrlNative.cs" />
     <Compile Include="Core\Camera\Services\HikvisionPreviewService.cs" />
     <Compile Include="Core\Camera\Services\HikClass_Bitmap.cs" />
     <Compile Include="Core\Camera\Models\TeliCamModel.cs" />
@@ -97,9 +119,11 @@
     <Compile Include="Core\Detection\Models\RivetingActionJudgeConfig.cs" />
     <Compile Include="Core\Detection\Models\RivetingActionJudgeResult.cs" />
     <Compile Include="Core\Detection\Models\SopSequenceJudgeResult.cs" />
+    <Compile Include="Core\Detection\Models\YoloDetectionBox.cs" />
     <Compile Include="Core\Detection\Services\RivetingActionDetector.cs" />
     <Compile Include="Core\Detection\Services\SopDetectionFactory.cs" />
     <Compile Include="Core\Detection\Services\SopSequenceStateMachine.cs" />
+    <Compile Include="Core\Detection\Services\YoloV8OnnxPersonDetector.cs" />
     <Compile Include="DAL\Helper\DAL_Method.cs" />
     <Compile Include="DAL\Helper\IniConfigHelper.cs" />
     <Compile Include="DAL\Helper\IniHelper.cs" />
@@ -182,6 +206,18 @@
     </Compile>
     <None Include="DAL\log4net.config">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Include="Models\yolov8n.onnx">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Include="ThirdParty\OnnxRuntime\LICENSE.txt" />
+    <None Include="ThirdParty\OnnxRuntime\onnxruntime.dll">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>onnxruntime.dll</Link>
+    </None>
+    <None Include="ThirdParty\OnnxRuntime\onnxruntime_providers_shared.dll">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>onnxruntime_providers_shared.dll</Link>
     </None>
     <None Include="packages.config" />
     <None Include="Properties\Settings.settings">
