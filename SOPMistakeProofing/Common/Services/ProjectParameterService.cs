@@ -223,7 +223,9 @@ namespace SOPMistakeProofing.Common.Services
         /// </summary>
         private static string GetApplicationDataRoot()
         {
-            var currentRoot = Application.StartupPath;
+            var currentRoot = Application.StartupPath.TrimEnd(
+                Path.DirectorySeparatorChar,
+                Path.AltDirectorySeparatorChar);
             var parent = Directory.GetParent(currentRoot);
             var outputFolderName = Path.GetFileName(currentRoot);
             if (parent != null
