@@ -41,6 +41,11 @@ namespace SOPMistakeProofing.Core.Detection.Models
         /// </summary>
         public bool CompleteOnLeaveCoreRoi { get; set; }
 
+        /// <summary>
+        /// 是否要求核心ROI内必须出现拉铆枪启动和停止信号，才判定为有效动作。
+        /// </summary>
+        public bool RequireGunStartStopSignal { get; set; }
+
         public RivetingActionJudgeConfig()
         {
             MinConfidence = 0.5;
@@ -50,6 +55,7 @@ namespace SOPMistakeProofing.Core.Detection.Models
             MaxPointingErrorDegrees = 45;
             RequireOuterBeforeCore = true;
             CompleteOnLeaveCoreRoi = true;
+            RequireGunStartStopSignal = false;
         }
     }
 }

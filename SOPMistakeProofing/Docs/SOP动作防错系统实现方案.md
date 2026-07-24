@@ -92,7 +92,16 @@ H03 这次动作本身可能是视觉有效动作；
 
 ### 4.2 视觉有效动作判定规则
 
-在只有单个 2D 相机、不贴靶标、不接工具信号的条件下，系统不能彻底确认枪嘴真实接触孔位，只能进行“视觉动作合规判断”。
+当前方案已增加一个差异项：可获取拉铆枪启动/停止信号。该信号用于确认工具在视觉有效区域内确实发生了一次工作周期。
+
+如果启用工具信号判定，则动作有效性由两部分组成：
+
+```text
+视觉条件：枪嘴位置、枪体角度、枪嘴指向、稳定停留；
+工具条件：核心 ROI 内出现拉铆枪启动信号和停止信号。
+```
+
+在只有单个 2D 相机、不贴靶标时，视觉仍然不能直接获取深度；但加入拉铆枪启停信号后，可以显著降低“枪嘴悬空但投影落入 ROI”造成的误判。
 
 初版有效动作判定规则如下：
 
@@ -104,7 +113,8 @@ H03 这次动作本身可能是视觉有效动作；
 5. 枪嘴在核心 ROI 内稳定停留达到阈值；
 6. 停留时间处于合理范围；
 7. 停留期间允许少量 YOLO 丢帧；
-8. 最后离开核心 ROI 后生成动作完成事件。
+8. 如果启用工具信号判定，核心 ROI 内必须检测到拉铆枪启动和停止信号；
+9. 最后离开核心 ROI 后生成动作完成事件。
 ```
 
 推荐不要使用单个大 ROI，而是每个孔位配置两个 ROI：
@@ -131,6 +141,33 @@ Completed
 ```
 
 如果中途角度不满足、目标丢失、离开 ROI 或停留不足，则输出无效动作或取消当前动作。
+
+启用拉铆枪启停信号后的推荐状态机差异：
+
+```text
+Idle
+    ↓ 枪嘴进入外围 ROI
+Approaching
+    ↓ 枪嘴进入核心 ROI
+Holding
+    ↓ 视觉条件满足，且检测到拉铆枪启动信号
+GunStarted
+    ↓ 检测到拉铆枪停止信号
+ValidCandidate
+    ↓ 枪嘴离开核心 ROI
+Completed
+```
+
+当前代码实现中未额外新增 `GunStarted` 枚举阶段，而是在 `Holding / ValidCandidate` 内部记录：
+
+```text
+_hasGunStartSignal
+_hasGunStopSignal
+_gunStartTime
+_gunStopTime
+```
+
+当 `RequireGunStartStopSignal = true` 时，只有视觉条件满足且启停信号完整，才会进入有效候选。
 
 ### 4.4 动作耗时计算
 
@@ -231,9 +268,20 @@ IsDetected
 NozzleCenter
 GunAngleDegrees
 Confidence
+GunStartSignal
+GunStopSignal
+IsGunSignalAvailable
 ```
 
 后续 YOLO 模块只需要把检测结果转换成该对象，再输入动作判定器。
+
+其中：
+
+```text
+GunStartSignal：当前帧是否收到拉铆枪启动信号；
+GunStopSignal：当前帧是否收到拉铆枪停止信号；
+IsGunSignalAvailable：当前帧是否包含可用工具信号。
+```
 
 ### 5.3 RivetingActionJudgeConfig
 
@@ -259,6 +307,7 @@ MaxAngleJitterDegrees
 MaxPointingErrorDegrees
 RequireOuterBeforeCore
 CompleteOnLeaveCoreRoi
+RequireGunStartStopSignal
 ```
 
 建议初始值：
@@ -271,6 +320,13 @@ MaxAngleJitterDegrees = 20
 MaxPointingErrorDegrees = 45
 RequireOuterBeforeCore = true
 CompleteOnLeaveCoreRoi = true
+RequireGunStartStopSignal = false
+```
+
+如果现场已接入拉铆枪启停信号，建议设置：
+
+```text
+RequireGunStartStopSignal = true
 ```
 
 ### 5.4 RivetingActionEvent
@@ -294,9 +350,13 @@ HoleId
 StepNo
 StartTime
 HoldQualifiedTime
+GunStartTime
+GunStopTime
 EndTime
 DurationMilliseconds
 HoldMilliseconds
+GunRunMilliseconds
+HasGunStartStopSignal
 IsValid
 Message
 ```
@@ -305,6 +365,14 @@ Message
 
 ```text
 该事件表示视觉有效动作，不等价于真实拉铆完成质量确认。
+```
+
+启用工具信号后，可通过以下字段追溯工具动作周期：
+
+```text
+GunStartTime：拉铆枪启动时间；
+GunStopTime：拉铆枪停止时间；
+GunRunMilliseconds：启动到停止的耗时。
 ```
 
 ### 5.5 RivetingActionJudgeResult
@@ -357,11 +425,17 @@ Core/Detection/Services/RivetingActionDetector.cs
 
 ```csharp
 var holes = LoadHoleRoisFromRecipe();
-var config = new RivetingActionJudgeConfig();
+var config = new RivetingActionJudgeConfig
+{
+    RequireGunStartStopSignal = true
+};
 var detector = new RivetingActionDetector(holes, config);
 
 // 每 200ms 调用一次
 NozzleFrameObservation frame = ConvertYoloResultToObservation(yoloResult);
+frame.IsGunSignalAvailable = true;
+frame.GunStartSignal = ReadGunStartSignal();
+frame.GunStopSignal = ReadGunStopSignal();
 RivetingActionJudgeResult result = detector.ProcessFrame(frame);
 
 if (result.CompletedEvent != null && result.CompletedEvent.IsValid)
@@ -440,6 +514,7 @@ SOP 状态机执行：
 角度是否合格
 指向是否合格
 稳定性是否合格
+拉铆枪启动/停止信号是否满足
 OK / NG / 报警信息
 ```
 
@@ -466,6 +541,7 @@ OK / NG / 报警信息
 枪体角度不符合
 枪嘴指向孔位不符合
 核心 ROI 内停留时间不足
+核心 ROI 内未检测到拉铆枪启动/停止信号
 重复拉铆
 检测目标连续丢失
 ```
@@ -593,13 +669,22 @@ System.Windows.Forms.DataVisualization.Charting.Chart
 若角度、停留时间也满足，系统可能误判为视觉有效动作。
 ```
 
-在当前约束下：
+如果未启用工具信号，在当前约束下：
 
 ```text
 单个 2D 相机 + 不贴靶标 + 不接工具信号
 ```
 
 该风险不能彻底消除，只能通过规则降低概率。
+
+如果启用拉铆枪启动/停止信号：
+
+```text
+枪嘴悬空但未触发拉铆枪启动/停止信号 → 不判定为有效动作；
+枪嘴位于正确核心 ROI，且启停信号完整 → 判定可信度显著提升。
+```
+
+因此，启停信号是当前单目 2D 方案中最重要的可靠性增强项。
 
 ### 10.2 降低误判措施
 
@@ -612,6 +697,7 @@ System.Windows.Forms.DataVisualization.Charting.Chart
 核心 ROI 内稳定性判断；
 最短停留时间；
 最长停留时间；
+拉铆枪启动/停止信号；
 允许短暂丢帧；
 离开核心 ROI 后才确认完成；
 SOP 当前步骤强绑定。
@@ -621,7 +707,8 @@ SOP 当前步骤强绑定。
 
 ```text
 系统用于判断拉铆动作过程是否符合视觉规范；
-不作为真实拉铆完成质量的唯一确认依据。
+启用拉铆枪启停信号后，可进一步确认工具发生了一次工作周期；
+但仍不等价于拉铆质量检测或铆钉成型质量确认。
 ```
 
 如果客户要求确认真实拉铆完成，建议扩展：
@@ -643,12 +730,13 @@ SOP 当前步骤强绑定。
 3. 孔位外围 ROI / 核心 ROI 配置；
 4. 动作事件生成器接入；
 5. 枪体角度、指向、稳定性、停留时间判断；
-6. SOP 孔位顺序配置；
-7. SOP 错序、漏序、重复、超时报警；
-8. 异常截图保存；
-9. 检测记录保存；
-10. 按时间/班次统计良率；
-11. 良率与异常直方图展示。
+6. 拉铆枪启动/停止信号接入，可配置是否强制参与有效动作判定；
+7. SOP 孔位顺序配置；
+8. SOP 错序、漏序、重复、超时报警；
+9. 异常截图保存；
+10. 检测记录保存；
+11. 按时间/班次统计良率；
+12. 良率与异常直方图展示。
 ```
 
 初版不建议强依赖：
@@ -665,4 +753,4 @@ MES/PLC 深度集成。
 
 ## 12. 一句话总结
 
-本系统初版采用“海康摄像头连续视频流 + YOLO 枪嘴/工具检测 + 外围 ROI/核心 ROI + 枪体角度/枪嘴指向/稳定停留 + 动作事件生成器 + SOP 时序状态机”的方式，实现拉铆动作的视觉合规判断；当孔位顺序错误、停留不足、角度异常、指向异常或超时时进行报警并保存异常图像，同时按时间和班次统计检测良率并以直方图展示。
+本系统初版采用“海康摄像头连续视频流 + YOLO 枪嘴/工具检测 + 外围 ROI/核心 ROI + 枪体角度/枪嘴指向/稳定停留 + 拉铆枪启动/停止信号 + 动作事件生成器 + SOP 时序状态机”的方式，实现拉铆动作的合规判断；当孔位顺序错误、停留不足、角度异常、指向异常、工具信号缺失或超时时进行报警并保存异常图像，同时按时间和班次统计检测良率并以直方图展示。

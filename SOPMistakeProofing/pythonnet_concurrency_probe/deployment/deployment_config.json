@@ -1,0 +1,13 @@
+{
+  "model_path": "E:\\项目\\学习\\python调用yolo\\pythonnet调用demo\\WindowsFormsApp1\\bin\\Debug\\deployment\\ForgeVisionPythonNet\\models\\best.pt",
+  "python_environment": "E:\\项目\\AOI一站式平台\\.venv",
+  "python_home": "C:\\Users\\zhu\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\python",
+  "python_dll": "C:\\Users\\zhu\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\python\\python312.dll",
+  "confidence": 0.25,
+  "iou": 0.45,
+  "imgsz": 640,
+  "device": "0",
+  "ng_class_ids": null,
+  "output_schema": {},
+  "schema_version": 1
+}

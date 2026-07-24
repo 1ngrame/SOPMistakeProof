@@ -30,8 +30,12 @@ namespace SOPMistakeProofing.Core.Detection.Services
         private DateTime _enterTime;
         private DateTime _holdStartTime;
         private DateTime _holdQualifiedTime;
+        private DateTime _gunStartTime;
+        private DateTime _gunStopTime;
         private bool _hasOuterEntered;
         private bool _isValidCandidate;
+        private bool _hasGunStartSignal;
+        private bool _hasGunStopSignal;
         private int _lostFrames;
 
         /// <summary>
@@ -98,6 +102,10 @@ namespace SOPMistakeProofing.Core.Detection.Services
             _enterTime = DateTime.MinValue;
             _holdStartTime = DateTime.MinValue;
             _holdQualifiedTime = DateTime.MinValue;
+            _gunStartTime = DateTime.MinValue;
+            _gunStopTime = DateTime.MinValue;
+            _hasGunStartSignal = false;
+            _hasGunStopSignal = false;
         }
 
         /// <summary>
@@ -177,11 +185,13 @@ namespace SOPMistakeProofing.Core.Detection.Services
                 {
                     _lostFrames = 0;
                     AddHoldingFrame(observation);
+                    UpdateGunSignalState(observation);
 
                     var holdMilliseconds = (int)(observation.Timestamp - _holdStartTime).TotalMilliseconds;
                     var stable = IsHoldingStable();
+                    var gunSignalOk = IsGunSignalSatisfied();
 
-                    if (holdMilliseconds >= _currentHole.MinStayMilliseconds && stable)
+                    if (holdMilliseconds >= _currentHole.MinStayMilliseconds && stable && gunSignalOk)
                     {
                         _isValidCandidate = true;
                         _holdQualifiedTime = _holdQualifiedTime == DateTime.MinValue ? observation.Timestamp : _holdQualifiedTime;
@@ -201,6 +211,7 @@ namespace SOPMistakeProofing.Core.Detection.Services
                                 IsAngleOk = true,
                                 IsPointingOk = true,
                                 IsStable = stable,
+                                IsGunSignalOk = gunSignalOk,
                                 Message = completed.Message,
                                 CompletedEvent = completed
                             };
@@ -209,7 +220,14 @@ namespace SOPMistakeProofing.Core.Detection.Services
                         return BuildResult("停留时间满足，等待离开核心ROI确认完成");
                     }
 
-                    return BuildResult(stable ? "核心ROI内停留中" : "核心ROI内抖动过大");
+                    if (!stable)
+                    {
+                        return BuildResult("核心ROI内抖动过大");
+                    }
+
+                    return BuildResult(_config.RequireGunStartStopSignal && !gunSignalOk
+                        ? "核心ROI内停留中，等待拉铆枪启动/停止信号"
+                        : "核心ROI内停留中");
                 }
 
                 return ProcessHoldingInvalidFrame(observation.Timestamp, angleOk ? "枪嘴指向孔位不满足" : "枪体角度不满足");
@@ -299,10 +317,45 @@ namespace SOPMistakeProofing.Core.Detection.Services
             _enterTime = _enterTime == DateTime.MinValue ? observation.Timestamp : _enterTime;
             _holdStartTime = observation.Timestamp;
             _holdQualifiedTime = DateTime.MinValue;
+            _gunStartTime = DateTime.MinValue;
+            _gunStopTime = DateTime.MinValue;
             _isValidCandidate = false;
+            _hasGunStartSignal = false;
+            _hasGunStopSignal = false;
             _lostFrames = 0;
             _holdingFrames.Clear();
             AddHoldingFrame(observation);
+        }
+
+        /// <summary>
+        /// 记录核心ROI停留阶段内检测到的拉铆枪启动和停止信号。
+        /// </summary>
+        private void UpdateGunSignalState(NozzleFrameObservation observation)
+        {
+            if (observation == null || !observation.IsGunSignalAvailable)
+            {
+                return;
+            }
+
+            if (observation.GunStartSignal && !_hasGunStartSignal)
+            {
+                _hasGunStartSignal = true;
+                _gunStartTime = observation.Timestamp;
+            }
+
+            if (observation.GunStopSignal && _hasGunStartSignal && !_hasGunStopSignal)
+            {
+                _hasGunStopSignal = true;
+                _gunStopTime = observation.Timestamp;
+            }
+        }
+
+        /// <summary>
+        /// 判断工具启停信号是否满足当前动作有效性要求。
+        /// </summary>
+        private bool IsGunSignalSatisfied()
+        {
+            return !_config.RequireGunStartStopSignal || (_hasGunStartSignal && _hasGunStopSignal);
         }
 
         /// <summary>
@@ -329,6 +382,8 @@ namespace SOPMistakeProofing.Core.Detection.Services
                 StepNo = _currentHole == null ? 0 : _currentHole.StepNo,
                 StartTime = _enterTime == DateTime.MinValue ? _holdStartTime : _enterTime,
                 HoldQualifiedTime = _holdQualifiedTime,
+                GunStartTime = _gunStartTime,
+                GunStopTime = _gunStopTime,
                 EndTime = endTime,
                 HoldMilliseconds = holdMilliseconds,
                 IsValid = isValid,
@@ -353,6 +408,7 @@ namespace SOPMistakeProofing.Core.Detection.Services
                 IsAngleOk = true,
                 IsPointingOk = true,
                 IsStable = IsHoldingStable(),
+                IsGunSignalOk = IsGunSignalSatisfied(),
                 Message = message
             };
         }

@@ -16,6 +16,10 @@ namespace SOPMistakeProofing.Core.Detection.Models
 
         public DateTime HoldQualifiedTime { get; set; }
 
+        public DateTime GunStartTime { get; set; }
+
+        public DateTime GunStopTime { get; set; }
+
         public DateTime EndTime { get; set; }
 
         public int DurationMilliseconds
@@ -24,6 +28,21 @@ namespace SOPMistakeProofing.Core.Detection.Models
         }
 
         public int HoldMilliseconds { get; set; }
+
+        public int GunRunMilliseconds
+        {
+            get
+            {
+                return GunStartTime == DateTime.MinValue || GunStopTime == DateTime.MinValue
+                    ? 0
+                    : (int)(GunStopTime - GunStartTime).TotalMilliseconds;
+            }
+        }
+
+        public bool HasGunStartStopSignal
+        {
+            get { return GunStartTime != DateTime.MinValue && GunStopTime != DateTime.MinValue; }
+        }
 
         public bool IsValid { get; set; }
 

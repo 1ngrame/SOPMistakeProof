@@ -37,7 +37,7 @@
             this.tableLayoutPanel5 = new System.Windows.Forms.TableLayoutPanel();
             this.Btn_ActionEdit = new System.Windows.Forms.Button();
             this.Btn_Data = new System.Windows.Forms.Button();
-            this.button5 = new System.Windows.Forms.Button();
+            this.BtnConfig = new System.Windows.Forms.Button();
             this.Btn_ProjectManage = new System.Windows.Forms.Button();
             this.tableLayoutPanel3 = new System.Windows.Forms.TableLayoutPanel();
             this.pictureBox1 = new System.Windows.Forms.PictureBox();
@@ -156,7 +156,7 @@
             this.tableLayoutPanel5.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 100F));
             this.tableLayoutPanel5.Controls.Add(this.Btn_ActionEdit, 0, 1);
             this.tableLayoutPanel5.Controls.Add(this.Btn_Data, 0, 2);
-            this.tableLayoutPanel5.Controls.Add(this.button5, 0, 3);
+            this.tableLayoutPanel5.Controls.Add(this.BtnConfig, 0, 3);
             this.tableLayoutPanel5.Controls.Add(this.Btn_ProjectManage, 0, 0);
             this.tableLayoutPanel5.Dock = System.Windows.Forms.DockStyle.Fill;
             this.tableLayoutPanel5.Location = new System.Drawing.Point(4, 4);
@@ -206,20 +206,20 @@
             this.Btn_Data.UseVisualStyleBackColor = false;
             this.Btn_Data.Click += new System.EventHandler(this.Btn_Data_Click);
             // 
-            // button5
+            // BtnConfig
             // 
-            this.button5.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(25)))), ((int)(((byte)(47)))), ((int)(((byte)(61)))));
-            this.button5.Dock = System.Windows.Forms.DockStyle.Top;
-            this.button5.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
-            this.button5.Font = new System.Drawing.Font("Microsoft YaHei UI", 12F);
-            this.button5.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(225)))), ((int)(((byte)(235)))), ((int)(((byte)(242)))));
-            this.button5.Location = new System.Drawing.Point(3, 261);
-            this.button5.Name = "button5";
-            this.button5.Size = new System.Drawing.Size(166, 51);
-            this.button5.TabIndex = 4;
-            this.button5.Text = "参数设置";
-            this.button5.UseVisualStyleBackColor = false;
-            this.button5.Click += new System.EventHandler(this.Button5_Click);
+            this.BtnConfig.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(25)))), ((int)(((byte)(47)))), ((int)(((byte)(61)))));
+            this.BtnConfig.Dock = System.Windows.Forms.DockStyle.Top;
+            this.BtnConfig.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
+            this.BtnConfig.Font = new System.Drawing.Font("Microsoft YaHei UI", 12F);
+            this.BtnConfig.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(225)))), ((int)(((byte)(235)))), ((int)(((byte)(242)))));
+            this.BtnConfig.Location = new System.Drawing.Point(3, 261);
+            this.BtnConfig.Name = "BtnConfig";
+            this.BtnConfig.Size = new System.Drawing.Size(166, 51);
+            this.BtnConfig.TabIndex = 4;
+            this.BtnConfig.Text = "参数设置";
+            this.BtnConfig.UseVisualStyleBackColor = false;
+            this.BtnConfig.Click += new System.EventHandler(this.Btn_Config_Click);
             // 
             // Btn_ProjectManage
             // 
@@ -769,7 +769,7 @@
         private System.Windows.Forms.TableLayoutPanel tableLayoutPanel5;
         private System.Windows.Forms.Button Btn_ActionEdit;
         private System.Windows.Forms.Button Btn_Data;
-        private System.Windows.Forms.Button button5;
+        private System.Windows.Forms.Button BtnConfig;
         private System.Windows.Forms.Button Btn_ProjectManage;
         private System.Windows.Forms.PictureBox pictureBox1;
         private System.Windows.Forms.TextBox txt_Log;

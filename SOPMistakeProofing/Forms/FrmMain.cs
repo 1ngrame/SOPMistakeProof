@@ -55,7 +55,7 @@ namespace SOPMistakeProofing
             }
         }
 
-        private void Button5_Click(object sender, EventArgs e)
+        private void Btn_Config_Click(object sender, EventArgs e)
         {
             using (var frm = new FrmConfig(_currentProjectName))
             {

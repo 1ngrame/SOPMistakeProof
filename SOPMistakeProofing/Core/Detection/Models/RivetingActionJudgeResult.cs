@@ -31,6 +31,8 @@ namespace SOPMistakeProofing.Core.Detection.Models
 
         public bool IsStable { get; set; }
 
+        public bool IsGunSignalOk { get; set; }
+
         public string Message { get; set; }
 
         public RivetingActionEvent CompletedEvent { get; set; }

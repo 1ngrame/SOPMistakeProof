@@ -23,6 +23,21 @@ namespace SOPMistakeProofing.Core.Detection.Models
 
         public double Confidence { get; set; }
 
+        /// <summary>
+        /// 当前帧是否检测到拉铆枪启动信号的上升沿或启动事件。
+        /// </summary>
+        public bool GunStartSignal { get; set; }
+
+        /// <summary>
+        /// 当前帧是否检测到拉铆枪停止信号的上升沿或停止事件。
+        /// </summary>
+        public bool GunStopSignal { get; set; }
+
+        /// <summary>
+        /// 当前帧是否包含可用的拉铆枪启停信号。
+        /// </summary>
+        public bool IsGunSignalAvailable { get; set; }
+
         public NozzleFrameObservation()
         {
             Timestamp = DateTime.Now;
