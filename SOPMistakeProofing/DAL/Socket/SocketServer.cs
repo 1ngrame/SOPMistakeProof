@@ -261,11 +261,7 @@ namespace SOPMistakeProofing.DAL
         #region 关闭服务
         public void CloseServer()
         {
-            threadListen.Abort();
-
             start = false;
-
-            Thread.Sleep(50);
             try
             {
                 sock.Shutdown(SocketShutdown.Both);
@@ -273,6 +269,11 @@ namespace SOPMistakeProofing.DAL
             catch (Exception)
             {
 
+            }
+
+            if (threadListen != null && threadListen.IsAlive)
+            {
+                threadListen.Join(500);
             }
 
             try

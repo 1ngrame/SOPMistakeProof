@@ -4,7 +4,6 @@ using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Reflection;
-using System.Runtime.Serialization.Formatters.Binary;
 using System.Text;
 using System.Threading.Tasks;
 
@@ -89,16 +88,7 @@ namespace SOPMistakeProofing.DAL
         /// <returns></returns>
         public static Bitmap Bitmap_DeepClone(Bitmap bitmap)
         {
-            Bitmap dstBitmap = null;
-            using (MemoryStream mStream = new MemoryStream())
-            {
-                BinaryFormatter bf = new BinaryFormatter();
-                bf.Serialize(mStream, bitmap);
-                mStream.Seek(0, SeekOrigin.Begin);//指定当前流的位置为流的开头。
-                dstBitmap = (Bitmap)bf.Deserialize(mStream);
-                mStream.Close();
-            }
-            return dstBitmap;
+            return bitmap == null ? null : new Bitmap(bitmap);
         }
 
         /// <summary>

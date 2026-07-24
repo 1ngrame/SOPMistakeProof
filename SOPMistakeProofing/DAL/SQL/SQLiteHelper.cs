@@ -1,10 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
-using System.Configuration;
 using System.IO;
-using System.Data.SQLite;
 using System.Data;
+using Microsoft.Data.Sqlite;
 
 namespace SOPMistakeProofing.DAL
 {
@@ -28,12 +27,16 @@ namespace SOPMistakeProofing.DAL
 
             bool needCreate = !File.Exists(dbPath);
 
-            ConStr = $"Data Source={dbPath};Version=3;Pooling=True;FailIfMissing=False";
+            ConStr = $"Data Source={dbPath};Pooling=True";
 
             if (needCreate)
             {
-                // 创建物理文件
-                SQLiteConnection.CreateFile(dbPath);
+                // 首次打开连接时由Microsoft.Data.Sqlite创建物理文件。
+                using (var connection = new SqliteConnection(ConStr))
+                {
+                    connection.Open();
+                }
+
                 // 初始化基础表结构
                 CreateSchema();
             }
@@ -89,8 +92,8 @@ namespace SOPMistakeProofing.DAL
         /// <returns></returns>
         public static int Update(string sql)
         {
-            SQLiteConnection DBConnection = new SQLiteConnection(ConStr);
-            SQLiteCommand cmd = new SQLiteCommand(sql, DBConnection);
+            SqliteConnection DBConnection = new SqliteConnection(ConStr);
+            SqliteCommand cmd = new SqliteCommand(sql, DBConnection);
             try
             {
                 DBConnection.Open();
@@ -114,8 +117,8 @@ namespace SOPMistakeProofing.DAL
         /// <returns></returns>
         public static object GetSingleResult(string sql)
         {
-            SQLiteConnection DBConnection = new SQLiteConnection(ConStr);
-            SQLiteCommand cmd = new SQLiteCommand(sql, DBConnection);
+            SqliteConnection DBConnection = new SqliteConnection(ConStr);
+            SqliteCommand cmd = new SqliteCommand(sql, DBConnection);
             try
             {
                 DBConnection.Open();
@@ -136,10 +139,10 @@ namespace SOPMistakeProofing.DAL
         /// </summary>
         /// <param name="sql"></param>
         /// <returns></returns>
-        public static SQLiteDataReader GetReader(string sql)
+        public static SqliteDataReader GetReader(string sql)
         {
-            SQLiteConnection DBConnection = new SQLiteConnection(ConStr);
-            SQLiteCommand cmd = new SQLiteCommand(sql, DBConnection);
+            SqliteConnection DBConnection = new SqliteConnection(ConStr);
+            SqliteCommand cmd = new SqliteCommand(sql, DBConnection);
             try
             {
                 DBConnection.Open();
@@ -158,14 +161,19 @@ namespace SOPMistakeProofing.DAL
         /// <returns></returns>
         public static DataSet GetDataSet(string sql)
         {
-            SQLiteConnection DBConnection = new SQLiteConnection(ConStr);
-            SQLiteCommand cmd = new SQLiteCommand(sql, DBConnection);
-            SQLiteDataAdapter da = new SQLiteDataAdapter(cmd);
-             DataSet ds = new DataSet();
+            SqliteConnection DBConnection = new SqliteConnection(ConStr);
+            SqliteCommand cmd = new SqliteCommand(sql, DBConnection);
+            DataSet ds = new DataSet();
             try
             {
                 DBConnection.Open();
-                da.Fill(ds);
+                using (var reader = cmd.ExecuteReader())
+                {
+                    var table = new DataTable("Table");
+                    table.Load(reader);
+                    ds.Tables.Add(table);
+                }
+
                 return ds;
             }
             catch (Exception)
@@ -187,8 +195,8 @@ namespace SOPMistakeProofing.DAL
         /// <returns></returns>
         public static bool UpdateByTran(List<string> sqlList)
         {
-            SQLiteConnection DBConnection = new SQLiteConnection(ConStr);
-            SQLiteCommand cmd = new SQLiteCommand();
+            SqliteConnection DBConnection = new SqliteConnection(ConStr);
+            SqliteCommand cmd = new SqliteCommand();
             cmd.Connection = DBConnection;
             try
             {
@@ -239,10 +247,10 @@ namespace SOPMistakeProofing.DAL
         /// </summary>
         /// <param name="sql"></param>
         /// <returns></returns>
-        public static int Update(string sql, SQLiteParameter[] param)
+        public static int Update(string sql, SqliteParameter[] param)
         {
-            SQLiteConnection DBConnection = new SQLiteConnection(ConStr);
-            SQLiteCommand cmd = new SQLiteCommand(sql, DBConnection);
+            SqliteConnection DBConnection = new SqliteConnection(ConStr);
+            SqliteCommand cmd = new SqliteCommand(sql, DBConnection);
             try
             {
                 DBConnection.Open();
@@ -264,10 +272,10 @@ namespace SOPMistakeProofing.DAL
         /// </summary>
         /// <param name="sql"></param>
         /// <returns></returns>
-        public static object GetSingleResult(string sql, SQLiteParameter[] param)
+        public static object GetSingleResult(string sql, SqliteParameter[] param)
         {
-            SQLiteConnection DBConnection = new SQLiteConnection(ConStr);
-            SQLiteCommand cmd = new SQLiteCommand(sql, DBConnection);
+            SqliteConnection DBConnection = new SqliteConnection(ConStr);
+            SqliteCommand cmd = new SqliteCommand(sql, DBConnection);
             try
             {
                 DBConnection.Open();
@@ -289,10 +297,10 @@ namespace SOPMistakeProofing.DAL
         /// </summary>
         /// <param name="sql"></param>
         /// <returns></returns>
-        public static SQLiteDataReader GetReader(string sql, SQLiteParameter[] param)
+        public static SqliteDataReader GetReader(string sql, SqliteParameter[] param)
         {
-            SQLiteConnection DBConnection = new SQLiteConnection(ConStr);
-            SQLiteCommand cmd = new SQLiteCommand(sql, DBConnection);
+            SqliteConnection DBConnection = new SqliteConnection(ConStr);
+            SqliteCommand cmd = new SqliteCommand(sql, DBConnection);
             try
             {
                 DBConnection.Open();

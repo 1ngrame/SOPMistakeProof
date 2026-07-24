@@ -210,12 +210,29 @@ namespace SOPMistakeProofing.Common.Services
 
         private static string GetCatalogPath()
         {
-            return Path.Combine(Application.StartupPath, ProjectCatalogRelativePath);
+            return Path.Combine(GetApplicationDataRoot(), ProjectCatalogRelativePath);
         }
 
         private static string BuildProjectDirectory(string folderName)
         {
-            return Path.Combine(Application.StartupPath, ProjectRootRelativePath, folderName);
+            return Path.Combine(GetApplicationDataRoot(), ProjectRootRelativePath, folderName);
+        }
+
+        /// <summary>
+        /// 在开发输出目录中复用原Debug/Release数据根目录，发布后仍使用程序自身目录。
+        /// </summary>
+        private static string GetApplicationDataRoot()
+        {
+            var currentRoot = Application.StartupPath;
+            var parent = Directory.GetParent(currentRoot);
+            var outputFolderName = Path.GetFileName(currentRoot);
+            if (parent != null
+                && outputFolderName.StartsWith("net8.0-windows", StringComparison.OrdinalIgnoreCase))
+            {
+                return parent.FullName;
+            }
+
+            return currentRoot;
         }
 
         private static void MigrateLegacyConfig(string projectName, ProjectParameters parameters)

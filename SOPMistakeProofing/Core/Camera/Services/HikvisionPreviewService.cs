@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Runtime.InteropServices;
-using System.Text;
 using System.Threading;
 using SOPMistakeProofing.Common.Models;
 using SOPMistakeProofing.Core.Camera.Models;
@@ -17,7 +16,7 @@ namespace SOPMistakeProofing.Core.Camera.Services
     {
         private const uint NetDvrSystemHeader = 1;
         private const uint NetDvrStreamData = 2;
-        private const long SampleIntervalTicks = TimeSpan.TicksPerMillisecond * 200;
+        private const long SampleIntervalTicks = TimeSpan.TicksPerMillisecond;
 
         private readonly object _playerSync = new object();
         private readonly object _overlaySync = new object();
@@ -66,9 +65,13 @@ namespace SOPMistakeProofing.Core.Camera.Services
             _playerReady.Reset();
             Interlocked.Exchange(ref _lastSampleTicks, 0);
 
-            var loginInfo = CreateLoginInfo(configuration);
             var deviceInfo = CreateDeviceInfo();
-            _userId = HikvisionNetSdkNative.NET_DVR_Login_V40(ref loginInfo, ref deviceInfo);
+            _userId = HikvisionNetSdkNative.NET_DVR_Login_V30(
+                configuration.DeviceAddress,
+                configuration.DevicePort,
+                configuration.UserName,
+                configuration.Password,
+                ref deviceInfo);
             if (_userId < 0)
             {
                 throw CreateSdkException("登录相机失败");
@@ -283,7 +286,7 @@ namespace SOPMistakeProofing.Core.Camera.Services
         }
 
         /// <summary>
-        /// 从YV12解码回调中每约200毫秒复制一帧，并立即通知后台推理层。
+        /// 从YV12解码回调中按相机实际帧率复制帧，并立即通知后台推理层。
         /// </summary>
         private void HandleDecodedFrame(
             int port,
@@ -440,35 +443,14 @@ namespace SOPMistakeProofing.Core.Camera.Services
         }
 
         /// <summary>
-        /// 根据项目配置构造同步登录参数和固定长度原生字符缓冲区。
-        /// </summary>
-        private static HikvisionNetSdkNative.UserLoginInfo CreateLoginInfo(HikCameraParameterInfo configuration)
-        {
-            return new HikvisionNetSdkNative.UserLoginInfo
-            {
-                DeviceAddress = CopyText(configuration.DeviceAddress, HikvisionNetSdkNative.DeviceAddressMaxLength),
-                Port = configuration.DevicePort,
-                UserName = CopyText(configuration.UserName, HikvisionNetSdkNative.LoginUserNameMaxLength),
-                Password = CopyText(configuration.Password, HikvisionNetSdkNative.LoginPasswordMaxLength),
-                UseAsyncLogin = false,
-                LoginMode = 0,
-                Reserved = new byte[119]
-            };
-        }
-
-        /// <summary>
         /// 创建带有正确固定数组长度的设备信息接收结构。
         /// </summary>
-        private static HikvisionNetSdkNative.DeviceInfoV40 CreateDeviceInfo()
+        private static HikvisionNetSdkNative.DeviceInfoV30 CreateDeviceInfo()
         {
-            return new HikvisionNetSdkNative.DeviceInfoV40
+            return new HikvisionNetSdkNative.DeviceInfoV30
             {
-                DeviceInfo = new HikvisionNetSdkNative.DeviceInfoV30
-                {
-                    SerialNumber = new byte[HikvisionNetSdkNative.SerialNumberLength],
-                    Reserved = new byte[9]
-                },
-                Reserved = new byte[243]
+                SerialNumber = new byte[HikvisionNetSdkNative.SerialNumberLength],
+                Reserved = new byte[9]
             };
         }
 
@@ -522,17 +504,6 @@ namespace SOPMistakeProofing.Core.Camera.Services
             {
                 throw new InvalidOperationException("视频显示窗口尚未创建。");
             }
-        }
-
-        /// <summary>
-        /// 把托管字符串复制到以零结尾的固定长度ANSI缓冲区。
-        /// </summary>
-        private static byte[] CopyText(string value, int bufferLength)
-        {
-            var buffer = new byte[bufferLength];
-            var source = Encoding.Default.GetBytes(value ?? string.Empty);
-            Buffer.BlockCopy(source, 0, buffer, 0, Math.Min(source.Length, bufferLength - 1));
-            return buffer;
         }
 
         /// <summary>

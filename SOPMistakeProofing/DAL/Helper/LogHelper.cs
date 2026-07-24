@@ -1,77 +1,61 @@
 using System;
 using System.IO;
-using System.Reflection;
+using System.Text;
 
 namespace SOPMistakeProofing.DAL
 {
-	/// <summary>
-	/// 打印日志 
-	/// </summary>
-	public class LogHelper
-	{
-		private static volatile bool _initialized;
-		private static readonly object _initLock = new object();
+    /// <summary>
+    /// 按日期将普通日志和错误日志写入应用目录。
+    /// </summary>
+    public static class LogHelper
+    {
+        private static readonly object WriteSync = new object();
 
-		private static void EnsureInitialized()
-		{
-			if (_initialized) return;
-			lock (_initLock)
-			{
-				if (_initialized) return;
+        /// <summary>
+        /// 将普通运行信息写入当天的Info日志。
+        /// </summary>
+        public static void Info(string message)
+        {
+            AppendLog("Info", "INFO", message, null);
+        }
 
-				try
-				{
-					// Ensure base log directories exist (relative to app base directory)
-					var baseDir = AppDomain.CurrentDomain.BaseDirectory;
-					Directory.CreateDirectory(Path.Combine(baseDir, "Log", "Info"));
-					Directory.CreateDirectory(Path.Combine(baseDir, "Log", "Error"));
+        /// <summary>
+        /// 将错误信息和异常堆栈写入当天的Error日志。
+        /// </summary>
+        public static void Error(string message, Exception exception)
+        {
+            AppendLog("Error", "ERROR", message, exception);
+        }
 
-					// Load configuration from log4net.config
-					var configPath = Path.Combine(baseDir, "log4net.config");
-					var configFile = new FileInfo(configPath);
-					if (configFile.Exists)
-					{
-						log4net.Config.XmlConfigurator.ConfigureAndWatch(configFile);
-					}
-					else
-					{
-						// Fallback: try App.config if user embedded log4net section there
-						log4net.Config.XmlConfigurator.Configure();
-					}
-				}
-				finally
-				{
-					_initialized = true;
-				}
-			}
-		}
+        /// <summary>
+        /// 使用进程内锁追加单条日志，保持原有Log分类和按日文件结构。
+        /// </summary>
+        private static void AppendLog(
+            string category,
+            string level,
+            string message,
+            Exception exception)
+        {
+            var directory = Path.Combine(AppContext.BaseDirectory, "Log", category);
+            var filePath = Path.Combine(directory, DateTime.Now.ToString("yyyyMMdd") + ".ini");
+            var builder = new StringBuilder()
+                .AppendLine()
+                .Append('[')
+                .Append(DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff"))
+                .Append("] ")
+                .Append(level)
+                .Append(' ')
+                .AppendLine(message ?? string.Empty);
+            if (exception != null)
+            {
+                builder.AppendLine(exception.ToString());
+            }
 
-		/// <summary>
-		/// 普通日志
-		/// </summary>
-		/// <param name="message">日志内容</param>
-		public static void Info(string message)
-		{
-			EnsureInitialized();
-			var log = log4net.LogManager.GetLogger("InfoLog");
-			if (log.IsInfoEnabled)
-			{
-				log.Info(message);
-			}
-		}
-
-		/// <summary>
-		/// 错误日志
-		/// </summary>
-		/// <param name="message">错误日志</param>
-		public static void Error(string message, Exception ex)
-		{
-			EnsureInitialized();
-			var log = log4net.LogManager.GetLogger("Error");
-			if (log.IsErrorEnabled)
-			{
-				log.Error(message, ex);
-			}
-		}
-	}
+            lock (WriteSync)
+            {
+                Directory.CreateDirectory(directory);
+                File.AppendAllText(filePath, builder.ToString(), Encoding.UTF8);
+            }
+        }
+    }
 }

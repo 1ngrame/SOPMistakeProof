@@ -23,10 +23,13 @@ namespace SOPMistakeProofing
         private string _currentProjectName;
         private AppRuntimeContext _runtimeContext;
         private readonly HikvisionPreviewService _cameraPreview = new HikvisionPreviewService();
-        private YoloV8OnnxPersonDetector _personDetector;
+        private YoloDotNetPersonDetector _personDetector;
         private Task _inferenceTask = Task.CompletedTask;
         private int _inferenceBusy;
         private int _lastPersonCount = -1;
+        private readonly object _fpsSync = new object();
+        private readonly Queue<long> _completedInferenceTicks = new Queue<long>();
+        private double _peakDetectionFps;
         private volatile bool _frameDetectionEnabled;
 
         public FrmMain()
@@ -112,7 +115,7 @@ namespace SOPMistakeProofing
                 var currentActionName = ResolveCurrentActionName();
                 RuntimeContextService.StartDetection(currentActionName);
                 AppendLog(string.Format("相机 {0} 实时预览已启动。", configuration.DeviceAddress));
-                AppendLog("YOLOv8人员抽帧检测已启动，抽样频率约5 FPS。");
+                AppendLog("YoloDotNet CUDA人员抽帧检测已启动，检测频率跟随相机与GPU实际吞吐。");
                 AppendLog(string.Format("启动检测：{0}", currentActionName));
             }
             catch (Exception ex)
@@ -158,8 +161,13 @@ namespace SOPMistakeProofing
                     stopwatch.Stop();
                     if (_frameDetectionEnabled)
                     {
+                        var currentFps = RecordCompletedInference();
                         _cameraPreview.UpdateDetectionOverlay(detections, frame.Width, frame.Height);
-                        ReportDetectionStatus(detections.Count, stopwatch.Elapsed.TotalMilliseconds);
+                        ReportDetectionStatus(
+                            detections.Count,
+                            stopwatch.Elapsed.TotalMilliseconds,
+                            currentFps,
+                            _peakDetectionFps);
                     }
                 }
                 catch (Exception exception)
@@ -184,8 +192,11 @@ namespace SOPMistakeProofing
             }
 
             var modelPath = Path.Combine(Application.StartupPath, "Models", "yolov8n.onnx");
-            _personDetector = new YoloV8OnnxPersonDetector(modelPath);
-            AppendLog("YOLOv8n COCO模型加载成功，当前检测类别：person。");
+            _personDetector = new YoloDotNetPersonDetector(modelPath, true, 0);
+            AppendLog(
+                string.Format(
+                    "YOLOv8n COCO模型加载成功，YoloDotNet执行提供程序：{0}，当前类别：person。",
+                    _personDetector.ExecutionProvider));
         }
 
         /// <summary>
@@ -196,6 +207,11 @@ namespace SOPMistakeProofing
             _frameDetectionEnabled = false;
             _cameraPreview.ClearDetectionOverlay();
             _lastPersonCount = -1;
+            lock (_fpsSync)
+            {
+                _completedInferenceTicks.Clear();
+                _peakDetectionFps = 0D;
+            }
             if (!waitForInference || _inferenceTask == null)
             {
                 return;
@@ -214,7 +230,11 @@ namespace SOPMistakeProofing
         /// <summary>
         /// 将推理耗时和人员数量异步更新到主界面状态栏，并仅在数量变化时写日志。
         /// </summary>
-        private void ReportDetectionStatus(int personCount, double elapsedMilliseconds)
+        private void ReportDetectionStatus(
+            int personCount,
+            double elapsedMilliseconds,
+            double currentFps,
+            double peakFps)
         {
             if (IsDisposed || !IsHandleCreated)
             {
@@ -222,15 +242,21 @@ namespace SOPMistakeProofing
             }
 
             BeginInvoke(
-                new Action<int, double>(UpdateDetectionStatus),
+                new Action<int, double, double, double>(UpdateDetectionStatus),
                 personCount,
-                elapsedMilliseconds);
+                elapsedMilliseconds,
+                currentFps,
+                peakFps);
         }
 
         /// <summary>
         /// 在UI线程显示最新person数量和单帧推理耗时。
         /// </summary>
-        private void UpdateDetectionStatus(int personCount, double elapsedMilliseconds)
+        private void UpdateDetectionStatus(
+            int personCount,
+            double elapsedMilliseconds,
+            double currentFps,
+            double peakFps)
         {
             if (!_frameDetectionEnabled)
             {
@@ -241,14 +267,38 @@ namespace SOPMistakeProofing
                 ? string.Empty
                 : _runtimeContext.CurrentCameraState.CameraName;
             Ts_Camera.Text = string.Format(
-                "相机已连接：{0} | person：{1} | 推理：{2:0} ms",
+                "相机已连接：{0} | CUDA | person：{1} | 推理：{2:0.0} ms | FPS：{3:0.0} | 峰值：{4:0.0}",
                 cameraName,
                 personCount,
-                elapsedMilliseconds);
+                elapsedMilliseconds,
+                currentFps,
+                peakFps);
             if (personCount != _lastPersonCount)
             {
                 _lastPersonCount = personCount;
                 AppendLog(string.Format("YOLO检测到 person：{0} 个。", personCount));
+            }
+        }
+
+        /// <summary>
+        /// 记录完成帧并计算最近一秒的检测FPS，同时维护本次运行峰值。
+        /// </summary>
+        private double RecordCompletedInference()
+        {
+            var now = Stopwatch.GetTimestamp();
+            var oneSecondAgo = now - Stopwatch.Frequency;
+            lock (_fpsSync)
+            {
+                _completedInferenceTicks.Enqueue(now);
+                while (_completedInferenceTicks.Count > 0
+                       && _completedInferenceTicks.Peek() < oneSecondAgo)
+                {
+                    _completedInferenceTicks.Dequeue();
+                }
+
+                var currentFps = _completedInferenceTicks.Count;
+                _peakDetectionFps = Math.Max(_peakDetectionFps, currentFps);
+                return currentFps;
             }
         }
 

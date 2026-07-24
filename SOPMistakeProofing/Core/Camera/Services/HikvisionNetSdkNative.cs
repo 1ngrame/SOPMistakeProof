@@ -148,6 +148,15 @@ namespace SOPMistakeProofing.Core.Camera.Services
         [DllImport("HCNetSDK.dll")]
         internal static extern int NET_DVR_Login_V40(ref UserLoginInfo loginInfo, ref DeviceInfoV40 deviceInfo);
 
+        /// <summary>使用ANSI字符串参数同步登录设备，兼容.NET 8字符串封送。</summary>
+        [DllImport("HCNetSDK.dll", CharSet = CharSet.Ansi)]
+        internal static extern int NET_DVR_Login_V30(
+            string deviceAddress,
+            int port,
+            string userName,
+            string password,
+            ref DeviceInfoV30 deviceInfo);
+
         /// <summary>注销设备登录会话。</summary>
         [DllImport("HCNetSDK.dll")]
         [return: MarshalAs(UnmanagedType.Bool)]
