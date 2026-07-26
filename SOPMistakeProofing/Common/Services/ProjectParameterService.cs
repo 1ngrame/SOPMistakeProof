@@ -148,7 +148,7 @@ namespace SOPMistakeProofing.Common.Services
 
             if (parameters.Camera2Config == null)
             {
-                parameters.Camera2Config = new CameraTuningParameters();
+                parameters.Camera2Config = parameters.Camera1Config.Clone();
             }
 
             if (parameters.SopActions == null)

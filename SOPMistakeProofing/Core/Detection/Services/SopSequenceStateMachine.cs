@@ -93,6 +93,18 @@ namespace SOPMistakeProofing.Core.Detection.Services
                 };
             }
 
+            if (expectedStep == null)
+            {
+                return new SopSequenceJudgeResult
+                {
+                    ResultType = SopSequenceResultType.InvalidAction,
+                    ActualHoleId = actualHoleId,
+                    ActualStepNo = actionEvent.StepNo,
+                    ActionEvent = actionEvent,
+                    Message = "当前项目未配置可执行的SOP步骤。"
+                };
+            }
+
             if (_completedHoleIds.Contains(actualHoleId))
             {
                 return new SopSequenceJudgeResult

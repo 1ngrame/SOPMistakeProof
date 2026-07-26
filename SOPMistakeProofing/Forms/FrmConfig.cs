@@ -37,7 +37,7 @@ namespace SOPMistakeProofing.Forms
             ObjParam = parameters;
             var productionNode = new TreeNode("生产参数") { Tag = parameters.ProductionConfig };
             var cameraRoot = new TreeNode("相机参数");
-            cameraRoot.Nodes.Add(new TreeNode("相机 1（网络预览）") { Tag = parameters.CameraConfig });
+            cameraRoot.Nodes.Add(new TreeNode("相机 1") { Tag = parameters.Camera1Config });
             cameraRoot.Nodes.Add(new TreeNode("相机 2") { Tag = parameters.Camera2Config });
             treeView1.Nodes.Add(productionNode);
             treeView1.Nodes.Add(cameraRoot);

@@ -55,7 +55,11 @@ namespace SOPMistakeProofing.Forms
             series.ChartType = SeriesChartType.Column;
             series.BorderWidth = 2;
             series.Color = color;
+            series.IsXValueIndexed = true;
             series.IsValueShownAsLabel = true;
+            series.LabelForeColor = Color.FromArgb(225, 235, 242);
+            series.LabelFormat = "0";
+            series["PointWidth"] = "0.8";
         }
 
         private void LoadDemoStatistics()

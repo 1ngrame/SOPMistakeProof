@@ -15,6 +15,8 @@ using SOPMistakeProofing.Core.Camera.Models;
 using SOPMistakeProofing.Core.Camera.Services;
 using SOPMistakeProofing.Core.Detection.Services;
 using SOPMistakeProofing.Forms;
+using RivetingActionEvent = SOPMistakeProofing.Core.Detection.Models.RivetingActionEvent;
+using SopSequenceJudgeResult = SOPMistakeProofing.Core.Detection.Models.SopSequenceJudgeResult;
 
 namespace SOPMistakeProofing
 {
@@ -29,6 +31,11 @@ namespace SOPMistakeProofing
         private int _lastPersonCount = -1;
         private readonly object _fpsSync = new object();
         private readonly Queue<long> _completedInferenceTicks = new Queue<long>();
+        private readonly object _sopSequenceSync = new object();
+        private SopSequenceStateMachine _sopSequenceStateMachine;
+        private string _sopSequenceProjectName = string.Empty;
+        private string _sopDefinitionKey = string.Empty;
+        private int _sopSequenceVersion;
         private double _peakDetectionFps;
         private volatile bool _frameDetectionEnabled;
 
@@ -341,15 +348,288 @@ namespace SOPMistakeProofing
 
         private void ApplyRuntimeContext(AppRuntimeContext context, bool writeLog)
         {
-            _runtimeContext = context == null ? new AppRuntimeContext() : context.Clone();
+            var nextContext = context == null ? new AppRuntimeContext() : context.Clone();
+            var projectChanged = !string.Equals(
+                _currentProjectName,
+                nextContext.CurrentProjectName,
+                StringComparison.OrdinalIgnoreCase);
+            _runtimeContext = nextContext;
             _currentProjectName = _runtimeContext.CurrentProjectName;
             lbl_CurrentProjectName.Text = string.IsNullOrWhiteSpace(_currentProjectName) ? "未设置" : _currentProjectName;
+            RefreshSopSequenceIfNeeded(_runtimeContext.CurrentProjectParameters, projectChanged);
             ApplyProjectParametersToUi(_runtimeContext.CurrentProjectParameters);
             ApplyRuntimeStateToUi(_runtimeContext);
 
             if (writeLog)
             {
                 AppendLog(string.Format("当前项目：{0}", lbl_CurrentProjectName.Text));
+            }
+        }
+
+        /// <summary>
+        /// 接收一次已完成的拉铆动作，交由当前项目的SOP顺序状态机判定并同步刷新行为列表。
+        /// </summary>
+        public SopSequenceJudgeResult ProcessCompletedRivetingAction(RivetingActionEvent actionEvent)
+        {
+            SopSequenceJudgeResult result;
+            int sequenceVersion;
+            lock (_sopSequenceSync)
+            {
+                if (_sopSequenceStateMachine == null)
+                {
+                    _sopSequenceStateMachine = new SopSequenceStateMachine(Enumerable.Empty<SopActionItem>());
+                }
+
+                result = _sopSequenceStateMachine.ProcessAction(actionEvent);
+                sequenceVersion = _sopSequenceVersion;
+            }
+
+            if (InvokeRequired)
+            {
+                BeginInvoke(
+                    new Action<SopSequenceJudgeResult, int>(ApplySopSequenceResultToUi),
+                    result,
+                    sequenceVersion);
+            }
+            else
+            {
+                ApplySopSequenceResultToUi(result, sequenceVersion);
+            }
+
+            return result;
+        }
+
+        /// <summary>
+        /// 仅在项目或SOP定义发生变化时重建顺序状态机，避免普通运行状态刷新清除已完成标记。
+        /// </summary>
+        private void RefreshSopSequenceIfNeeded(ProjectParameters parameters, bool projectChanged)
+        {
+            var safeParameters = parameters ?? new ProjectParameters();
+            var definitionKey = BuildSopDefinitionKey(safeParameters.SopActions);
+            var definitionChanged = !string.Equals(_sopDefinitionKey, definitionKey, StringComparison.Ordinal);
+            var sequenceProjectChanged = projectChanged
+                                         || !string.Equals(
+                                             _sopSequenceProjectName,
+                                             _currentProjectName,
+                                             StringComparison.OrdinalIgnoreCase);
+            if (!sequenceProjectChanged && !definitionChanged)
+            {
+                return;
+            }
+
+            var actions = safeParameters.SopActions ?? new List<SopActionItem>();
+            lock (_sopSequenceSync)
+            {
+                _sopSequenceStateMachine = new SopSequenceStateMachine(actions);
+                _sopSequenceStateMachine.Reset();
+                _sopSequenceProjectName = _currentProjectName ?? string.Empty;
+                _sopDefinitionKey = definitionKey;
+                _sopSequenceVersion++;
+            }
+
+            PopulateSopSequenceList(actions);
+        }
+
+        /// <summary>
+        /// 生成可比较的SOP定义指纹，用于识别行为编辑保存后是否需要重置检测顺序。
+        /// </summary>
+        private string BuildSopDefinitionKey(IEnumerable<SopActionItem> actions)
+        {
+            if (actions == null)
+            {
+                return string.Empty;
+            }
+
+            return string.Join(
+                "|",
+                actions.Where(item => item != null)
+                       .OrderBy(item => item.StepNo)
+                       .Select(item =>
+                       {
+                           var roi = item.Roi ?? new HoleRoiDefinition();
+                           return string.Join(
+                               ",",
+                               item.StepNo,
+                               item.ActionName ?? string.Empty,
+                               item.ActionType ?? string.Empty,
+                               item.Enabled,
+                               roi.HoleId ?? string.Empty,
+                               roi.X,
+                               roi.Y,
+                               roi.Width,
+                               roi.Height,
+                               roi.AngleMin,
+                               roi.AngleMax,
+                               roi.MinStayMs);
+                       }));
+        }
+
+        /// <summary>
+        /// 按编辑器中的步骤顺序填充主界面SOP列表，并标识停用项、未配置项和当前待执行项。
+        /// </summary>
+        private void PopulateSopSequenceList(IEnumerable<SopActionItem> actions)
+        {
+            listView1.BeginUpdate();
+            try
+            {
+                listView1.Items.Clear();
+                foreach (var action in (actions ?? Enumerable.Empty<SopActionItem>())
+                             .Where(item => item != null)
+                             .OrderBy(item => item.StepNo))
+                {
+                    var roi = action.Roi ?? new HoleRoiDefinition();
+                    var item = new ListViewItem(action.StepNo.ToString())
+                    {
+                        Tag = action.Clone()
+                    };
+                    item.SubItems.Add(action.ActionName ?? string.Empty);
+                    item.SubItems.Add(string.IsNullOrWhiteSpace(roi.HoleId) ? "-" : roi.HoleId);
+                    item.SubItems.Add("-");
+                    item.SubItems.Add(GetInitialSopStatus(action));
+
+                    if (!action.Enabled)
+                    {
+                        item.ForeColor = Color.Gray;
+                    }
+                    else if (!roi.IsConfigured)
+                    {
+                        item.ForeColor = Color.Goldenrod;
+                    }
+
+                    listView1.Items.Add(item);
+                }
+
+                HighlightCurrentSopStep();
+            }
+            finally
+            {
+                listView1.EndUpdate();
+            }
+        }
+
+        /// <summary>
+        /// 根据步骤启用状态和ROI配置情况返回列表的初始检测状态。
+        /// </summary>
+        private string GetInitialSopStatus(SopActionItem action)
+        {
+            if (action == null || !action.Enabled)
+            {
+                return "已停用";
+            }
+
+            return action.Roi != null && action.Roi.IsConfigured ? "待检测" : "ROI未配置";
+        }
+
+        /// <summary>
+        /// 将顺序状态机的单步通过结果显示为绿色，并把下一有效步骤标记为当前步骤。
+        /// </summary>
+        private void ApplySopSequenceResultToUi(SopSequenceJudgeResult result, int sequenceVersion)
+        {
+            if (result == null || sequenceVersion != _sopSequenceVersion)
+            {
+                return;
+            }
+
+            if (result.IsOk)
+            {
+                var completedItem = FindSopSequenceItem(result.ExpectedStepNo, result.ActualHoleId);
+                if (completedItem != null)
+                {
+                    completedItem.SubItems[3].Text = FormatActionDuration(result.ActionEvent);
+                    completedItem.SubItems[4].Text = "已完成";
+                    completedItem.ForeColor = Color.LightGreen;
+                    completedItem.BackColor = Color.FromArgb(20, 64, 48);
+                }
+
+                HighlightCurrentSopStep();
+            }
+        }
+
+        /// <summary>
+        /// 按步骤号优先、孔位编号兜底查找与状态机结果对应的SOP列表行。
+        /// </summary>
+        private ListViewItem FindSopSequenceItem(int stepNo, string holeId)
+        {
+            foreach (ListViewItem item in listView1.Items)
+            {
+                var action = item.Tag as SopActionItem;
+                if (action == null)
+                {
+                    continue;
+                }
+
+                if (stepNo > 0 && action.StepNo == stepNo)
+                {
+                    return item;
+                }
+
+                if (!string.IsNullOrWhiteSpace(holeId)
+                    && string.Equals(action.HoleId, holeId, StringComparison.OrdinalIgnoreCase))
+                {
+                    return item;
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// 将有效动作的起止耗时格式化为秒，缺少有效时间数据时显示占位符。
+        /// </summary>
+        private string FormatActionDuration(RivetingActionEvent actionEvent)
+        {
+            if (actionEvent == null
+                || actionEvent.StartTime == DateTime.MinValue
+                || actionEvent.EndTime == DateTime.MinValue
+                || actionEvent.EndTime < actionEvent.StartTime)
+            {
+                return "-";
+            }
+
+            return string.Format("{0:0.000} s", actionEvent.DurationMilliseconds / 1000D);
+        }
+
+        /// <summary>
+        /// 根据状态机当前位置突出显示下一条待检测步骤，同时保留已完成步骤的绿色状态。
+        /// </summary>
+        private void HighlightCurrentSopStep()
+        {
+            int currentStepNo;
+            lock (_sopSequenceSync)
+            {
+                currentStepNo = _sopSequenceStateMachine == null ? 0 : _sopSequenceStateMachine.CurrentStepNo;
+            }
+
+            foreach (ListViewItem item in listView1.Items)
+            {
+                var action = item.Tag as SopActionItem;
+                if (action == null || item.SubItems.Count < 5 || item.SubItems[4].Text == "已完成")
+                {
+                    continue;
+                }
+
+                item.BackColor = listView1.BackColor;
+                if (!action.Enabled)
+                {
+                    item.ForeColor = Color.Gray;
+                    item.SubItems[4].Text = "已停用";
+                }
+                else if (action.Roi == null || !action.Roi.IsConfigured)
+                {
+                    item.ForeColor = Color.Goldenrod;
+                    item.SubItems[4].Text = "ROI未配置";
+                }
+                else if (action.StepNo == currentStepNo)
+                {
+                    item.ForeColor = Color.LightSkyBlue;
+                    item.BackColor = Color.FromArgb(24, 50, 66);
+                    item.SubItems[4].Text = "当前步骤";
+                }
+                else
+                {
+                    item.ForeColor = listView1.ForeColor;
+                    item.SubItems[4].Text = "待检测";
+                }
             }
         }
 
@@ -481,9 +761,5 @@ namespace SOPMistakeProofing
             }
         }
 
-        private void Btn_ProjectManage_Click(object sender, EventArgs e)
-        {
-
-        }
     }
 }
