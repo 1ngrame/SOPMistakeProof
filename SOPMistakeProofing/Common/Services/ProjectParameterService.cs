@@ -129,6 +129,11 @@ namespace SOPMistakeProofing.Common.Services
                 parameters.CameraConfig = new HikCameraParameterInfo();
             }
 
+            if (parameters.Camera2DeviceConfig == null)
+            {
+                parameters.Camera2DeviceConfig = parameters.CameraConfig.Clone();
+            }
+
             if (parameters.Camera1Config == null)
             {
                 parameters.Camera1Config = new CameraTuningParameters
@@ -148,7 +153,7 @@ namespace SOPMistakeProofing.Common.Services
 
             if (parameters.Camera2Config == null)
             {
-                parameters.Camera2Config = parameters.Camera1Config.Clone();
+                parameters.Camera2Config = new CameraTuningParameters();
             }
 
             if (parameters.SopActions == null)

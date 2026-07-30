@@ -15,6 +15,7 @@ namespace SOPMistakeProofing.Common.Models
         {
             ProductionConfig = new ProductionConfig();
             CameraConfig = new HikCameraParameterInfo();
+            Camera2DeviceConfig = CameraConfig.Clone();
             Camera1Config = new CameraTuningParameters();
             Camera2Config = new CameraTuningParameters();
             SopActions = new List<SopActionItem>();
@@ -29,6 +30,11 @@ namespace SOPMistakeProofing.Common.Models
         /// 相机配置。
         /// </summary>
         public HikCameraParameterInfo CameraConfig { get; set; }
+
+        /// <summary>
+        /// 相机2的网络连接和实时预览配置，默认值与相机1一致。
+        /// </summary>
+        public HikCameraParameterInfo Camera2DeviceConfig { get; set; }
 
         public CameraTuningParameters Camera1Config { get; set; }
 
@@ -45,6 +51,9 @@ namespace SOPMistakeProofing.Common.Models
             {
                 ProductionConfig = ProductionConfig == null ? new ProductionConfig() : ProductionConfig.Clone(),
                 CameraConfig = CameraConfig == null ? new HikCameraParameterInfo() : CameraConfig.Clone(),
+                Camera2DeviceConfig = Camera2DeviceConfig == null
+                    ? (CameraConfig == null ? new HikCameraParameterInfo() : CameraConfig.Clone())
+                    : Camera2DeviceConfig.Clone(),
                 Camera1Config = Camera1Config == null ? new CameraTuningParameters() : Camera1Config.Clone(),
                 Camera2Config = Camera2Config == null ? new CameraTuningParameters() : Camera2Config.Clone(),
                 SopActions = SopActions == null ? new List<SopActionItem>() : SopActions.ConvertAll(item => item.Clone())
@@ -147,21 +156,25 @@ namespace SOPMistakeProofing.Common.Models
         /// <summary>
         /// 当前相机名称。
         /// </summary>
+        [Browsable(false)]
         public string CameraName { get; set; }
 
         /// <summary>
         /// 曝光时间，单位微秒。
         /// </summary>
+        [Browsable(false)]
         public double ExposureTime { get; set; }
 
         /// <summary>
         /// 增益。
         /// </summary>
+        [Browsable(false)]
         public double Gain { get; set; }
 
         /// <summary>
         /// 当前触发模式。
         /// </summary>
+        [Browsable(false)]
         public HikTriggerMode TriggerMode { get; set; }
 
         public HikCameraParameterInfo Clone()

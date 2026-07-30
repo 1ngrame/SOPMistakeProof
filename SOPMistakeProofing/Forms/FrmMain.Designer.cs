@@ -28,9 +28,9 @@
         /// </summary>
         private void InitializeComponent()
         {
-            System.Windows.Forms.DataVisualization.Charting.ChartArea chartArea2 = new System.Windows.Forms.DataVisualization.Charting.ChartArea();
-            System.Windows.Forms.DataVisualization.Charting.Legend legend2 = new System.Windows.Forms.DataVisualization.Charting.Legend();
-            System.Windows.Forms.DataVisualization.Charting.Series series2 = new System.Windows.Forms.DataVisualization.Charting.Series();
+            System.Windows.Forms.DataVisualization.Charting.ChartArea chartArea1 = new System.Windows.Forms.DataVisualization.Charting.ChartArea();
+            System.Windows.Forms.DataVisualization.Charting.Legend legend1 = new System.Windows.Forms.DataVisualization.Charting.Legend();
+            System.Windows.Forms.DataVisualization.Charting.Series series1 = new System.Windows.Forms.DataVisualization.Charting.Series();
             tableLayoutPanel1 = new System.Windows.Forms.TableLayoutPanel();
             label3 = new System.Windows.Forms.Label();
             tableLayoutPanel2 = new System.Windows.Forms.TableLayoutPanel();
@@ -41,7 +41,7 @@
             Btn_ProjectManage = new System.Windows.Forms.Button();
             tableLayoutPanel3 = new System.Windows.Forms.TableLayoutPanel();
             pictureBox1 = new System.Windows.Forms.PictureBox();
-            txt_Log = new System.Windows.Forms.TextBox();
+            pictureBox2 = new System.Windows.Forms.PictureBox();
             tableLayoutPanel4 = new System.Windows.Forms.TableLayoutPanel();
             panel1 = new System.Windows.Forms.Panel();
             tableLayoutPanel12 = new System.Windows.Forms.TableLayoutPanel();
@@ -77,14 +77,15 @@
             columnSopElapsed = new System.Windows.Forms.ColumnHeader();
             columnSopStatus = new System.Windows.Forms.ColumnHeader();
             tabPage2 = new System.Windows.Forms.TabPage();
+            txt_Log = new System.Windows.Forms.TextBox();
             statusStrip1 = new System.Windows.Forms.StatusStrip();
             Ts_Camera = new System.Windows.Forms.ToolStripStatusLabel();
-            pictureBox2 = new System.Windows.Forms.PictureBox();
             tableLayoutPanel1.SuspendLayout();
             tableLayoutPanel2.SuspendLayout();
             tableLayoutPanel5.SuspendLayout();
             tableLayoutPanel3.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)pictureBox1).BeginInit();
+            ((System.ComponentModel.ISupportInitialize)pictureBox2).BeginInit();
             tableLayoutPanel4.SuspendLayout();
             panel1.SuspendLayout();
             tableLayoutPanel12.SuspendLayout();
@@ -101,7 +102,6 @@
             tabPage1.SuspendLayout();
             tabPage2.SuspendLayout();
             statusStrip1.SuspendLayout();
-            ((System.ComponentModel.ISupportInitialize)pictureBox2).BeginInit();
             SuspendLayout();
             // 
             // tableLayoutPanel1
@@ -129,7 +129,7 @@
             label3.AutoSize = true;
             label3.BackColor = System.Drawing.Color.FromArgb(14, 37, 51);
             label3.Dock = System.Windows.Forms.DockStyle.Fill;
-            label3.Font = new System.Drawing.Font("Microsoft YaHei UI", 32F, System.Drawing.FontStyle.Bold);
+            label3.Font = new System.Drawing.Font("Microsoft YaHei UI", 10F, System.Drawing.FontStyle.Bold);
             label3.ForeColor = System.Drawing.Color.FromArgb(225, 235, 242);
             label3.Location = new System.Drawing.Point(4, 1);
             label3.Name = "label3";
@@ -272,17 +272,15 @@
             pictureBox1.TabIndex = 0;
             pictureBox1.TabStop = false;
             // 
-            // txt_Log
+            // pictureBox2
             // 
-            txt_Log.BackColor = System.Drawing.Color.FromArgb(12, 24, 33);
-            txt_Log.Dock = System.Windows.Forms.DockStyle.Fill;
-            txt_Log.ForeColor = System.Drawing.Color.FromArgb(168, 205, 219);
-            txt_Log.Location = new System.Drawing.Point(3, 3);
-            txt_Log.Multiline = true;
-            txt_Log.Name = "txt_Log";
-            txt_Log.ScrollBars = System.Windows.Forms.ScrollBars.Vertical;
-            txt_Log.Size = new System.Drawing.Size(668, 599);
-            txt_Log.TabIndex = 1;
+            pictureBox2.BackColor = System.Drawing.Color.Black;
+            pictureBox2.Dock = System.Windows.Forms.DockStyle.Fill;
+            pictureBox2.Location = new System.Drawing.Point(4, 449);
+            pictureBox2.Name = "pictureBox2";
+            pictureBox2.Size = new System.Drawing.Size(1018, 439);
+            pictureBox2.TabIndex = 1;
+            pictureBox2.TabStop = false;
             // 
             // tableLayoutPanel4
             // 
@@ -423,25 +421,25 @@
             // chart1
             // 
             chart1.BackColor = System.Drawing.Color.FromArgb(18, 35, 47);
-            chartArea2.AxisX.LabelStyle.ForeColor = System.Drawing.Color.FromArgb(168, 188, 201);
-            chartArea2.AxisX.LineColor = System.Drawing.Color.FromArgb(65, 91, 108);
-            chartArea2.AxisY.LabelStyle.ForeColor = System.Drawing.Color.FromArgb(168, 188, 201);
-            chartArea2.AxisY.LineColor = System.Drawing.Color.FromArgb(65, 91, 108);
-            chartArea2.BackColor = System.Drawing.Color.FromArgb(18, 35, 47);
-            chartArea2.Name = "ChartArea1";
-            chart1.ChartAreas.Add(chartArea2);
+            chartArea1.AxisX.LabelStyle.ForeColor = System.Drawing.Color.FromArgb(168, 188, 201);
+            chartArea1.AxisX.LineColor = System.Drawing.Color.FromArgb(65, 91, 108);
+            chartArea1.AxisY.LabelStyle.ForeColor = System.Drawing.Color.FromArgb(168, 188, 201);
+            chartArea1.AxisY.LineColor = System.Drawing.Color.FromArgb(65, 91, 108);
+            chartArea1.BackColor = System.Drawing.Color.FromArgb(18, 35, 47);
+            chartArea1.Name = "ChartArea1";
+            chart1.ChartAreas.Add(chartArea1);
             chart1.Dock = System.Windows.Forms.DockStyle.Fill;
-            legend2.BackColor = System.Drawing.Color.FromArgb(18, 35, 47);
-            legend2.ForeColor = System.Drawing.Color.FromArgb(225, 235, 242);
-            legend2.Name = "Legend1";
-            chart1.Legends.Add(legend2);
+            legend1.BackColor = System.Drawing.Color.FromArgb(18, 35, 47);
+            legend1.ForeColor = System.Drawing.Color.FromArgb(225, 235, 242);
+            legend1.Name = "Legend1";
+            chart1.Legends.Add(legend1);
             chart1.Location = new System.Drawing.Point(0, 0);
             chart1.Name = "chart1";
-            series2.ChartArea = "ChartArea1";
-            series2.ChartType = System.Windows.Forms.DataVisualization.Charting.SeriesChartType.Pie;
-            series2.Legend = "Legend1";
-            series2.Name = "Series1";
-            chart1.Series.Add(series2);
+            series1.ChartArea = "ChartArea1";
+            series1.ChartType = System.Windows.Forms.DataVisualization.Charting.SeriesChartType.Pie;
+            series1.Legend = "Legend1";
+            series1.Name = "Series1";
+            chart1.Series.Add(series1);
             chart1.Size = new System.Drawing.Size(212, 108);
             chart1.TabIndex = 0;
             chart1.Text = "chart1";
@@ -728,9 +726,21 @@
             tabPage2.Location = new System.Drawing.Point(4, 26);
             tabPage2.Name = "tabPage2";
             tabPage2.Padding = new System.Windows.Forms.Padding(3);
-            tabPage2.Size = new System.Drawing.Size(676, 607);
+            tabPage2.Size = new System.Drawing.Size(676, 612);
             tabPage2.TabIndex = 1;
             tabPage2.Text = "检测日志";
+            // 
+            // txt_Log
+            // 
+            txt_Log.BackColor = System.Drawing.Color.FromArgb(12, 24, 33);
+            txt_Log.Dock = System.Windows.Forms.DockStyle.Fill;
+            txt_Log.ForeColor = System.Drawing.Color.FromArgb(168, 205, 219);
+            txt_Log.Location = new System.Drawing.Point(3, 3);
+            txt_Log.Multiline = true;
+            txt_Log.Name = "txt_Log";
+            txt_Log.ScrollBars = System.Windows.Forms.ScrollBars.Vertical;
+            txt_Log.Size = new System.Drawing.Size(668, 604);
+            txt_Log.TabIndex = 1;
             // 
             // statusStrip1
             // 
@@ -749,16 +759,6 @@
             Ts_Camera.Name = "Ts_Camera";
             Ts_Camera.Size = new System.Drawing.Size(68, 16);
             Ts_Camera.Text = "相机未连接";
-            // 
-            // pictureBox2
-            // 
-            pictureBox2.BackColor = System.Drawing.Color.Black;
-            pictureBox2.Dock = System.Windows.Forms.DockStyle.Fill;
-            pictureBox2.Location = new System.Drawing.Point(4, 449);
-            pictureBox2.Name = "pictureBox2";
-            pictureBox2.Size = new System.Drawing.Size(1018, 439);
-            pictureBox2.TabIndex = 1;
-            pictureBox2.TabStop = false;
             // 
             // FrmMain
             // 
@@ -780,6 +780,7 @@
             tableLayoutPanel5.ResumeLayout(false);
             tableLayoutPanel3.ResumeLayout(false);
             ((System.ComponentModel.ISupportInitialize)pictureBox1).EndInit();
+            ((System.ComponentModel.ISupportInitialize)pictureBox2).EndInit();
             tableLayoutPanel4.ResumeLayout(false);
             panel1.ResumeLayout(false);
             tableLayoutPanel12.ResumeLayout(false);
@@ -804,7 +805,6 @@
             tabPage2.PerformLayout();
             statusStrip1.ResumeLayout(false);
             statusStrip1.PerformLayout();
-            ((System.ComponentModel.ISupportInitialize)pictureBox2).EndInit();
             ResumeLayout(false);
 
         }

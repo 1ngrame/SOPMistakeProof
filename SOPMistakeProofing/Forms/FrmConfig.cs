@@ -34,11 +34,13 @@ namespace SOPMistakeProofing.Forms
             treeView1.Nodes.Clear();
 
             var parameters = ObjParam as ProjectParameters ?? new ProjectParameters();
+            parameters.CameraConfig = parameters.CameraConfig ?? new HikCameraParameterInfo();
+            parameters.Camera2DeviceConfig = parameters.Camera2DeviceConfig ?? parameters.CameraConfig.Clone();
             ObjParam = parameters;
             var productionNode = new TreeNode("生产参数") { Tag = parameters.ProductionConfig };
             var cameraRoot = new TreeNode("相机参数");
-            cameraRoot.Nodes.Add(new TreeNode("相机 1") { Tag = parameters.Camera1Config });
-            cameraRoot.Nodes.Add(new TreeNode("相机 2") { Tag = parameters.Camera2Config });
+            cameraRoot.Nodes.Add(new TreeNode("相机 1") { Tag = parameters.CameraConfig });
+            cameraRoot.Nodes.Add(new TreeNode("相机 2") { Tag = parameters.Camera2DeviceConfig });
             treeView1.Nodes.Add(productionNode);
             treeView1.Nodes.Add(cameraRoot);
             treeView1.SelectedNode = productionNode;
@@ -104,6 +106,7 @@ namespace SOPMistakeProofing.Forms
             {
                 parameters.ProductionConfig = config.ProductionConfig.Clone();
                 parameters.CameraConfig = config.CameraConfig.Clone();
+                parameters.Camera2DeviceConfig = config.Camera2DeviceConfig.Clone();
                 parameters.Camera1Config = config.Camera1Config.Clone();
                 parameters.Camera2Config = config.Camera2Config.Clone();
             });
