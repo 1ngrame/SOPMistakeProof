@@ -39,6 +39,10 @@ namespace SOPMistakeProofing
         private int _camera2PersonCount = -1;
         private int _lastCamera1PersonCount = -1;
         private int _lastCamera2PersonCount = -1;
+        private bool _camera1Connected;
+        private bool _camera2Connected;
+        private double _latestInferenceMilliseconds;
+        private double _currentDetectionFps;
         private readonly object _fpsSync = new object();
         private readonly Queue<long> _completedInferenceTicks = new Queue<long>();
         private readonly object _sopSequenceSync = new object();
@@ -83,6 +87,8 @@ namespace SOPMistakeProofing
             StopFrameDetection(false);
             _camera1Preview.StopPreview();
             _camera2Preview.StopPreview();
+            _camera1Connected = false;
+            _camera2Connected = false;
             ApplyRuntimeContext(context, true);
         }
 
@@ -127,12 +133,6 @@ namespace SOPMistakeProofing
             var camera2Configuration = parameters.Camera2DeviceConfig ?? camera1Configuration.Clone();
             try
             {
-                if (AreSamePreviewSource(camera1Configuration, camera2Configuration))
-                {
-                    throw new InvalidOperationException(
-                        "相机1和相机2配置指向同一设备、通道和码流，请先在参数设置中填写第二相机信息。");
-                }
-
                 EnsurePersonDetectorInitialized();
                 lock (_inferenceQueueSync)
                 {
@@ -141,45 +141,94 @@ namespace SOPMistakeProofing
                     _latestCamera2Frame = null;
                     _nextInferenceCameraIndex = 1;
                 }
+
+                _camera1Connected = false;
+                _camera2Connected = false;
+                var camera1Error = string.Empty;
+                var camera2Error = string.Empty;
                 try
                 {
                     _camera1Preview.StartPreview(camera1Configuration, pictureBox1.Handle);
+                    _camera1Connected = true;
                 }
                 catch (Exception exception)
                 {
-                    throw new InvalidOperationException("相机1启动失败：" + exception.Message, exception);
+                    camera1Error = exception.Message;
                 }
 
-                try
+                if (AreSamePreviewSource(camera1Configuration, camera2Configuration))
                 {
-                    _camera2Preview.StartPreview(camera2Configuration, pictureBox2.Handle);
+                    camera2Error = "未配置独立的相机2，当前配置与相机1完全相同。";
                 }
-                catch (Exception exception)
+                else
                 {
-                    throw new InvalidOperationException("相机2启动失败：" + exception.Message, exception);
+                    try
+                    {
+                        _camera2Preview.StartPreview(camera2Configuration, pictureBox2.Handle);
+                        _camera2Connected = true;
+                    }
+                    catch (Exception exception)
+                    {
+                        camera2Error = exception.Message;
+                    }
+                }
+
+                if (!_camera1Connected && !_camera2Connected)
+                {
+                    throw new InvalidOperationException(
+                        string.Format(
+                            "两台相机均未连接成功。相机1：{0}；相机2：{1}",
+                            string.IsNullOrWhiteSpace(camera1Error) ? "未知错误" : camera1Error,
+                            string.IsNullOrWhiteSpace(camera2Error) ? "未知错误" : camera2Error));
                 }
 
                 RuntimeContextService.UpdateCurrentCameraState(state =>
                 {
                     state.IsConnected = true;
-                    state.CameraName = string.Format(
-                        "相机1 {0}；相机2 {1}",
-                        camera1Configuration.DeviceAddress,
-                        camera2Configuration.DeviceAddress);
+                    state.CameraName = _camera1Connected && _camera2Connected
+                        ? string.Format(
+                            "相机1 {0}；相机2 {1}",
+                            camera1Configuration.DeviceAddress,
+                            camera2Configuration.DeviceAddress)
+                        : _camera1Connected
+                            ? "相机1 " + camera1Configuration.DeviceAddress
+                            : "相机2 " + camera2Configuration.DeviceAddress;
                 });
 
                 var currentActionName = ResolveCurrentActionName();
                 RuntimeContextService.StartDetection(currentActionName);
-                AppendLog(string.Format("相机1 {0} 已显示在 pictureBox1。", camera1Configuration.DeviceAddress));
-                AppendLog(string.Format("相机2 {0} 已显示在 pictureBox2。", camera2Configuration.DeviceAddress));
-                AppendLog("双相机YoloDotNet CUDA抽帧检测已启动，两路共享单推理工作线程并丢弃过期帧。");
+                if (_camera1Connected)
+                {
+                    AppendLog(string.Format("相机1 {0} 已显示在 pictureBox1。", camera1Configuration.DeviceAddress));
+                }
+                else
+                {
+                    AppendLog("相机1连接失败，已继续运行相机2：" + camera1Error);
+                }
+
+                if (_camera2Connected)
+                {
+                    AppendLog(string.Format("相机2 {0} 已显示在 pictureBox2。", camera2Configuration.DeviceAddress));
+                }
+                else
+                {
+                    AppendLog("相机2未连接，已继续运行相机1：" + camera2Error);
+                }
+
+                AppendLog(
+                    _camera1Connected && _camera2Connected
+                        ? "双相机YoloDotNet CUDA抽帧检测已启动，两路共享单推理工作线程并丢弃过期帧。"
+                        : "当前以单相机容错模式运行YoloDotNet CUDA抽帧检测。");
                 AppendLog(string.Format("启动检测：{0}", currentActionName));
+                UpdateCameraStatusText();
             }
             catch (Exception ex)
             {
                 StopFrameDetection(false);
                 _camera1Preview.StopPreview();
                 _camera2Preview.StopPreview();
+                _camera1Connected = false;
+                _camera2Connected = false;
                 RuntimeContextService.UpdateCurrentCameraState(state =>
                 {
                     state.IsConnected = false;
@@ -198,6 +247,8 @@ namespace SOPMistakeProofing
             StopFrameDetection(false);
             _camera1Preview.StopPreview();
             _camera2Preview.StopPreview();
+            _camera1Connected = false;
+            _camera2Connected = false;
             RuntimeContextService.UpdateCurrentCameraState(state => state.IsConnected = false);
             RuntimeContextService.StopDetection();
             AppendLog("双相机实时预览和检测已停止。");
@@ -391,6 +442,8 @@ namespace SOPMistakeProofing
             _camera2PersonCount = -1;
             _lastCamera1PersonCount = -1;
             _lastCamera2PersonCount = -1;
+            _latestInferenceMilliseconds = 0D;
+            _currentDetectionFps = 0D;
             lock (_fpsSync)
             {
                 _completedInferenceTicks.Clear();
@@ -459,24 +512,9 @@ namespace SOPMistakeProofing
                 _camera2PersonCount = personCount;
             }
 
-            var parameters = _runtimeContext == null
-                ? new ProjectParameters()
-                : _runtimeContext.CurrentProjectParameters;
-            var camera1Address = parameters.CameraConfig == null
-                ? string.Empty
-                : parameters.CameraConfig.DeviceAddress;
-            var camera2Address = parameters.Camera2DeviceConfig == null
-                ? string.Empty
-                : parameters.Camera2DeviceConfig.DeviceAddress;
-            Ts_Camera.Text = string.Format(
-                "双相机已连接 | C1 {0} person:{1} | C2 {2} person:{3} | CUDA {4:0.0} ms | 总FPS:{5:0.0} 峰值:{6:0.0}",
-                camera1Address,
-                _camera1PersonCount < 0 ? "-" : _camera1PersonCount.ToString(),
-                camera2Address,
-                _camera2PersonCount < 0 ? "-" : _camera2PersonCount.ToString(),
-                elapsedMilliseconds,
-                currentFps,
-                peakFps);
+            _latestInferenceMilliseconds = elapsedMilliseconds;
+            _currentDetectionFps = currentFps;
+            UpdateCameraStatusText();
 
             if (cameraIndex == 1 && personCount != _lastCamera1PersonCount)
             {
@@ -488,6 +526,47 @@ namespace SOPMistakeProofing
                 _lastCamera2PersonCount = personCount;
                 AppendLog(string.Format("相机2 YOLO检测到 person：{0} 个。", personCount));
             }
+        }
+
+        /// <summary>
+        /// 根据两台相机的独立连接状态和最近推理结果刷新主界面状态栏。
+        /// </summary>
+        private void UpdateCameraStatusText()
+        {
+            var parameters = _runtimeContext == null
+                ? new ProjectParameters()
+                : _runtimeContext.CurrentProjectParameters;
+            var camera1Address = parameters.CameraConfig == null
+                ? string.Empty
+                : parameters.CameraConfig.DeviceAddress;
+            var camera2Address = parameters.Camera2DeviceConfig == null
+                ? string.Empty
+                : parameters.Camera2DeviceConfig.DeviceAddress;
+            var camera1Status = _camera1Connected
+                ? string.Format(
+                    "{0} person:{1}",
+                    camera1Address,
+                    _camera1PersonCount < 0 ? "-" : _camera1PersonCount.ToString())
+                : "未连接";
+            var camera2Status = _camera2Connected
+                ? string.Format(
+                    "{0} person:{1}",
+                    camera2Address,
+                    _camera2PersonCount < 0 ? "-" : _camera2PersonCount.ToString())
+                : "未连接";
+
+            Ts_Camera.Text = string.Format(
+                "C1 {0} | C2 {1} | CUDA {2:0.0} ms | 总FPS:{3:0.0} 峰值:{4:0.0}",
+                camera1Status,
+                camera2Status,
+                _latestInferenceMilliseconds,
+                _currentDetectionFps,
+                _peakDetectionFps);
+            Ts_Camera.BackColor = _camera1Connected && _camera2Connected
+                ? Color.LightGreen
+                : _camera1Connected || _camera2Connected
+                    ? Color.Khaki
+                    : Color.Red;
         }
 
         /// <summary>
@@ -867,8 +946,15 @@ namespace SOPMistakeProofing
             Chk_UseInsp.Checked = detectionState.IsInspectionEnabled;
             lbl_ActionName.Text = detectionState.IsRunning ? detectionState.CurrentActionName : BuildActionSummary(context.CurrentProjectParameters);
 
-            Ts_Camera.Text = cameraState.IsConnected ? string.Format("相机已连接：{0}", cameraState.CameraName) : "相机未连接";
-            Ts_Camera.BackColor = cameraState.IsConnected ? Color.LightGreen : Color.Red;
+            if (cameraState.IsConnected && (_camera1Connected || _camera2Connected))
+            {
+                UpdateCameraStatusText();
+            }
+            else
+            {
+                Ts_Camera.Text = "相机未连接";
+                Ts_Camera.BackColor = Color.Red;
+            }
 
             lbl_OKCount.Text = statisticsState.OkCount.ToString();
             lbl_NGCount.Text = statisticsState.NgCount.ToString();
@@ -958,10 +1044,8 @@ namespace SOPMistakeProofing
 
         private void Btn_Data_Click(object sender, EventArgs e)
         {
-            using (var frm = new FrmStatistics())
-            {
-                frm.ShowDialog(this);
-            }
+            using var frm = new FrmStatistics();
+            frm.ShowDialog(this);
         }
 
     }
