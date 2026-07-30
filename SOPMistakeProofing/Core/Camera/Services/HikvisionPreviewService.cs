@@ -18,6 +18,8 @@ namespace SOPMistakeProofing.Core.Camera.Services
         private const uint NetDvrStreamData = 2;
         private const long SampleIntervalTicks = TimeSpan.TicksPerMillisecond;
 
+        private static readonly object SdkSync = new object();
+        private static int _sdkReferenceCount;
         private readonly object _playerSync = new object();
         private readonly object _overlaySync = new object();
         private readonly ManualResetEventSlim _playerReady = new ManualResetEventSlim(false);
@@ -170,8 +172,7 @@ namespace SOPMistakeProofing.Core.Camera.Services
             StopPreview();
             if (_sdkInitialized)
             {
-                HikvisionNetSdkNative.NET_DVR_Cleanup();
-                _sdkInitialized = false;
+                ReleaseSdk();
             }
 
             _playerReady.Dispose();
@@ -432,14 +433,43 @@ namespace SOPMistakeProofing.Core.Camera.Services
                 return;
             }
 
-            if (!HikvisionNetSdkNative.NET_DVR_Init())
+            lock (SdkSync)
             {
-                throw CreateSdkException("初始化HCNetSDK失败");
-            }
+                if (_sdkReferenceCount == 0)
+                {
+                    if (!HikvisionNetSdkNative.NET_DVR_Init())
+                    {
+                        throw CreateSdkException("初始化HCNetSDK失败");
+                    }
 
-            _sdkInitialized = true;
-            HikvisionNetSdkNative.NET_DVR_SetConnectTime(3000, 1);
-            HikvisionNetSdkNative.NET_DVR_SetReconnect(10000, 1);
+                    HikvisionNetSdkNative.NET_DVR_SetConnectTime(3000, 1);
+                    HikvisionNetSdkNative.NET_DVR_SetReconnect(10000, 1);
+                }
+
+                _sdkReferenceCount++;
+                _sdkInitialized = true;
+            }
+        }
+
+        /// <summary>
+        /// 释放当前服务持有的HCNetSDK引用，仅在最后一个相机服务退出时清理全局SDK。
+        /// </summary>
+        private void ReleaseSdk()
+        {
+            lock (SdkSync)
+            {
+                if (!_sdkInitialized)
+                {
+                    return;
+                }
+
+                _sdkInitialized = false;
+                _sdkReferenceCount = Math.Max(0, _sdkReferenceCount - 1);
+                if (_sdkReferenceCount == 0)
+                {
+                    HikvisionNetSdkNative.NET_DVR_Cleanup();
+                }
+            }
         }
 
         /// <summary>

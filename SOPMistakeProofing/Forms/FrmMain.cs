@@ -4,7 +4,6 @@ using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Linq;
-using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using System.Windows.Forms.DataVisualization.Charting;
@@ -24,11 +23,22 @@ namespace SOPMistakeProofing
     {
         private string _currentProjectName;
         private AppRuntimeContext _runtimeContext;
-        private readonly HikvisionPreviewService _cameraPreview = new HikvisionPreviewService();
+        private readonly HikvisionPreviewService _camera1Preview = new HikvisionPreviewService();
+        private readonly HikvisionPreviewService _camera2Preview = new HikvisionPreviewService();
         private YoloDotNetPersonDetector _personDetector;
         private Task _inferenceTask = Task.CompletedTask;
-        private int _inferenceBusy;
-        private int _lastPersonCount = -1;
+        private readonly object _inferenceQueueSync = new object();
+        private DecodedVideoFrameEventArgs _latestCamera1Frame;
+        private DecodedVideoFrameEventArgs _latestCamera2Frame;
+        private int _latestCamera1Generation;
+        private int _latestCamera2Generation;
+        private int _detectionGeneration;
+        private bool _inferenceWorkerRunning;
+        private int _nextInferenceCameraIndex = 1;
+        private int _camera1PersonCount = -1;
+        private int _camera2PersonCount = -1;
+        private int _lastCamera1PersonCount = -1;
+        private int _lastCamera2PersonCount = -1;
         private readonly object _fpsSync = new object();
         private readonly Queue<long> _completedInferenceTicks = new Queue<long>();
         private readonly object _sopSequenceSync = new object();
@@ -42,7 +52,8 @@ namespace SOPMistakeProofing
         public FrmMain()
         {
             InitializeComponent();
-            _cameraPreview.FrameSampled += CameraPreview_FrameSampled;
+            _camera1Preview.FrameSampled += Camera1Preview_FrameSampled;
+            _camera2Preview.FrameSampled += Camera2Preview_FrameSampled;
             RuntimeContextService.CurrentProjectChanged += RuntimeContextService_CurrentProjectChanged;
             RuntimeContextService.RuntimeContextChanged += RuntimeContextService_RuntimeContextChanged;
             LoadCurrentProjectContext();
@@ -54,9 +65,11 @@ namespace SOPMistakeProofing
         {
             RuntimeContextService.CurrentProjectChanged -= RuntimeContextService_CurrentProjectChanged;
             RuntimeContextService.RuntimeContextChanged -= RuntimeContextService_RuntimeContextChanged;
-            _cameraPreview.FrameSampled -= CameraPreview_FrameSampled;
+            _camera1Preview.FrameSampled -= Camera1Preview_FrameSampled;
+            _camera2Preview.FrameSampled -= Camera2Preview_FrameSampled;
             StopFrameDetection(true);
-            _cameraPreview.Dispose();
+            _camera1Preview.Dispose();
+            _camera2Preview.Dispose();
             if (_personDetector != null)
             {
                 _personDetector.Dispose();
@@ -68,7 +81,8 @@ namespace SOPMistakeProofing
         private void RuntimeContextService_CurrentProjectChanged(AppRuntimeContext context)
         {
             StopFrameDetection(false);
-            _cameraPreview.StopPreview();
+            _camera1Preview.StopPreview();
+            _camera2Preview.StopPreview();
             ApplyRuntimeContext(context, true);
         }
 
@@ -106,71 +120,227 @@ namespace SOPMistakeProofing
 
         private void Btn_Start_Click(object sender, EventArgs e)
         {
-            var configuration = (_runtimeContext == null ? null : _runtimeContext.CurrentProjectParameters.CameraConfig)
-                                ?? new HikCameraParameterInfo();
+            var parameters = _runtimeContext == null
+                ? new ProjectParameters()
+                : _runtimeContext.CurrentProjectParameters;
+            var camera1Configuration = parameters.CameraConfig ?? new HikCameraParameterInfo();
+            var camera2Configuration = parameters.Camera2DeviceConfig ?? camera1Configuration.Clone();
             try
             {
+                if (AreSamePreviewSource(camera1Configuration, camera2Configuration))
+                {
+                    throw new InvalidOperationException(
+                        "相机1和相机2配置指向同一设备、通道和码流，请先在参数设置中填写第二相机信息。");
+                }
+
                 EnsurePersonDetectorInitialized();
-                _frameDetectionEnabled = true;
-                _cameraPreview.StartPreview(configuration, pictureBox1.Handle);
+                lock (_inferenceQueueSync)
+                {
+                    _frameDetectionEnabled = true;
+                    _latestCamera1Frame = null;
+                    _latestCamera2Frame = null;
+                    _nextInferenceCameraIndex = 1;
+                }
+                try
+                {
+                    _camera1Preview.StartPreview(camera1Configuration, pictureBox1.Handle);
+                }
+                catch (Exception exception)
+                {
+                    throw new InvalidOperationException("相机1启动失败：" + exception.Message, exception);
+                }
+
+                try
+                {
+                    _camera2Preview.StartPreview(camera2Configuration, pictureBox2.Handle);
+                }
+                catch (Exception exception)
+                {
+                    throw new InvalidOperationException("相机2启动失败：" + exception.Message, exception);
+                }
+
                 RuntimeContextService.UpdateCurrentCameraState(state =>
                 {
                     state.IsConnected = true;
-                    state.CameraName = configuration.DeviceAddress;
+                    state.CameraName = string.Format(
+                        "相机1 {0}；相机2 {1}",
+                        camera1Configuration.DeviceAddress,
+                        camera2Configuration.DeviceAddress);
                 });
 
                 var currentActionName = ResolveCurrentActionName();
                 RuntimeContextService.StartDetection(currentActionName);
-                AppendLog(string.Format("相机 {0} 实时预览已启动。", configuration.DeviceAddress));
-                AppendLog("YoloDotNet CUDA人员抽帧检测已启动，检测频率跟随相机与GPU实际吞吐。");
+                AppendLog(string.Format("相机1 {0} 已显示在 pictureBox1。", camera1Configuration.DeviceAddress));
+                AppendLog(string.Format("相机2 {0} 已显示在 pictureBox2。", camera2Configuration.DeviceAddress));
+                AppendLog("双相机YoloDotNet CUDA抽帧检测已启动，两路共享单推理工作线程并丢弃过期帧。");
                 AppendLog(string.Format("启动检测：{0}", currentActionName));
             }
             catch (Exception ex)
             {
                 StopFrameDetection(false);
+                _camera1Preview.StopPreview();
+                _camera2Preview.StopPreview();
                 RuntimeContextService.UpdateCurrentCameraState(state =>
                 {
                     state.IsConnected = false;
-                    state.CameraName = configuration.DeviceAddress;
+                    state.CameraName = string.Format(
+                        "相机1 {0}；相机2 {1}",
+                        camera1Configuration.DeviceAddress,
+                        camera2Configuration.DeviceAddress);
                 });
-                AppendLog("启动相机失败：" + ex.Message);
-                MessageBox.Show(this, ex.Message, "相机连接失败", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                AppendLog("启动双相机失败：" + ex.Message);
+                MessageBox.Show(this, ex.Message, "双相机连接失败", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 
         private void Btn_Stop_Click(object sender, EventArgs e)
         {
             StopFrameDetection(false);
-            _cameraPreview.StopPreview();
+            _camera1Preview.StopPreview();
+            _camera2Preview.StopPreview();
             RuntimeContextService.UpdateCurrentCameraState(state => state.IsConnected = false);
             RuntimeContextService.StopDetection();
-            AppendLog("实时预览和检测已停止。");
+            AppendLog("双相机实时预览和检测已停止。");
         }
 
         /// <summary>
-        /// 将PlayCtrl抽样帧提交到单任务推理通道；模型忙时直接丢弃新帧。
+        /// 将相机1抽样帧写入容量为1的最新帧槽，并唤醒共享推理工作线程。
         /// </summary>
-        private void CameraPreview_FrameSampled(object sender, DecodedVideoFrameEventArgs frame)
+        private void Camera1Preview_FrameSampled(object sender, DecodedVideoFrameEventArgs frame)
         {
-            if (!_frameDetectionEnabled
-                || _personDetector == null
-                || Interlocked.CompareExchange(ref _inferenceBusy, 1, 0) != 0)
+            QueueFrameForDetection(1, frame);
+        }
+
+        /// <summary>
+        /// 将相机2抽样帧写入容量为1的最新帧槽，并唤醒共享推理工作线程。
+        /// </summary>
+        private void Camera2Preview_FrameSampled(object sender, DecodedVideoFrameEventArgs frame)
+        {
+            QueueFrameForDetection(2, frame);
+        }
+
+        /// <summary>
+        /// 原子替换指定相机的待处理帧，并确保同一时间只有一个GPU推理消费者。
+        /// </summary>
+        private void QueueFrameForDetection(int cameraIndex, DecodedVideoFrameEventArgs frame)
+        {
+            if (!_frameDetectionEnabled || _personDetector == null || frame == null)
             {
                 return;
             }
 
-            _inferenceTask = Task.Run(() =>
+            lock (_inferenceQueueSync)
             {
+                if (!_frameDetectionEnabled)
+                {
+                    return;
+                }
+
+                if (cameraIndex == 1)
+                {
+                    _latestCamera1Frame = frame;
+                    _latestCamera1Generation = _detectionGeneration;
+                }
+                else
+                {
+                    _latestCamera2Frame = frame;
+                    _latestCamera2Generation = _detectionGeneration;
+                }
+
+                if (_inferenceWorkerRunning)
+                {
+                    return;
+                }
+
+                _inferenceWorkerRunning = true;
+                _inferenceTask = Task.Run(ProcessLatestCameraFrames);
+            }
+        }
+
+        /// <summary>
+        /// 判断两份配置是否指向完全相同的设备、通道和码流，避免未配置相机2时重复打开相机1。
+        /// </summary>
+        private static bool AreSamePreviewSource(
+            HikCameraParameterInfo camera1,
+            HikCameraParameterInfo camera2)
+        {
+            return camera1 != null
+                   && camera2 != null
+                   && string.Equals(
+                       camera1.DeviceAddress,
+                       camera2.DeviceAddress,
+                       StringComparison.OrdinalIgnoreCase)
+                   && camera1.DevicePort == camera2.DevicePort
+                   && camera1.Channel == camera2.Channel
+                   && camera1.StreamType == camera2.StreamType;
+        }
+
+        /// <summary>
+        /// 以轮询顺序串行处理两路最新帧，避免共享YoloDotNet会话并发并防止任一路积压。
+        /// </summary>
+        private void ProcessLatestCameraFrames()
+        {
+            while (true)
+            {
+                int cameraIndex;
+                int frameGeneration;
+                DecodedVideoFrameEventArgs frame;
+                HikvisionPreviewService previewService;
+                lock (_inferenceQueueSync)
+                {
+                    if (!_frameDetectionEnabled)
+                    {
+                        _latestCamera1Frame = null;
+                        _latestCamera2Frame = null;
+                        _inferenceWorkerRunning = false;
+                        return;
+                    }
+
+                    var useCamera1 = _latestCamera1Frame != null
+                                     && (_nextInferenceCameraIndex == 1 || _latestCamera2Frame == null);
+                    if (useCamera1)
+                    {
+                        cameraIndex = 1;
+                        frame = _latestCamera1Frame;
+                        frameGeneration = _latestCamera1Generation;
+                        _latestCamera1Frame = null;
+                        _nextInferenceCameraIndex = 2;
+                        previewService = _camera1Preview;
+                    }
+                    else if (_latestCamera2Frame != null)
+                    {
+                        cameraIndex = 2;
+                        frame = _latestCamera2Frame;
+                        frameGeneration = _latestCamera2Generation;
+                        _latestCamera2Frame = null;
+                        _nextInferenceCameraIndex = 1;
+                        previewService = _camera2Preview;
+                    }
+                    else
+                    {
+                        _inferenceWorkerRunning = false;
+                        return;
+                    }
+                }
+
                 try
                 {
                     var stopwatch = Stopwatch.StartNew();
                     var detections = _personDetector.DetectPerson(frame);
                     stopwatch.Stop();
-                    if (_frameDetectionEnabled)
+                    bool resultIsCurrent;
+                    lock (_inferenceQueueSync)
+                    {
+                        resultIsCurrent = _frameDetectionEnabled
+                                          && frameGeneration == _detectionGeneration;
+                    }
+
+                    if (resultIsCurrent)
                     {
                         var currentFps = RecordCompletedInference();
-                        _cameraPreview.UpdateDetectionOverlay(detections, frame.Width, frame.Height);
+                        previewService.UpdateDetectionOverlay(detections, frame.Width, frame.Height);
                         ReportDetectionStatus(
+                            cameraIndex,
                             detections.Count,
                             stopwatch.Elapsed.TotalMilliseconds,
                             currentFps,
@@ -179,13 +349,9 @@ namespace SOPMistakeProofing
                 }
                 catch (Exception exception)
                 {
-                    ReportDetectionError(exception.Message);
+                    ReportDetectionError(string.Format("相机{0}：{1}", cameraIndex, exception.Message));
                 }
-                finally
-                {
-                    Interlocked.Exchange(ref _inferenceBusy, 0);
-                }
-            });
+            }
         }
 
         /// <summary>
@@ -211,9 +377,20 @@ namespace SOPMistakeProofing
         /// </summary>
         private void StopFrameDetection(bool waitForInference)
         {
-            _frameDetectionEnabled = false;
-            _cameraPreview.ClearDetectionOverlay();
-            _lastPersonCount = -1;
+            lock (_inferenceQueueSync)
+            {
+                _frameDetectionEnabled = false;
+                _detectionGeneration++;
+                _latestCamera1Frame = null;
+                _latestCamera2Frame = null;
+            }
+
+            _camera1Preview.ClearDetectionOverlay();
+            _camera2Preview.ClearDetectionOverlay();
+            _camera1PersonCount = -1;
+            _camera2PersonCount = -1;
+            _lastCamera1PersonCount = -1;
+            _lastCamera2PersonCount = -1;
             lock (_fpsSync)
             {
                 _completedInferenceTicks.Clear();
@@ -238,6 +415,7 @@ namespace SOPMistakeProofing
         /// 将推理耗时和人员数量异步更新到主界面状态栏，并仅在数量变化时写日志。
         /// </summary>
         private void ReportDetectionStatus(
+            int cameraIndex,
             int personCount,
             double elapsedMilliseconds,
             double currentFps,
@@ -249,7 +427,8 @@ namespace SOPMistakeProofing
             }
 
             BeginInvoke(
-                new Action<int, double, double, double>(UpdateDetectionStatus),
+                new Action<int, int, double, double, double>(UpdateDetectionStatus),
+                cameraIndex,
                 personCount,
                 elapsedMilliseconds,
                 currentFps,
@@ -260,6 +439,7 @@ namespace SOPMistakeProofing
         /// 在UI线程显示最新person数量和单帧推理耗时。
         /// </summary>
         private void UpdateDetectionStatus(
+            int cameraIndex,
             int personCount,
             double elapsedMilliseconds,
             double currentFps,
@@ -270,20 +450,43 @@ namespace SOPMistakeProofing
                 return;
             }
 
-            var cameraName = _runtimeContext == null
+            if (cameraIndex == 1)
+            {
+                _camera1PersonCount = personCount;
+            }
+            else
+            {
+                _camera2PersonCount = personCount;
+            }
+
+            var parameters = _runtimeContext == null
+                ? new ProjectParameters()
+                : _runtimeContext.CurrentProjectParameters;
+            var camera1Address = parameters.CameraConfig == null
                 ? string.Empty
-                : _runtimeContext.CurrentCameraState.CameraName;
+                : parameters.CameraConfig.DeviceAddress;
+            var camera2Address = parameters.Camera2DeviceConfig == null
+                ? string.Empty
+                : parameters.Camera2DeviceConfig.DeviceAddress;
             Ts_Camera.Text = string.Format(
-                "相机已连接：{0} | CUDA | person：{1} | 推理：{2:0.0} ms | FPS：{3:0.0} | 峰值：{4:0.0}",
-                cameraName,
-                personCount,
+                "双相机已连接 | C1 {0} person:{1} | C2 {2} person:{3} | CUDA {4:0.0} ms | 总FPS:{5:0.0} 峰值:{6:0.0}",
+                camera1Address,
+                _camera1PersonCount < 0 ? "-" : _camera1PersonCount.ToString(),
+                camera2Address,
+                _camera2PersonCount < 0 ? "-" : _camera2PersonCount.ToString(),
                 elapsedMilliseconds,
                 currentFps,
                 peakFps);
-            if (personCount != _lastPersonCount)
+
+            if (cameraIndex == 1 && personCount != _lastCamera1PersonCount)
             {
-                _lastPersonCount = personCount;
-                AppendLog(string.Format("YOLO检测到 person：{0} 个。", personCount));
+                _lastCamera1PersonCount = personCount;
+                AppendLog(string.Format("相机1 YOLO检测到 person：{0} 个。", personCount));
+            }
+            else if (cameraIndex == 2 && personCount != _lastCamera2PersonCount)
+            {
+                _lastCamera2PersonCount = personCount;
+                AppendLog(string.Format("相机2 YOLO检测到 person：{0} 个。", personCount));
             }
         }
 
