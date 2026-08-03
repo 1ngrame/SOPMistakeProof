@@ -35,6 +35,35 @@ namespace SOPMistakeProofing.Core.Detection.Services
         }
 
         /// <summary>
+        /// 为指定相机选择独立ROI，并应用当前工件角点定位得到的二维平移量。
+        /// </summary>
+        public static List<DetectionHoleRoi> BuildDetectionHoleRois(
+            IEnumerable<SopActionItem> actions,
+            string cameraId,
+            float offsetX,
+            float offsetY,
+            float outerScale)
+        {
+            var result = new List<DetectionHoleRoi>();
+            if (actions == null)
+            {
+                return result;
+            }
+
+            foreach (var action in actions.Where(item => item != null && item.Enabled).OrderBy(item => item.StepNo))
+            {
+                var observation = action.GetCameraObservation(cameraId, false);
+                if (observation == null || !observation.Enabled || observation.Roi == null || !observation.Roi.IsConfigured)
+                {
+                    continue;
+                }
+
+                result.Add(ConvertToDetectionHoleRoi(action, observation.Roi, offsetX, offsetY, outerScale));
+            }
+            return result;
+        }
+
+        /// <summary>
         /// 根据SOP步骤配置创建拉铆动作事件生成器。
         /// </summary>
         public static RivetingActionDetector BuildActionDetector(IEnumerable<SopActionItem> actions, RivetingActionJudgeConfig config, float outerScale)
@@ -48,8 +77,20 @@ namespace SOPMistakeProofing.Core.Detection.Services
         /// </summary>
         private static DetectionHoleRoi ConvertToDetectionHoleRoi(SopActionItem action, float outerScale)
         {
-            var roi = action.Roi;
-            var core = new RectangleF(roi.X, roi.Y, roi.Width, roi.Height);
+            return ConvertToDetectionHoleRoi(action, action.Roi, 0F, 0F, outerScale);
+        }
+
+        /// <summary>
+        /// 将单路相机ROI转换为检测器ROI，并保持项目中的标准坐标不被修改。
+        /// </summary>
+        private static DetectionHoleRoi ConvertToDetectionHoleRoi(
+            SopActionItem action,
+            SOPMistakeProofing.Common.Models.HoleRoiDefinition roi,
+            float offsetX,
+            float offsetY,
+            float outerScale)
+        {
+            var core = DynamicRoiTransformer.Translate(roi, offsetX, offsetY);
             var outer = BuildOuterRoi(core, outerScale <= 1.0f ? 1.8f : outerScale);
 
             return new DetectionHoleRoi

@@ -16,6 +16,12 @@ using SOPMistakeProofing.Core.Detection.Services;
 using SOPMistakeProofing.Forms;
 using RivetingActionEvent = SOPMistakeProofing.Core.Detection.Models.RivetingActionEvent;
 using SopSequenceJudgeResult = SOPMistakeProofing.Core.Detection.Models.SopSequenceJudgeResult;
+using CameraStepEvidence = SOPMistakeProofing.Core.Detection.Models.CameraStepEvidence;
+using CameraTriggerFrameWindow = SOPMistakeProofing.Core.Detection.Models.CameraTriggerFrameWindow;
+using MultiCameraFusionResult = SOPMistakeProofing.Core.Detection.Models.MultiCameraFusionResult;
+using ToolSignalEvent = SOPMistakeProofing.Core.Detection.Models.ToolSignalEvent;
+using WorkpieceLocalizationResult = SOPMistakeProofing.Core.Detection.Models.WorkpieceLocalizationResult;
+using FrameVisibilityResult = SOPMistakeProofing.Core.Detection.Models.FrameVisibilityResult;
 
 namespace SOPMistakeProofing
 {
@@ -52,10 +58,33 @@ namespace SOPMistakeProofing
         private int _sopSequenceVersion;
         private double _peakDetectionFps;
         private volatile bool _frameDetectionEnabled;
+        private readonly Dictionary<int, HikvisionPreviewService> _multiCameraPreviews = new Dictionary<int, HikvisionPreviewService>();
+        private readonly Dictionary<HikvisionPreviewService, int> _multiCameraIndexes = new Dictionary<HikvisionPreviewService, int>();
+        private readonly Dictionary<int, CameraFrameRingBuffer> _cameraFrameBuffers = new Dictionary<int, CameraFrameRingBuffer>();
+        private readonly Dictionary<int, DecodedVideoFrameEventArgs> _multiLatestFrames = new Dictionary<int, DecodedVideoFrameEventArgs>();
+        private readonly Dictionary<int, int> _multiLatestFrameGenerations = new Dictionary<int, int>();
+        private readonly Dictionary<int, bool> _multiCameraConnected = new Dictionary<int, bool>();
+        private readonly Dictionary<int, int> _multiCameraPersonCounts = new Dictionary<int, int>();
+        private readonly Dictionary<int, int> _multiLastPersonCounts = new Dictionary<int, int>();
+        private readonly Dictionary<int, DateTime> _lastCameraFrameTimestamps = new Dictionary<int, DateTime>();
+        private readonly Dictionary<int, WorkpieceLocalizationResult> _latestLocalizationResults = new Dictionary<int, WorkpieceLocalizationResult>();
+        private readonly Dictionary<int, WorkpieceLocalizationResult> _frozenLocalizationResults = new Dictionary<int, WorkpieceLocalizationResult>();
+        private readonly Dictionary<int, FrameVisibilityResult> _latestVisibilityResults = new Dictionary<int, FrameVisibilityResult>();
+        private readonly Dictionary<string, SopSequenceStateMachine> _workpieceStateMachines = new Dictionary<string, SopSequenceStateMachine>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, MultiCameraFusionResult> _pendingFusionResults = new Dictionary<string, MultiCameraFusionResult>(StringComparer.OrdinalIgnoreCase);
+        private readonly WorkpieceTranslationLocator _workpieceLocator = new WorkpieceTranslationLocator();
+        private readonly FrameVisibilityEvaluator _frameVisibilityEvaluator = new FrameVisibilityEvaluator();
+        private readonly MultiCameraEvidenceFusionService _evidenceFusionService = new MultiCameraEvidenceFusionService();
+        private PictureBox[] _cameraPictureBoxes;
+        private Task _multiInferenceTask = Task.CompletedTask;
+        private bool _multiInferenceWorkerRunning;
+        private int _nextMultiInferenceCameraIndex = 1;
+        private readonly Timer _cameraWatchdogTimer = new Timer();
 
         public FrmMain()
         {
             InitializeComponent();
+            InitializeMultiCameraRuntime();
             _camera1Preview.FrameSampled += Camera1Preview_FrameSampled;
             _camera2Preview.FrameSampled += Camera2Preview_FrameSampled;
             RuntimeContextService.CurrentProjectChanged += RuntimeContextService_CurrentProjectChanged;
@@ -71,6 +100,14 @@ namespace SOPMistakeProofing
             RuntimeContextService.RuntimeContextChanged -= RuntimeContextService_RuntimeContextChanged;
             _camera1Preview.FrameSampled -= Camera1Preview_FrameSampled;
             _camera2Preview.FrameSampled -= Camera2Preview_FrameSampled;
+            StopMultiCameraRuntime(true);
+            _cameraWatchdogTimer.Tick -= CameraWatchdogTimer_Tick;
+            _cameraWatchdogTimer.Dispose();
+            foreach (var preview in _multiCameraPreviews.Values)
+            {
+                preview.FrameSampled -= MultiCameraPreview_FrameSampled;
+                preview.Dispose();
+            }
             StopFrameDetection(true);
             _camera1Preview.Dispose();
             _camera2Preview.Dispose();
@@ -84,6 +121,7 @@ namespace SOPMistakeProofing
 
         private void RuntimeContextService_CurrentProjectChanged(AppRuntimeContext context)
         {
+            StopMultiCameraRuntime(false);
             StopFrameDetection(false);
             _camera1Preview.StopPreview();
             _camera2Preview.StopPreview();
@@ -406,6 +444,945 @@ namespace SOPMistakeProofing
         }
 
         /// <summary>
+        /// 创建四个独立相机预览实例、循环帧缓存和统一解码帧回调。
+        /// </summary>
+        private void InitializeMultiCameraRuntime()
+        {
+            _cameraPictureBoxes = new[] { pictureBox1, pictureBox2, pictureBox3, pictureBox4 };
+            for (var cameraIndex = 1; cameraIndex <= 4; cameraIndex++)
+            {
+                var preview = new HikvisionPreviewService();
+                preview.FrameSampled += MultiCameraPreview_FrameSampled;
+                _multiCameraPreviews[cameraIndex] = preview;
+                _multiCameraIndexes[preview] = cameraIndex;
+                _cameraFrameBuffers[cameraIndex] = new CameraFrameRingBuffer(TimeSpan.FromSeconds(2), 120);
+                _multiCameraConnected[cameraIndex] = false;
+                _multiCameraPersonCounts[cameraIndex] = -1;
+                _multiLastPersonCounts[cameraIndex] = -1;
+                _lastCameraFrameTimestamps[cameraIndex] = DateTime.MinValue;
+            }
+
+            _cameraWatchdogTimer.Interval = 1000;
+            _cameraWatchdogTimer.Tick += CameraWatchdogTimer_Tick;
+            ConfigureCameraGrid(2);
+        }
+
+        /// <summary>
+        /// 按2路或4路生产模式调整设计器中四个真实PictureBox的显示位置。
+        /// </summary>
+        private void ConfigureCameraGrid(int enabledCameraCount)
+        {
+            var fourCameraMode = enabledCameraCount == 4;
+            tableLayoutPanel3.SuspendLayout();
+            try
+            {
+                for (var index = 0; index < _cameraPictureBoxes.Length; index++)
+                {
+                    _cameraPictureBoxes[index].Visible = fourCameraMode || index < 2;
+                    tableLayoutPanel3.SetColumnSpan(_cameraPictureBoxes[index], 1);
+                }
+
+                if (fourCameraMode)
+                {
+                    tableLayoutPanel3.SetCellPosition(pictureBox1, new TableLayoutPanelCellPosition(0, 0));
+                    tableLayoutPanel3.SetCellPosition(pictureBox2, new TableLayoutPanelCellPosition(1, 0));
+                    tableLayoutPanel3.SetCellPosition(pictureBox3, new TableLayoutPanelCellPosition(0, 1));
+                    tableLayoutPanel3.SetCellPosition(pictureBox4, new TableLayoutPanelCellPosition(1, 1));
+                }
+                else
+                {
+                    tableLayoutPanel3.SetCellPosition(pictureBox1, new TableLayoutPanelCellPosition(0, 0));
+                    tableLayoutPanel3.SetColumnSpan(pictureBox1, 2);
+                    tableLayoutPanel3.SetCellPosition(pictureBox2, new TableLayoutPanelCellPosition(0, 1));
+                    tableLayoutPanel3.SetColumnSpan(pictureBox2, 2);
+                }
+            }
+            finally
+            {
+                tableLayoutPanel3.ResumeLayout(true);
+            }
+        }
+
+        /// <summary>
+        /// 校验2路/4路拓扑，逐台启动相机，并仅保留两台相机均在线的工件实例。
+        /// </summary>
+        private void Btn_StartMultiCamera_Click(object sender, EventArgs e)
+        {
+            var parameters = _runtimeContext == null
+                ? new ProjectParameters()
+                : _runtimeContext.CurrentProjectParameters.Clone();
+            ProjectConfigurationNormalizer.Normalize(parameters);
+            var topologyErrors = ProjectConfigurationNormalizer.ValidateProductionTopology(parameters);
+            if (topologyErrors.Count > 0)
+            {
+                MessageBox.Show(this, string.Join(Environment.NewLine, topologyErrors), "相机配置不完整", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            var enabledCameras = parameters.Cameras
+                .Where(item => item != null && item.Enabled)
+                .OrderBy(item => GetCameraIndex(item.CameraId))
+                .ToList();
+            var connectionErrors = new Dictionary<int, string>();
+            try
+            {
+                StopMultiCameraRuntime(false);
+                EnsurePersonDetectorInitialized();
+                ConfigureCameraGrid(enabledCameras.Count);
+                RefreshWorkpieceStateMachines(parameters);
+                lock (_inferenceQueueSync)
+                {
+                    _frameDetectionEnabled = true;
+                    _multiLatestFrames.Clear();
+                    _multiLatestFrameGenerations.Clear();
+                    _nextMultiInferenceCameraIndex = 1;
+                }
+
+                foreach (var camera in enabledCameras)
+                {
+                    var cameraIndex = GetCameraIndex(camera.CameraId);
+                    try
+                    {
+                        _multiCameraPreviews[cameraIndex].StartPreview(camera.Device, _cameraPictureBoxes[cameraIndex - 1].Handle);
+                        _multiCameraConnected[cameraIndex] = true;
+                        _lastCameraFrameTimestamps[cameraIndex] = DateTime.UtcNow;
+                        AppendLog(string.Format("{0}已连接并显示在pictureBox{1}。", camera.DisplayName, cameraIndex));
+                    }
+                    catch (Exception exception)
+                    {
+                        _multiCameraConnected[cameraIndex] = false;
+                        connectionErrors[cameraIndex] = exception.Message;
+                        AppendLog(string.Format("{0}连接失败：{1}", camera.DisplayName, exception.Message));
+                    }
+                }
+
+                var runningWorkpieces = StopIncompleteWorkpieces(parameters, connectionErrors);
+                if (runningWorkpieces.Count == 0)
+                {
+                    throw new InvalidOperationException("没有工件具备完整的双相机连接，无法开始检测。");
+                }
+
+                RuntimeContextService.UpdateCurrentCameraState(state =>
+                {
+                    state.IsConnected = true;
+                    state.CameraName = string.Join("；", runningWorkpieces.Select(item => "工件" + item + "双相机在线"));
+                });
+                RuntimeContextService.StartDetection(ResolveCurrentActionName());
+                _cameraWatchdogTimer.Start();
+                AppendLog(string.Format("多相机检测已启动：{0}。", string.Join("、", runningWorkpieces.Select(item => "工件" + item))));
+                UpdateMultiCameraStatusText();
+            }
+            catch (Exception exception)
+            {
+                StopMultiCameraRuntime(false);
+                RuntimeContextService.UpdateCurrentCameraState(state => state.IsConnected = false);
+                RuntimeContextService.StopDetection();
+                AppendLog("启动多相机检测失败：" + exception.Message);
+                MessageBox.Show(this, exception.Message, "多相机连接失败", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        /// <summary>
+        /// 停止全部相机、清空触发缓存并结束当前双工件检测任务。
+        /// </summary>
+        private void Btn_StopMultiCamera_Click(object sender, EventArgs e)
+        {
+            StopMultiCameraRuntime(false);
+            RuntimeContextService.UpdateCurrentCameraState(state => state.IsConnected = false);
+            RuntimeContextService.StopDetection();
+            AppendLog("多相机实时预览和检测已停止。");
+        }
+
+        /// <summary>
+        /// 当某个工件的任意一台相机连接失败时停止该工件的两路预览，但不影响另一个工件。
+        /// </summary>
+        private List<string> StopIncompleteWorkpieces(
+            ProjectParameters parameters,
+            IDictionary<int, string> connectionErrors)
+        {
+            var running = new List<string>();
+            foreach (var workpiece in parameters.WorkpieceSlots.Where(item => item != null && item.Enabled))
+            {
+                var assigned = parameters.Cameras
+                    .Where(camera => camera != null
+                                     && camera.Enabled
+                                     && string.Equals(camera.WorkpieceSlotId, workpiece.SlotId, StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+                var allConnected = assigned.Count == 2 && assigned.All(camera => _multiCameraConnected[GetCameraIndex(camera.CameraId)]);
+                if (allConnected)
+                {
+                    running.Add(workpiece.SlotId);
+                    continue;
+                }
+
+                foreach (var camera in assigned)
+                {
+                    var cameraIndex = GetCameraIndex(camera.CameraId);
+                    _multiCameraPreviews[cameraIndex].StopPreview();
+                    _multiCameraConnected[cameraIndex] = false;
+                }
+
+                var details = string.Join("；", assigned.Select(camera =>
+                {
+                    var index = GetCameraIndex(camera.CameraId);
+                    return connectionErrors.ContainsKey(index)
+                        ? string.Format("{0}:{1}", camera.CameraId, connectionErrors[index])
+                        : camera.CameraId + ":已停止";
+                }));
+                AppendLog(string.Format("工件{0}双相机不完整，已停止该工件：{1}", workpiece.SlotId, details));
+            }
+
+            return running;
+        }
+
+        /// <summary>
+        /// 将任意一路解码帧写入对应循环缓存，并唤醒共享GPU最新帧消费者。
+        /// </summary>
+        private void MultiCameraPreview_FrameSampled(object sender, DecodedVideoFrameEventArgs frame)
+        {
+            var preview = sender as HikvisionPreviewService;
+            int cameraIndex;
+            if (preview == null || frame == null || !_multiCameraIndexes.TryGetValue(preview, out cameraIndex))
+            {
+                return;
+            }
+
+            _cameraFrameBuffers[cameraIndex].Add(frame);
+            lock (_inferenceQueueSync)
+            {
+                _lastCameraFrameTimestamps[cameraIndex] = frame.Timestamp;
+            }
+            QueueMultiCameraFrameForDetection(cameraIndex, frame);
+        }
+
+        /// <summary>
+        /// 原子替换指定相机的最新帧，保证连续视频不会在GPU队列中积压。
+        /// </summary>
+        private void QueueMultiCameraFrameForDetection(int cameraIndex, DecodedVideoFrameEventArgs frame)
+        {
+            if (!_frameDetectionEnabled || _personDetector == null)
+            {
+                return;
+            }
+
+            lock (_inferenceQueueSync)
+            {
+                _multiLatestFrames[cameraIndex] = frame;
+                _multiLatestFrameGenerations[cameraIndex] = _detectionGeneration;
+                if (_multiInferenceWorkerRunning)
+                {
+                    return;
+                }
+
+                _multiInferenceWorkerRunning = true;
+                _multiInferenceTask = Task.Run(ProcessLatestMultiCameraFrames);
+            }
+        }
+
+        /// <summary>
+        /// 轮询处理最多四路最新帧，同时更新人员框和工件角点定位结果。
+        /// </summary>
+        private void ProcessLatestMultiCameraFrames()
+        {
+            while (true)
+            {
+                int cameraIndex;
+                int generation;
+                DecodedVideoFrameEventArgs frame;
+                lock (_inferenceQueueSync)
+                {
+                    if (!_frameDetectionEnabled || !TryTakeNextMultiCameraFrame(out cameraIndex, out frame, out generation))
+                    {
+                        _multiInferenceWorkerRunning = false;
+                        return;
+                    }
+                }
+
+                try
+                {
+                    var stopwatch = Stopwatch.StartNew();
+                    var detections = _personDetector.DetectPerson(frame);
+                    var camera = FindConfiguredCamera(cameraIndex);
+                    var localization = GetOrLocateWorkpiece(cameraIndex, frame, camera);
+                    var visibility = EvaluateCurrentCameraVisibility(camera, frame, localization);
+                    stopwatch.Stop();
+                    lock (_inferenceQueueSync)
+                    {
+                        if (!_frameDetectionEnabled || generation != _detectionGeneration)
+                        {
+                            continue;
+                        }
+                        _latestLocalizationResults[cameraIndex] = localization;
+                        _latestVisibilityResults[cameraIndex] = visibility;
+                    }
+
+                    _multiCameraPreviews[cameraIndex].UpdateDetectionOverlay(detections, frame.Width, frame.Height);
+                    ReportMultiCameraDetectionStatus(cameraIndex, detections.Count, stopwatch.Elapsed.TotalMilliseconds, localization);
+                }
+                catch (Exception exception)
+                {
+                    ReportDetectionError(string.Format("相机{0}：{1}", cameraIndex, exception.Message));
+                }
+            }
+        }
+
+        /// <summary>
+        /// 按轮询顺序取出一台相机的最新帧，并从槽位中立即移除该帧。
+        /// </summary>
+        private bool TryTakeNextMultiCameraFrame(
+            out int cameraIndex,
+            out DecodedVideoFrameEventArgs frame,
+            out int generation)
+        {
+            for (var offset = 0; offset < 4; offset++)
+            {
+                var candidate = ((_nextMultiInferenceCameraIndex - 1 + offset) % 4) + 1;
+                DecodedVideoFrameEventArgs candidateFrame;
+                if (!_multiLatestFrames.TryGetValue(candidate, out candidateFrame) || candidateFrame == null)
+                {
+                    continue;
+                }
+
+                cameraIndex = candidate;
+                frame = candidateFrame;
+                generation = _multiLatestFrameGenerations.ContainsKey(candidate)
+                    ? _multiLatestFrameGenerations[candidate]
+                    : _detectionGeneration;
+                _multiLatestFrames.Remove(candidate);
+                _multiLatestFrameGenerations.Remove(candidate);
+                _nextMultiInferenceCameraIndex = candidate % 4 + 1;
+                return true;
+            }
+
+            cameraIndex = 0;
+            frame = null;
+            generation = 0;
+            return false;
+        }
+
+        /// <summary>
+        /// 将四路推理耗时、人员数量和定位状态安全更新到UI线程。
+        /// </summary>
+        private void ReportMultiCameraDetectionStatus(
+            int cameraIndex,
+            int personCount,
+            double elapsedMilliseconds,
+            WorkpieceLocalizationResult localization)
+        {
+            if (IsDisposed || !IsHandleCreated)
+            {
+                return;
+            }
+
+            BeginInvoke(new Action(() =>
+            {
+                _multiCameraPersonCounts[cameraIndex] = personCount;
+                _latestInferenceMilliseconds = elapsedMilliseconds;
+                _currentDetectionFps = RecordCompletedInference();
+                UpdateMultiCameraStatusText();
+                if (_multiLastPersonCounts[cameraIndex] != personCount)
+                {
+                    _multiLastPersonCounts[cameraIndex] = personCount;
+                    AppendLog(string.Format("相机{0}检测到person：{1}个；定位：{2}", cameraIndex, personCount, localization.Reason));
+                }
+            }));
+        }
+
+        /// <summary>
+        /// 根据当前工件步骤的动态ROI判断该相机画面是否被遮挡或缺少有效纹理。
+        /// </summary>
+        private FrameVisibilityResult EvaluateCurrentCameraVisibility(
+            CameraSlotDefinition camera,
+            DecodedVideoFrameEventArgs frame,
+            WorkpieceLocalizationResult localization)
+        {
+            if (camera == null || localization == null || !localization.IsValid)
+            {
+                return new FrameVisibilityResult
+                {
+                    IsValid = false,
+                    Reason = localization == null ? "工件尚未定位。" : localization.Reason
+                };
+            }
+
+            SopActionItem currentStep = null;
+            lock (_sopSequenceSync)
+            {
+                SopSequenceStateMachine machine;
+                if (_workpieceStateMachines.TryGetValue(camera.WorkpieceSlotId ?? string.Empty, out machine))
+                {
+                    currentStep = machine.CurrentStep;
+                }
+            }
+            if (currentStep == null)
+            {
+                return new FrameVisibilityResult { IsValid = true, Reason = "当前工件没有待执行步骤。" };
+            }
+
+            var observation = currentStep.GetCameraObservation(camera.CameraId, false);
+            if (observation == null || !observation.Enabled || observation.Roi == null || !observation.Roi.IsConfigured)
+            {
+                return new FrameVisibilityResult { IsValid = false, Reason = "当前步骤未配置该相机ROI。" };
+            }
+
+            var dynamicRoi = DynamicRoiTransformer.Translate(observation.Roi, localization.OffsetX, localization.OffsetY);
+            return _frameVisibilityEvaluator.Evaluate(frame, dynamicRoi);
+        }
+
+        /// <summary>
+        /// 首次定位成功后冻结本件工件的平移量，避免连续推理重复执行大范围角点搜索。
+        /// </summary>
+        private WorkpieceLocalizationResult GetOrLocateWorkpiece(
+            int cameraIndex,
+            DecodedVideoFrameEventArgs frame,
+            CameraSlotDefinition camera)
+        {
+            WorkpieceLocalizationResult frozen;
+            lock (_inferenceQueueSync)
+            {
+                if (_frozenLocalizationResults.TryGetValue(cameraIndex, out frozen) && frozen.IsValid)
+                {
+                    return frozen;
+                }
+            }
+
+            var located = _workpieceLocator.Locate(frame, camera == null ? null : camera.Localization);
+            if (located.IsValid)
+            {
+                lock (_inferenceQueueSync)
+                {
+                    _frozenLocalizationResults[cameraIndex] = located;
+                }
+            }
+            return located;
+        }
+
+        /// <summary>
+        /// 新工件上料或人工复位时清除所属两台相机的冻结定位，下一帧将重新搜索角点。
+        /// </summary>
+        public void ResetWorkpieceLocalization(string workpieceSlotId)
+        {
+            var parameters = _runtimeContext == null ? new ProjectParameters() : _runtimeContext.CurrentProjectParameters;
+            lock (_inferenceQueueSync)
+            {
+                foreach (var camera in parameters.Cameras.Where(item => item != null
+                    && string.Equals(item.WorkpieceSlotId, workpieceSlotId, StringComparison.OrdinalIgnoreCase)))
+                {
+                    var cameraIndex = GetCameraIndex(camera.CameraId);
+                    _frozenLocalizationResults.Remove(cameraIndex);
+                    _latestLocalizationResults.Remove(cameraIndex);
+                    _latestVisibilityResults.Remove(cameraIndex);
+                }
+            }
+            AppendLogThreadSafe(string.Format("工件{0}定位已重置，等待双相机重新定位。", workpieceSlotId));
+        }
+
+        /// <summary>
+        /// 汇总所有启用相机的连接、工件归属、人员数量和定位状态。
+        /// </summary>
+        private void UpdateMultiCameraStatusText()
+        {
+            var parameters = _runtimeContext == null ? new ProjectParameters() : _runtimeContext.CurrentProjectParameters.Clone();
+            ProjectConfigurationNormalizer.Normalize(parameters);
+            var parts = new List<string>();
+            foreach (var camera in parameters.Cameras.Where(item => item != null && item.Enabled).OrderBy(item => GetCameraIndex(item.CameraId)))
+            {
+                var index = GetCameraIndex(camera.CameraId);
+                var connected = _multiCameraConnected.ContainsKey(index) && _multiCameraConnected[index];
+                var personCount = _multiCameraPersonCounts.ContainsKey(index) ? _multiCameraPersonCounts[index] : -1;
+                WorkpieceLocalizationResult localization;
+                FrameVisibilityResult visibility;
+                bool hasLocalization;
+                bool hasVisibility;
+                lock (_inferenceQueueSync)
+                {
+                    hasLocalization = _latestLocalizationResults.TryGetValue(index, out localization);
+                    hasVisibility = _latestVisibilityResults.TryGetValue(index, out visibility);
+                }
+                var localizationText = hasLocalization
+                    ? (localization.IsValid
+                        ? (hasVisibility && visibility.IsValid ? "可判定" : "遮挡/ROI无效")
+                        : "遮挡/未定位")
+                    : "LOC-";
+                parts.Add(string.Format("C{0}/工件{1} {2} P:{3} {4}", index, camera.WorkpieceSlotId,
+                    connected ? "在线" : "离线", personCount < 0 ? "-" : personCount.ToString(), localizationText));
+            }
+
+            Ts_Camera.Text = string.Format("{0} | GPU {1:0.0}ms 总FPS:{2:0.0} 峰值:{3:0.0}",
+                string.Join(" | ", parts), _latestInferenceMilliseconds, _currentDetectionFps, _peakDetectionFps);
+            var enabledIndexes = parameters.Cameras.Where(item => item != null && item.Enabled).Select(item => GetCameraIndex(item.CameraId)).ToList();
+            Ts_Camera.BackColor = enabledIndexes.Count > 0 && enabledIndexes.All(index => _multiCameraConnected[index])
+                ? Color.LightGreen
+                : enabledIndexes.Any(index => _multiCameraConnected[index]) ? Color.Khaki : Color.Red;
+        }
+
+        /// <summary>
+        /// 停止四路预览和共享推理消费者，并清除全部过期帧与叠加框。
+        /// </summary>
+        private void StopMultiCameraRuntime(bool waitForInference)
+        {
+            _cameraWatchdogTimer.Stop();
+            lock (_inferenceQueueSync)
+            {
+                _frameDetectionEnabled = false;
+                _detectionGeneration++;
+                _multiLatestFrames.Clear();
+                _multiLatestFrameGenerations.Clear();
+            }
+
+            foreach (var pair in _multiCameraPreviews)
+            {
+                pair.Value.ClearDetectionOverlay();
+                pair.Value.StopPreview();
+                _multiCameraConnected[pair.Key] = false;
+                _multiCameraPersonCounts[pair.Key] = -1;
+                _multiLastPersonCounts[pair.Key] = -1;
+                _lastCameraFrameTimestamps[pair.Key] = DateTime.MinValue;
+                _cameraFrameBuffers[pair.Key].Clear();
+            }
+            _latestLocalizationResults.Clear();
+            _frozenLocalizationResults.Clear();
+            _latestVisibilityResults.Clear();
+            _pendingFusionResults.Clear();
+
+            if (waitForInference && _multiInferenceTask != null)
+            {
+                try
+                {
+                    _multiInferenceTask.Wait(2000);
+                }
+                catch (AggregateException)
+                {
+                    // 后台推理异常已写入日志，关闭阶段不重复抛出。
+                }
+            }
+        }
+
+        /// <summary>
+        /// 定时检查已连接相机是否持续产出解码帧，发现断流后只停止其所属工件。
+        /// </summary>
+        private void CameraWatchdogTimer_Tick(object sender, EventArgs e)
+        {
+            if (!_frameDetectionEnabled)
+            {
+                return;
+            }
+
+            var now = DateTime.UtcNow;
+            List<int> timedOut;
+            lock (_inferenceQueueSync)
+            {
+                timedOut = _multiCameraConnected
+                    .Where(pair => pair.Value
+                                   && _lastCameraFrameTimestamps[pair.Key] != DateTime.MinValue
+                                   && now - _lastCameraFrameTimestamps[pair.Key] > TimeSpan.FromSeconds(3))
+                    .Select(pair => pair.Key)
+                    .ToList();
+            }
+            foreach (var cameraIndex in timedOut)
+            {
+                StopWorkpieceForCamera(cameraIndex, "超过3秒未收到解码帧");
+            }
+        }
+
+        /// <summary>
+        /// 相机断线时停止同一工件的两路预览，并保持另一个工件继续运行。
+        /// </summary>
+        private void StopWorkpieceForCamera(int cameraIndex, string reason)
+        {
+            var failedCamera = FindConfiguredCamera(cameraIndex);
+            if (failedCamera == null)
+            {
+                return;
+            }
+
+            var parameters = _runtimeContext.CurrentProjectParameters;
+            var assigned = parameters.Cameras.Where(camera => camera != null
+                && camera.Enabled
+                && string.Equals(camera.WorkpieceSlotId, failedCamera.WorkpieceSlotId, StringComparison.OrdinalIgnoreCase));
+            foreach (var camera in assigned)
+            {
+                var assignedIndex = GetCameraIndex(camera.CameraId);
+                _multiCameraPreviews[assignedIndex].StopPreview();
+                _multiCameraConnected[assignedIndex] = false;
+            }
+
+            AppendLog(string.Format("工件{0}因{1}停止：相机{2} {3}。", failedCamera.WorkpieceSlotId, reason, cameraIndex, failedCamera.Device.DeviceAddress));
+            UpdateMultiCameraStatusText();
+            if (!_multiCameraConnected.Values.Any(value => value))
+            {
+                _cameraWatchdogTimer.Stop();
+                RuntimeContextService.StopDetection();
+            }
+        }
+
+        /// <summary>
+        /// 根据CAM1至CAM4编号返回固定画面槽位索引。
+        /// </summary>
+        private static int GetCameraIndex(string cameraId)
+        {
+            int index;
+            var normalizedId = string.IsNullOrWhiteSpace(cameraId) ? string.Empty : cameraId.Trim().ToUpperInvariant();
+            if (string.IsNullOrWhiteSpace(cameraId)
+                || !normalizedId.StartsWith("CAM", StringComparison.Ordinal)
+                || !int.TryParse(normalizedId.Substring(3), out index)
+                || index < 1
+                || index > 4)
+            {
+                throw new InvalidOperationException("相机编号必须为CAM1至CAM4。");
+            }
+            return index;
+        }
+
+        /// <summary>
+        /// 从当前项目中取得指定画面槽位的相机配置。
+        /// </summary>
+        private CameraSlotDefinition FindConfiguredCamera(int cameraIndex)
+        {
+            var parameters = _runtimeContext == null ? null : _runtimeContext.CurrentProjectParameters;
+            return parameters == null
+                ? null
+                : ProjectConfigurationNormalizer.FindCamera(parameters, "CAM" + cameraIndex);
+        }
+
+        /// <summary>
+        /// 为启用的工件A、B分别创建独立SOP状态机，但复用同一项目的步骤模板。
+        /// </summary>
+        private void RefreshWorkpieceStateMachines(ProjectParameters parameters)
+        {
+            lock (_sopSequenceSync)
+            {
+                _workpieceStateMachines.Clear();
+                foreach (var workpiece in parameters.WorkpieceSlots.Where(item => item != null && item.Enabled))
+                {
+                    var stateMachine = new SopSequenceStateMachine(parameters.SopActions);
+                    stateMachine.Reset();
+                    _workpieceStateMachines[workpiece.SlotId] = stateMachine;
+                }
+                _sopSequenceVersion++;
+            }
+
+            PopulateSopSequenceList(parameters.SopActions);
+            HighlightCurrentWorkpieceSteps();
+        }
+
+        /// <summary>
+        /// 接收独立拉铆枪开始信号，并按枪编号路由到工件A或B。
+        /// </summary>
+        public ToolSignalEvent RegisterToolStartSignal(string toolId, DateTime timestamp)
+        {
+            var parameters = _runtimeContext == null ? new ProjectParameters() : _runtimeContext.CurrentProjectParameters.Clone();
+            ProjectConfigurationNormalizer.Normalize(parameters);
+            var workpiece = parameters.WorkpieceSlots.FirstOrDefault(item => item != null
+                && item.Enabled
+                && string.Equals(item.ToolId, toolId, StringComparison.OrdinalIgnoreCase));
+            if (workpiece == null)
+            {
+                throw new InvalidOperationException("未找到拉铆枪对应的工件位：" + toolId);
+            }
+
+            var assignedIndexes = parameters.Cameras
+                .Where(camera => camera != null
+                                 && camera.Enabled
+                                 && string.Equals(camera.WorkpieceSlotId, workpiece.SlotId, StringComparison.OrdinalIgnoreCase))
+                .Select(camera => GetCameraIndex(camera.CameraId))
+                .ToList();
+            if (assignedIndexes.Count != 2 || assignedIndexes.Any(index => !_multiCameraConnected[index]))
+            {
+                throw new InvalidOperationException(string.Format("工件{0}双相机未全部在线，枪信号已拒绝。", workpiece.SlotId));
+            }
+
+            var signal = new ToolSignalEvent
+            {
+                EventId = Guid.NewGuid().ToString("N"),
+                ToolId = toolId,
+                WorkpieceSlotId = workpiece.SlotId,
+                Timestamp = NormalizeUtcTimestamp(timestamp),
+                IsStartSignal = true
+            };
+            AppendLogThreadSafe(string.Format("收到{0}开始信号，事件{1}已路由到工件{2}。", toolId, signal.EventId, workpiece.SlotId));
+            return signal;
+        }
+
+        /// <summary>
+        /// 等待触发后帧到齐，再从工件绑定的两台相机中提取前后3至5帧证据窗口。
+        /// </summary>
+        public async Task<IReadOnlyList<CameraTriggerFrameWindow>> CaptureToolTriggerFramesAsync(
+            ToolSignalEvent signal,
+            int beforeMilliseconds = 200,
+            int afterMilliseconds = 300,
+            int maximumFramesPerCamera = 5)
+        {
+            if (signal == null || !signal.IsStartSignal)
+            {
+                throw new ArgumentException("必须提供有效的拉铆枪开始信号。", nameof(signal));
+            }
+
+            var remaining = signal.Timestamp.AddMilliseconds(Math.Max(0, afterMilliseconds)) - DateTime.UtcNow;
+            if (remaining > TimeSpan.Zero)
+            {
+                await Task.Delay(remaining).ConfigureAwait(false);
+            }
+
+            var parameters = _runtimeContext == null ? new ProjectParameters() : _runtimeContext.CurrentProjectParameters.Clone();
+            ProjectConfigurationNormalizer.Normalize(parameters);
+            var cameras = parameters.Cameras.Where(camera => camera != null
+                && camera.Enabled
+                && string.Equals(camera.WorkpieceSlotId, signal.WorkpieceSlotId, StringComparison.OrdinalIgnoreCase));
+            var windows = new List<CameraTriggerFrameWindow>();
+            foreach (var camera in cameras)
+            {
+                var index = GetCameraIndex(camera.CameraId);
+                windows.Add(new CameraTriggerFrameWindow
+                {
+                    CameraId = camera.CameraId,
+                    TriggerTimestamp = signal.Timestamp,
+                    Frames = _cameraFrameBuffers[index].GetWindow(
+                        signal.Timestamp,
+                        TimeSpan.FromMilliseconds(Math.Max(0, beforeMilliseconds)),
+                        TimeSpan.FromMilliseconds(Math.Max(0, afterMilliseconds)),
+                        Math.Max(3, maximumFramesPerCamera))
+                });
+            }
+            return windows;
+        }
+
+        /// <summary>
+        /// 融合双相机视觉证据，并仅在视觉通过且拉铆枪完成信号正常时推进对应工件SOP。
+        /// </summary>
+        public MultiCameraFusionResult SubmitCompletedToolEvidence(
+            ToolSignalEvent startSignal,
+            IEnumerable<CameraStepEvidence> evidence,
+            DateTime completionTimestamp,
+            bool cycleOk)
+        {
+            if (startSignal == null || string.IsNullOrWhiteSpace(startSignal.EventId))
+            {
+                throw new ArgumentException("枪开始事件不能为空。", nameof(startSignal));
+            }
+
+            SopActionItem currentStep;
+            lock (_sopSequenceSync)
+            {
+                var machine = GetWorkpieceStateMachine(startSignal.WorkpieceSlotId);
+                currentStep = machine.CurrentStep == null ? null : machine.CurrentStep.Clone();
+            }
+            var expectedHoleId = currentStep == null ? string.Empty : currentStep.HoleId;
+            var evidenceItems = (evidence ?? Enumerable.Empty<CameraStepEvidence>()).Where(item => item != null).ToList();
+            var parameters = _runtimeContext == null ? new ProjectParameters() : _runtimeContext.CurrentProjectParameters;
+            foreach (var camera in parameters.Cameras.Where(item => item != null
+                && item.Enabled
+                && string.Equals(item.WorkpieceSlotId, startSignal.WorkpieceSlotId, StringComparison.OrdinalIgnoreCase)))
+            {
+                var index = GetCameraIndex(camera.CameraId);
+                if (!_multiCameraConnected[index]
+                    && evidenceItems.All(item => !string.Equals(item.CameraId, camera.CameraId, StringComparison.OrdinalIgnoreCase)
+                        || item.Status != Core.Detection.Models.CameraEvidenceStatus.Offline))
+                {
+                    evidenceItems.Add(new CameraStepEvidence
+                    {
+                        EventId = startSignal.EventId,
+                        WorkpieceSlotId = startSignal.WorkpieceSlotId,
+                        CameraId = camera.CameraId,
+                        Timestamp = DateTime.UtcNow,
+                        Status = Core.Detection.Models.CameraEvidenceStatus.Offline,
+                        Reason = "相机在枪周期完成前离线。"
+                    });
+                }
+            }
+            var fusion = _evidenceFusionService.Fuse(startSignal.EventId, startSignal.WorkpieceSlotId, expectedHoleId, evidenceItems);
+            lock (_sopSequenceSync)
+            {
+                MultiCameraFusionResult existing;
+                if (_pendingFusionResults.TryGetValue(startSignal.EventId, out existing))
+                {
+                    return existing;
+                }
+                _pendingFusionResults[startSignal.EventId] = fusion;
+            }
+
+            if (fusion.Status != Core.Detection.Models.CameraEvidenceStatus.Pass || !cycleOk)
+            {
+                AppendLogThreadSafe(string.Format("工件{0}事件{1}未推进SOP：{2}", startSignal.WorkpieceSlotId, startSignal.EventId,
+                    cycleOk ? fusion.Reason : "拉铆枪完成信号为NG"));
+                return fusion;
+            }
+
+            var endTime = NormalizeUtcTimestamp(completionTimestamp);
+            var actionEvent = new RivetingActionEvent
+            {
+                HoleId = fusion.HoleId,
+                StepNo = currentStep == null ? 0 : currentStep.StepNo,
+                StartTime = startSignal.Timestamp,
+                GunStartTime = startSignal.Timestamp,
+                GunStopTime = endTime,
+                EndTime = endTime,
+                IsValid = true,
+                Message = fusion.Reason
+            };
+            ProcessCompletedRivetingAction(startSignal.WorkpieceSlotId, actionEvent);
+            return fusion;
+        }
+
+        /// <summary>
+        /// 将一次有效动作只提交到指定工件的独立状态机，并更新对应状态列。
+        /// </summary>
+        public SopSequenceJudgeResult ProcessCompletedRivetingAction(string workpieceSlotId, RivetingActionEvent actionEvent)
+        {
+            SopSequenceJudgeResult result;
+            int sequenceVersion;
+            lock (_sopSequenceSync)
+            {
+                var machine = GetWorkpieceStateMachine(workpieceSlotId);
+                result = machine.ProcessAction(actionEvent);
+                sequenceVersion = _sopSequenceVersion;
+            }
+
+            if (InvokeRequired)
+            {
+                BeginInvoke(new Action<string, SopSequenceJudgeResult, int>(ApplyWorkpieceSopResultToUi),
+                    workpieceSlotId, result, sequenceVersion);
+            }
+            else
+            {
+                ApplyWorkpieceSopResultToUi(workpieceSlotId, result, sequenceVersion);
+            }
+            return result;
+        }
+
+        /// <summary>
+        /// 返回指定工件的状态机；配置缺失时创建空状态机以安全拒绝动作。
+        /// </summary>
+        private SopSequenceStateMachine GetWorkpieceStateMachine(string workpieceSlotId)
+        {
+            SopSequenceStateMachine machine;
+            if (!_workpieceStateMachines.TryGetValue(workpieceSlotId ?? string.Empty, out machine))
+            {
+                machine = new SopSequenceStateMachine(Enumerable.Empty<SopActionItem>());
+                _workpieceStateMachines[workpieceSlotId ?? string.Empty] = machine;
+            }
+            return machine;
+        }
+
+        /// <summary>
+        /// 将A或B工件的单步结果写入独立状态列，并保持另一工件进度不变。
+        /// </summary>
+        private void ApplyWorkpieceSopResultToUi(string workpieceSlotId, SopSequenceJudgeResult result, int sequenceVersion)
+        {
+            if (result == null || sequenceVersion != _sopSequenceVersion)
+            {
+                return;
+            }
+
+            var statusColumn = string.Equals(workpieceSlotId, "B", StringComparison.OrdinalIgnoreCase) ? 5 : 4;
+            if (result.IsOk)
+            {
+                var completedItem = FindSopSequenceItem(result.ExpectedStepNo, result.ActualHoleId);
+                if (completedItem != null && completedItem.SubItems.Count > statusColumn)
+                {
+                    completedItem.SubItems[3].Text = FormatActionDuration(result.ActionEvent);
+                    completedItem.SubItems[statusColumn].Text = "已完成";
+                }
+            }
+            else
+            {
+                AppendLog(string.Format("工件{0}：{1}", workpieceSlotId, result.Message));
+            }
+
+            HighlightCurrentWorkpieceSteps();
+        }
+
+        /// <summary>
+        /// 分别突出显示工件A、B的下一步骤，并保留双方已经完成的状态。
+        /// </summary>
+        private void HighlightCurrentWorkpieceSteps()
+        {
+            int currentA;
+            int currentB;
+            lock (_sopSequenceSync)
+            {
+                SopSequenceStateMachine machineA;
+                SopSequenceStateMachine machineB;
+                currentA = _workpieceStateMachines.TryGetValue("A", out machineA) ? machineA.CurrentStepNo : 0;
+                currentB = _workpieceStateMachines.TryGetValue("B", out machineB) ? machineB.CurrentStepNo : 0;
+            }
+
+            foreach (ListViewItem item in listView1.Items)
+            {
+                var action = item.Tag as SopActionItem;
+                if (action == null)
+                {
+                    continue;
+                }
+
+                while (item.SubItems.Count < 6)
+                {
+                    item.SubItems.Add("-");
+                }
+                UpdateWorkpieceStepCell(item, 4, action, currentA, "A");
+                UpdateWorkpieceStepCell(item, 5, action, currentB, "B");
+            }
+        }
+
+        /// <summary>
+        /// 更新一个工件状态单元格，不覆盖已经完成的步骤。
+        /// </summary>
+        private static void UpdateWorkpieceStepCell(ListViewItem item, int columnIndex, SopActionItem action, int currentStepNo, string slotId)
+        {
+            if (item.SubItems[columnIndex].Text == "已完成")
+            {
+                return;
+            }
+
+            if (!action.Enabled)
+            {
+                item.SubItems[columnIndex].Text = "已停用";
+            }
+            else if (!HasObservationForWorkpiece(action, slotId))
+            {
+                item.SubItems[columnIndex].Text = "ROI未配置";
+            }
+            else
+            {
+                item.SubItems[columnIndex].Text = action.StepNo == currentStepNo ? "当前步骤" : "待检测";
+            }
+        }
+
+        /// <summary>
+        /// 判断当前步骤是否至少配置了属于指定工件的一路相机ROI。
+        /// </summary>
+        private static bool HasObservationForWorkpiece(SopActionItem action, string slotId)
+        {
+            if (action == null)
+            {
+                return false;
+            }
+
+            var cameraIds = string.Equals(slotId, "B", StringComparison.OrdinalIgnoreCase)
+                ? new[] { "CAM3", "CAM4" }
+                : new[] { "CAM1", "CAM2" };
+            return action.CameraObservations != null
+                   && action.CameraObservations.Any(observation => observation != null
+                       && observation.Enabled
+                       && cameraIds.Contains(observation.CameraId, StringComparer.OrdinalIgnoreCase)
+                       && observation.Roi != null
+                       && observation.Roi.IsConfigured);
+        }
+
+        /// <summary>
+        /// 将外部IO传入的本地或未指定时间统一转换为UTC，保证与相机采集时间戳可比较。
+        /// </summary>
+        private static DateTime NormalizeUtcTimestamp(DateTime timestamp)
+        {
+            if (timestamp == DateTime.MinValue)
+            {
+                return DateTime.UtcNow;
+            }
+
+            return timestamp.Kind == DateTimeKind.Utc ? timestamp : timestamp.ToUniversalTime();
+        }
+
+        /// <summary>
         /// 首次开始检测时加载输出目录中的YOLOv8n ONNX模型并完成预热。
         /// </summary>
         private void EnsurePersonDetectorInitialized()
@@ -637,8 +1614,13 @@ namespace SOPMistakeProofing
                 StringComparison.OrdinalIgnoreCase);
             _runtimeContext = nextContext;
             _currentProjectName = _runtimeContext.CurrentProjectName;
+            ProjectConfigurationNormalizer.Normalize(_runtimeContext.CurrentProjectParameters);
             lbl_CurrentProjectName.Text = string.IsNullOrWhiteSpace(_currentProjectName) ? "未设置" : _currentProjectName;
             RefreshSopSequenceIfNeeded(_runtimeContext.CurrentProjectParameters, projectChanged);
+            if (projectChanged || _workpieceStateMachines.Count == 0)
+            {
+                RefreshWorkpieceStateMachines(_runtimeContext.CurrentProjectParameters);
+            }
             ApplyProjectParametersToUi(_runtimeContext.CurrentProjectParameters);
             ApplyRuntimeStateToUi(_runtimeContext);
 
@@ -767,6 +1749,7 @@ namespace SOPMistakeProofing
                     item.SubItems.Add(action.ActionName ?? string.Empty);
                     item.SubItems.Add(string.IsNullOrWhiteSpace(roi.HoleId) ? "-" : roi.HoleId);
                     item.SubItems.Add("-");
+                    item.SubItems.Add(GetInitialSopStatus(action));
                     item.SubItems.Add(GetInitialSopStatus(action));
 
                     if (!action.Enabled)
@@ -926,6 +1909,24 @@ namespace SOPMistakeProofing
             LogHelper.Info(message);
         }
 
+        /// <summary>
+        /// 将外部IO线程产生的日志安全转发到主界面线程。
+        /// </summary>
+        private void AppendLogThreadSafe(string message)
+        {
+            if (IsDisposed || !IsHandleCreated)
+            {
+                return;
+            }
+
+            if (InvokeRequired)
+            {
+                BeginInvoke(new Action<string>(AppendLog), message);
+                return;
+            }
+            AppendLog(message);
+        }
+
         private void ApplyProjectParametersToUi(ProjectParameters parameters)
         {
             var safeParameters = parameters ?? new ProjectParameters();
@@ -946,9 +1947,9 @@ namespace SOPMistakeProofing
             Chk_UseInsp.Checked = detectionState.IsInspectionEnabled;
             lbl_ActionName.Text = detectionState.IsRunning ? detectionState.CurrentActionName : BuildActionSummary(context.CurrentProjectParameters);
 
-            if (cameraState.IsConnected && (_camera1Connected || _camera2Connected))
+            if (cameraState.IsConnected && _multiCameraConnected.Values.Any(value => value))
             {
-                UpdateCameraStatusText();
+                UpdateMultiCameraStatusText();
             }
             else
             {

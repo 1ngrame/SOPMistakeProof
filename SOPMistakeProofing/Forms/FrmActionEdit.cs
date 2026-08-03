@@ -27,6 +27,10 @@ namespace SOPMistakeProofing.Forms
         private Point _mouseStartImage;
         private Rectangle _mouseStartRoi;
         private RoiDragMode _roiDragMode;
+        private List<CameraObservationDefinition> _editingCameraObservations = new List<CameraObservationDefinition>();
+        private string _selectedCameraId = "CAM1";
+        private string _editingHoleId = string.Empty;
+        private bool _switchingCameraObservation;
 
         private enum RoiDragMode
         {
@@ -78,6 +82,8 @@ namespace SOPMistakeProofing.Forms
             _imageMouseCtrl.TranslateButton = MouseButtons.Middle;
             picRoiImage.Paint -= PicRoiImage_Paint;
             picRoiImage.Paint += PicRoiImage_Paint;
+
+            InitializeCameraSelector();
 
             LoadActionsFromStorage();
             RefreshSummary();
@@ -222,6 +228,7 @@ namespace SOPMistakeProofing.Forms
                 action.Enabled = editorItem.Enabled;
                 action.Description = editorItem.Description;
                 action.Roi = editorItem.Roi.Clone();
+                action.CameraObservations = editorItem.CameraObservations.ConvertAll(item => item.Clone());
                 _suspendSelectionChanged = true;
                 try
                 {
@@ -267,10 +274,17 @@ namespace SOPMistakeProofing.Forms
                 Description = string.Empty
             };
 
-            item.Roi = BuildRoiFromEditor();
+            SaveCurrentCameraObservation();
+            item.CameraObservations = _editingCameraObservations.ConvertAll(observation => observation.Clone());
+            var camera1Observation = item.CameraObservations.FirstOrDefault(observation => observation != null
+                && string.Equals(observation.CameraId, "CAM1", StringComparison.OrdinalIgnoreCase));
+            item.Roi = camera1Observation == null ? BuildRoiFromEditor() : camera1Observation.Roi.Clone();
             item.TimeoutSeconds = Math.Max(1, (item.Roi.MinStayMs + 999) / 1000 + 4);
 
-            if (!item.Roi.IsConfigured)
+            if (!item.CameraObservations.Any(observation => observation != null
+                && observation.Enabled
+                && observation.Roi != null
+                && observation.Roi.IsConfigured))
             {
                 if (showMessage)
                 {
@@ -280,7 +294,9 @@ namespace SOPMistakeProofing.Forms
                 return false;
             }
 
-            if (item.Roi.AngleMin > item.Roi.AngleMax)
+            if (item.CameraObservations.Any(observation => observation != null
+                && observation.Roi != null
+                && observation.Roi.AngleMin > observation.Roi.AngleMax))
             {
                 if (showMessage)
                 {
@@ -326,7 +342,13 @@ namespace SOPMistakeProofing.Forms
 
         private void RefreshSummary()
         {
-            lblSummary.Text = string.Format("共 {0} 个拉铆孔位，已确认ROI {1} 个", _actions.Count, _actions.Count(item => item.Roi != null && item.Roi.IsConfigured));
+            lblSummary.Text = string.Format("共 {0} 个拉铆孔位，已配置多相机ROI {1} 个", _actions.Count,
+                _actions.Sum(item => item.CameraObservations == null
+                    ? 0
+                    : item.CameraObservations.Count(observation => observation != null
+                        && observation.Enabled
+                        && observation.Roi != null
+                        && observation.Roi.IsConfigured)));
             UpdateButtonState();
         }
 
@@ -359,10 +381,6 @@ namespace SOPMistakeProofing.Forms
                 RuntimeContextService.UpdateProjectParameters(_projectName, parameters =>
                 {
                     var items = ActionItems.Select(item => item.Clone()).ToList();
-                    foreach (var item in items.Where(item => item.Roi != null && !string.IsNullOrWhiteSpace(_sharedReferenceImagePath)))
-                    {
-                        item.Roi.ReferenceImagePath = _sharedReferenceImagePath;
-                    }
                     parameters.SopActions = items;
                 });
 
@@ -378,7 +396,21 @@ namespace SOPMistakeProofing.Forms
         private void LoadEditor(SopActionItem action)
         {
             txtStepNo.Text = action.StepNo.ToString();
-            var roi = action.Roi == null ? new HoleRoiDefinition() : action.Roi.Clone();
+            _editingHoleId = action.HoleId;
+            _editingCameraObservations = action.CameraObservations == null
+                ? new List<CameraObservationDefinition>()
+                : action.CameraObservations.ConvertAll(item => item == null ? new CameraObservationDefinition() : item.Clone());
+            if (_editingCameraObservations.All(item => !string.Equals(item.CameraId, "CAM1", StringComparison.OrdinalIgnoreCase))
+                && action.Roi != null)
+            {
+                _editingCameraObservations.Add(new CameraObservationDefinition
+                {
+                    CameraId = "CAM1",
+                    Enabled = true,
+                    Roi = action.Roi.Clone()
+                });
+            }
+            var roi = GetOrCreateCameraObservation(_selectedCameraId).Roi.Clone();
             if (string.IsNullOrWhiteSpace(roi.HoleName))
             {
                 roi.HoleName = action.ActionName;
@@ -391,9 +423,12 @@ namespace SOPMistakeProofing.Forms
             dgvActions.ClearSelection();
             dgvActions.CurrentCell = null;
             txtStepNo.Text = (_actions.Count + 1).ToString();
+            _editingHoleId = GetNextHoleId();
+            _editingCameraObservations = new List<CameraObservationDefinition>();
+            SelectCamera("CAM1");
             LoadRoiEditor(new HoleRoiDefinition
             {
-                HoleId = GetNextHoleId(),
+                HoleId = _editingHoleId,
                 HoleName = string.Format("孔位{0}", _actions.Count + 1),
                 ReferenceImagePath = _sharedReferenceImagePath
             });
@@ -465,13 +500,112 @@ namespace SOPMistakeProofing.Forms
             base.OnFormClosed(e);
         }
 
+        /// <summary>
+        /// 初始化CAM1至CAM4视角选择器，使每个SOP步骤可以保存四套独立图像ROI。
+        /// </summary>
+        private void InitializeCameraSelector()
+        {
+            _switchingCameraObservation = true;
+            try
+            {
+                cmbRoiCamera.Items.Clear();
+                cmbRoiCamera.Items.AddRange(new object[] { "CAM1 相机1", "CAM2 相机2", "CAM3 相机3", "CAM4 相机4" });
+                cmbRoiCamera.SelectedIndex = 0;
+            }
+            finally
+            {
+                _switchingCameraObservation = false;
+            }
+        }
+
+        /// <summary>
+        /// 切换相机视角前保存当前ROI，再加载目标相机自己的参考图和ROI。
+        /// </summary>
+        private void CmbRoiCamera_SelectedIndexChanged(object sender, EventArgs e)
+        {
+            if (_switchingCameraObservation || cmbRoiCamera.SelectedItem == null)
+            {
+                return;
+            }
+
+            SaveCurrentCameraObservation();
+            _selectedCameraId = cmbRoiCamera.SelectedItem.ToString().Substring(0, 4);
+            var observation = GetOrCreateCameraObservation(_selectedCameraId);
+            LoadRoiEditor(observation.Roi);
+        }
+
+        /// <summary>
+        /// 以不触发重复切换事件的方式选择指定相机视角。
+        /// </summary>
+        private void SelectCamera(string cameraId)
+        {
+            _selectedCameraId = string.IsNullOrWhiteSpace(cameraId) ? "CAM1" : cameraId;
+            _switchingCameraObservation = true;
+            try
+            {
+                for (var index = 0; index < cmbRoiCamera.Items.Count; index++)
+                {
+                    if (cmbRoiCamera.Items[index].ToString().StartsWith(_selectedCameraId, StringComparison.OrdinalIgnoreCase))
+                    {
+                        cmbRoiCamera.SelectedIndex = index;
+                        break;
+                    }
+                }
+            }
+            finally
+            {
+                _switchingCameraObservation = false;
+            }
+        }
+
+        /// <summary>
+        /// 将界面中的ROI参数写回当前相机观察定义，并保持所有相机使用同一孔位编号。
+        /// </summary>
+        private void SaveCurrentCameraObservation()
+        {
+            if (_editingCameraObservations == null)
+            {
+                _editingCameraObservations = new List<CameraObservationDefinition>();
+            }
+
+            var observation = GetOrCreateCameraObservation(_selectedCameraId);
+            var roi = BuildRoiFromEditor();
+            roi.HoleId = _editingHoleId;
+            observation.Roi = roi;
+            observation.Enabled = true;
+        }
+
+        /// <summary>
+        /// 返回当前步骤的指定相机观察定义，不存在时创建空ROI。
+        /// </summary>
+        private CameraObservationDefinition GetOrCreateCameraObservation(string cameraId)
+        {
+            var observation = _editingCameraObservations.FirstOrDefault(item => item != null
+                && string.Equals(item.CameraId, cameraId, StringComparison.OrdinalIgnoreCase));
+            if (observation != null)
+            {
+                observation.Roi = observation.Roi ?? new HoleRoiDefinition();
+                return observation;
+            }
+
+            observation = new CameraObservationDefinition
+            {
+                CameraId = cameraId,
+                Enabled = true,
+                Roi = new HoleRoiDefinition
+                {
+                    HoleId = _editingHoleId,
+                    HoleName = txtHoleName.Text.Trim()
+                }
+            };
+            _editingCameraObservations.Add(observation);
+            return observation;
+        }
+
         private HoleRoiDefinition BuildRoiFromEditor()
         {
             var roi = _editingRoi == null ? new HoleRoiDefinition() : _editingRoi.Clone();
-            if (string.IsNullOrWhiteSpace(roi.HoleId))
-            {
-                roi.HoleId = GetNextHoleId();
-            }
+            roi.HoleId = string.IsNullOrWhiteSpace(_editingHoleId) ? GetNextHoleId() : _editingHoleId;
             roi.HoleName = txtHoleName.Text.Trim();
             roi.AngleMin = Convert.ToDouble(numAngleMin.Value);
             roi.AngleMax = Convert.ToDouble(numAngleMax.Value);
@@ -482,14 +616,13 @@ namespace SOPMistakeProofing.Forms
         private void LoadRoiEditor(HoleRoiDefinition roi)
         {
             _editingRoi = roi == null ? new HoleRoiDefinition() : roi.Clone();
+            _editingRoi.HoleId = string.IsNullOrWhiteSpace(_editingHoleId) ? _editingRoi.HoleId : _editingHoleId;
             txtHoleName.Text = _editingRoi.HoleName ?? string.Empty;
             numAngleMin.Value = ClampDecimal(Convert.ToDecimal(_editingRoi.AngleMin), numAngleMin.Minimum, numAngleMin.Maximum);
             numAngleMax.Value = ClampDecimal(Convert.ToDecimal(_editingRoi.AngleMax), numAngleMax.Minimum, numAngleMax.Maximum);
             numMinStay.Value = ClampDecimal(_editingRoi.MinStayMs <= 0 ? 800 : _editingRoi.MinStayMs, numMinStay.Minimum, numMinStay.Maximum);
-            if (!string.IsNullOrWhiteSpace(_sharedReferenceImagePath))
-            {
-                _editingRoi.ReferenceImagePath = _sharedReferenceImagePath;
-            }
+            _sharedReferenceImagePath = _editingRoi.ReferenceImagePath;
+            LoadReferenceImage(_editingRoi.ReferenceImagePath, false);
             UpdateRoiNumericControls();
             UpdateRoiStatus();
             picRoiImage.Invalidate();

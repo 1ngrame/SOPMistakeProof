@@ -45,6 +45,8 @@ namespace SOPMistakeProofing.Forms
         private System.Windows.Forms.FlowLayoutPanel roiToolbar;
         private System.Windows.Forms.Button btnLoadRoiImage;
         private System.Windows.Forms.Button btnClearRoi;
+        private System.Windows.Forms.Label lblRoiCamera;
+        private System.Windows.Forms.ComboBox cmbRoiCamera;
         private System.Windows.Forms.Label lblHoleName;
         private System.Windows.Forms.TextBox txtHoleName;
         private System.Windows.Forms.Label lblAngleMin;
@@ -98,6 +100,8 @@ namespace SOPMistakeProofing.Forms
             roiToolbar = new System.Windows.Forms.FlowLayoutPanel();
             btnLoadRoiImage = new System.Windows.Forms.Button();
             btnClearRoi = new System.Windows.Forms.Button();
+            lblRoiCamera = new System.Windows.Forms.Label();
+            cmbRoiCamera = new System.Windows.Forms.ComboBox();
             lblHoleName = new System.Windows.Forms.Label();
             txtHoleName = new System.Windows.Forms.TextBox();
             lblAngleMin = new System.Windows.Forms.Label();
@@ -367,9 +371,9 @@ namespace SOPMistakeProofing.Forms
             picRoiImage.BorderStyle = System.Windows.Forms.BorderStyle.FixedSingle;
             picRoiImage.Cursor = System.Windows.Forms.Cursors.Cross;
             picRoiImage.Dock = System.Windows.Forms.DockStyle.Fill;
-            picRoiImage.Location = new System.Drawing.Point(0, 128);
+            picRoiImage.Location = new System.Drawing.Point(0, 160);
             picRoiImage.Name = "picRoiImage";
-            picRoiImage.Size = new System.Drawing.Size(487, 411);
+            picRoiImage.Size = new System.Drawing.Size(487, 379);
             picRoiImage.TabIndex = 1;
             picRoiImage.TabStop = false;
             picRoiImage.Paint += PicRoiImage_Paint;
@@ -394,6 +398,8 @@ namespace SOPMistakeProofing.Forms
             roiToolbar.BackColor = System.Drawing.Color.FromArgb(14, 27, 37);
             roiToolbar.Controls.Add(btnLoadRoiImage);
             roiToolbar.Controls.Add(btnClearRoi);
+            roiToolbar.Controls.Add(lblRoiCamera);
+            roiToolbar.Controls.Add(cmbRoiCamera);
             roiToolbar.Controls.Add(lblHoleName);
             roiToolbar.Controls.Add(txtHoleName);
             roiToolbar.Controls.Add(lblAngleMin);
@@ -414,7 +420,7 @@ namespace SOPMistakeProofing.Forms
             roiToolbar.Location = new System.Drawing.Point(0, 0);
             roiToolbar.Name = "roiToolbar";
             roiToolbar.Padding = new System.Windows.Forms.Padding(3);
-            roiToolbar.Size = new System.Drawing.Size(487, 128);
+            roiToolbar.Size = new System.Drawing.Size(487, 160);
             roiToolbar.TabIndex = 0;
             // 
             // btnLoadRoiImage
@@ -440,7 +446,28 @@ namespace SOPMistakeProofing.Forms
             btnClearRoi.Text = "清除ROI";
             btnClearRoi.UseVisualStyleBackColor = false;
             btnClearRoi.Click += BtnClearRoi_Click;
-            // 
+            //
+            // lblRoiCamera
+            //
+            lblRoiCamera.AutoSize = true;
+            lblRoiCamera.Location = new System.Drawing.Point(218, 11);
+            lblRoiCamera.Margin = new System.Windows.Forms.Padding(3, 8, 3, 0);
+            lblRoiCamera.Name = "lblRoiCamera";
+            lblRoiCamera.Size = new System.Drawing.Size(56, 17);
+            lblRoiCamera.TabIndex = 2;
+            lblRoiCamera.Text = "相机视角";
+            //
+            // cmbRoiCamera
+            //
+            cmbRoiCamera.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
+            cmbRoiCamera.FormattingEnabled = true;
+            cmbRoiCamera.Location = new System.Drawing.Point(280, 8);
+            cmbRoiCamera.Margin = new System.Windows.Forms.Padding(3, 5, 3, 3);
+            cmbRoiCamera.Name = "cmbRoiCamera";
+            cmbRoiCamera.Size = new System.Drawing.Size(96, 25);
+            cmbRoiCamera.TabIndex = 3;
+            cmbRoiCamera.SelectedIndexChanged += CmbRoiCamera_SelectedIndexChanged;
+            //
             // lblHoleName
             // 
             lblHoleName.AutoSize = true;

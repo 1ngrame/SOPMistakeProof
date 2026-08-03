@@ -18,6 +18,8 @@ namespace SOPMistakeProofing.Common.Models
             Camera2DeviceConfig = CameraConfig.Clone();
             Camera1Config = new CameraTuningParameters();
             Camera2Config = new CameraTuningParameters();
+            Cameras = new List<CameraSlotDefinition>();
+            WorkpieceSlots = new List<WorkpieceSlotDefinition>();
             SopActions = new List<SopActionItem>();
         }
 
@@ -41,6 +43,16 @@ namespace SOPMistakeProofing.Common.Models
         public CameraTuningParameters Camera2Config { get; set; }
 
         /// <summary>
+        /// 保存当前项目启用的2路或4路相机，以及相机与工件位的绑定关系。
+        /// </summary>
+        public List<CameraSlotDefinition> Cameras { get; set; }
+
+        /// <summary>
+        /// 保存工件A、B的独立执行配置；两个实例共享同一套SOP模板。
+        /// </summary>
+        public List<WorkpieceSlotDefinition> WorkpieceSlots { get; set; }
+
+        /// <summary>
         /// 当前项目的 SOP 动作集合。
         /// </summary>
         public List<SopActionItem> SopActions { get; set; }
@@ -56,8 +68,239 @@ namespace SOPMistakeProofing.Common.Models
                     : Camera2DeviceConfig.Clone(),
                 Camera1Config = Camera1Config == null ? new CameraTuningParameters() : Camera1Config.Clone(),
                 Camera2Config = Camera2Config == null ? new CameraTuningParameters() : Camera2Config.Clone(),
+                Cameras = Cameras == null
+                    ? new List<CameraSlotDefinition>()
+                    : Cameras.ConvertAll(item => item == null ? new CameraSlotDefinition() : item.Clone()),
+                WorkpieceSlots = WorkpieceSlots == null
+                    ? new List<WorkpieceSlotDefinition>()
+                    : WorkpieceSlots.ConvertAll(item => item == null ? new WorkpieceSlotDefinition() : item.Clone()),
                 SopActions = SopActions == null ? new List<SopActionItem>() : SopActions.ConvertAll(item => item.Clone())
             };
+        }
+    }
+
+    /// <summary>
+    /// 定义一台相机的连接参数、工件归属、视角角色和工件定位参数。
+    /// </summary>
+    public class CameraSlotDefinition
+    {
+        /// <summary>
+        /// 创建默认的CAM1主视角配置。
+        /// </summary>
+        public CameraSlotDefinition()
+        {
+            CameraId = "CAM1";
+            DisplayName = "相机1";
+            WorkpieceSlotId = "A";
+            ViewRole = CameraViewRole.Primary;
+            Device = new HikCameraParameterInfo();
+            Tuning = new CameraTuningParameters();
+            Localization = new WorkpieceLocalizationDefinition();
+        }
+
+        [Category("基础配置"), DisplayName("启用")]
+        public bool Enabled { get; set; } = true;
+
+        [Category("基础配置"), DisplayName("相机编号")]
+        public string CameraId { get; set; }
+
+        [Category("基础配置"), DisplayName("显示名称")]
+        public string DisplayName { get; set; }
+
+        [Category("工件绑定"), DisplayName("工件位")]
+        public string WorkpieceSlotId { get; set; }
+
+        [Category("工件绑定"), DisplayName("视角角色")]
+        public CameraViewRole ViewRole { get; set; }
+
+        [Category("设备连接"), DisplayName("连接参数")]
+        [TypeConverter(typeof(ExpandableObjectConverter))]
+        public HikCameraParameterInfo Device { get; set; }
+
+        [Category("设备连接"), DisplayName("采集参数")]
+        [TypeConverter(typeof(ExpandableObjectConverter))]
+        public CameraTuningParameters Tuning { get; set; }
+
+        [Category("工件定位"), DisplayName("边缘角点定位")]
+        [TypeConverter(typeof(ExpandableObjectConverter))]
+        public WorkpieceLocalizationDefinition Localization { get; set; }
+
+        /// <summary>
+        /// 创建相机槽位配置的深拷贝，避免编辑窗口直接修改运行中的项目对象。
+        /// </summary>
+        public CameraSlotDefinition Clone()
+        {
+            return new CameraSlotDefinition
+            {
+                Enabled = Enabled,
+                CameraId = CameraId,
+                DisplayName = DisplayName,
+                WorkpieceSlotId = WorkpieceSlotId,
+                ViewRole = ViewRole,
+                Device = Device == null ? new HikCameraParameterInfo() : Device.Clone(),
+                Tuning = Tuning == null ? new CameraTuningParameters() : Tuning.Clone(),
+                Localization = Localization == null ? new WorkpieceLocalizationDefinition() : Localization.Clone()
+            };
+        }
+
+        /// <summary>
+        /// 在属性窗口中显示相机编号和工件归属。
+        /// </summary>
+        public override string ToString()
+        {
+            return string.Format("{0} / 工件{1}", CameraId, WorkpieceSlotId);
+        }
+    }
+
+    /// <summary>
+    /// 定义一个工件执行实例及其独立拉铆枪信号来源。
+    /// </summary>
+    public class WorkpieceSlotDefinition
+    {
+        /// <summary>
+        /// 创建默认的工件A及其独立拉铆枪配置。
+        /// </summary>
+        public WorkpieceSlotDefinition()
+        {
+            SlotId = "A";
+            DisplayName = "工件A";
+            ToolId = "GUN-A";
+            CameraIds = new List<string>();
+        }
+
+        [Category("基础配置"), DisplayName("启用")]
+        public bool Enabled { get; set; } = true;
+
+        [Category("基础配置"), DisplayName("工件位编号")]
+        public string SlotId { get; set; }
+
+        [Category("基础配置"), DisplayName("显示名称")]
+        public string DisplayName { get; set; }
+
+        [Category("工具信号"), DisplayName("拉铆枪编号")]
+        public string ToolId { get; set; }
+
+        [Category("相机绑定"), DisplayName("相机编号")]
+        public List<string> CameraIds { get; set; }
+
+        [Category("安全策略"), DisplayName("相机断线停止工件")]
+        public bool StopWhenAnyCameraOffline { get; set; } = true;
+
+        /// <summary>
+        /// 创建工件槽位配置的深拷贝，使A、B运行状态互不影响。
+        /// </summary>
+        public WorkpieceSlotDefinition Clone()
+        {
+            return new WorkpieceSlotDefinition
+            {
+                Enabled = Enabled,
+                SlotId = SlotId,
+                DisplayName = DisplayName,
+                ToolId = ToolId,
+                CameraIds = CameraIds == null ? new List<string>() : new List<string>(CameraIds),
+                StopWhenAnyCameraOffline = StopWhenAnyCameraOffline
+            };
+        }
+
+        /// <summary>
+        /// 在属性窗口中显示工件位名称。
+        /// </summary>
+        public override string ToString()
+        {
+            return DisplayName ?? SlotId ?? string.Empty;
+        }
+    }
+
+    /// <summary>
+    /// 区分同一工件的主视角与补盲视角。
+    /// </summary>
+    public enum CameraViewRole
+    {
+        Primary = 0,
+        BlindSpot = 1
+    }
+
+    /// <summary>
+    /// 配置基于工件边缘角点的二维平移定位参数。
+    /// </summary>
+    public class WorkpieceLocalizationDefinition
+    {
+        /// <summary>
+        /// 创建未启用的边缘角点定位配置。
+        /// </summary>
+        public WorkpieceLocalizationDefinition()
+        {
+            ReferenceCorners = new List<ImagePointDefinition>();
+        }
+
+        [Category("定位开关"), DisplayName("启用动态定位")]
+        public bool Enabled { get; set; }
+
+        [Category("搜索范围"), DisplayName("搜索半径(px)")]
+        public int SearchRadiusPixels { get; set; } = 160;
+
+        [Category("定位校验"), DisplayName("最少有效角点")]
+        public int MinimumValidCorners { get; set; } = 2;
+
+        [Category("定位校验"), DisplayName("最大角点残差(px)")]
+        public double MaximumCornerResidualPixels { get; set; } = 12D;
+
+        [Category("定位校验"), DisplayName("最小角点响应")]
+        public double MinimumCornerScore { get; set; } = 1200D;
+
+        [Category("参考坐标"), DisplayName("参考角点")]
+        public List<ImagePointDefinition> ReferenceCorners { get; set; }
+
+        /// <summary>
+        /// 创建定位参数深拷贝，保留每台相机独立的参考角点。
+        /// </summary>
+        public WorkpieceLocalizationDefinition Clone()
+        {
+            return new WorkpieceLocalizationDefinition
+            {
+                Enabled = Enabled,
+                SearchRadiusPixels = SearchRadiusPixels,
+                MinimumValidCorners = MinimumValidCorners,
+                MaximumCornerResidualPixels = MaximumCornerResidualPixels,
+                MinimumCornerScore = MinimumCornerScore,
+                ReferenceCorners = ReferenceCorners == null
+                    ? new List<ImagePointDefinition>()
+                    : ReferenceCorners.ConvertAll(item => item == null ? new ImagePointDefinition() : item.Clone())
+            };
+        }
+
+        /// <summary>
+        /// 在属性窗口中显示当前定位模式和参考角点数量。
+        /// </summary>
+        public override string ToString()
+        {
+            return Enabled ? string.Format("启用 / {0}个角点", ReferenceCorners == null ? 0 : ReferenceCorners.Count) : "未启用";
+        }
+    }
+
+    /// <summary>
+    /// 保存参考图像中的一个工件角点坐标。
+    /// </summary>
+    public class ImagePointDefinition
+    {
+        public int X { get; set; }
+
+        public int Y { get; set; }
+
+        /// <summary>
+        /// 创建角点坐标的副本。
+        /// </summary>
+        public ImagePointDefinition Clone()
+        {
+            return new ImagePointDefinition { X = X, Y = Y };
+        }
+
+        /// <summary>
+        /// 在集合编辑器中显示易读坐标。
+        /// </summary>
+        public override string ToString()
+        {
+            return string.Format("({0}, {1})", X, Y);
         }
     }
 
@@ -237,6 +480,7 @@ namespace SOPMistakeProofing.Common.Models
         public SopActionItem()
         {
             Roi = new HoleRoiDefinition();
+            CameraObservations = new List<CameraObservationDefinition>();
         }
 
         /// <summary>
@@ -282,10 +526,28 @@ namespace SOPMistakeProofing.Common.Models
         /// <summary>与当前SOP步骤绑定的孔位ROI。</summary>
         public HoleRoiDefinition Roi { get; set; }
 
+        /// <summary>
+        /// 保存同一步骤在不同相机图像中的独立ROI；旧版Roi字段继续作为CAM1兼容入口。
+        /// </summary>
+        public List<CameraObservationDefinition> CameraObservations { get; set; }
+
         [Browsable(false)]
         public string HoleId
         {
-            get { return Roi == null ? string.Empty : Roi.HoleId; }
+            get
+            {
+                if (Roi != null && !string.IsNullOrWhiteSpace(Roi.HoleId))
+                {
+                    return Roi.HoleId;
+                }
+
+                var observation = CameraObservations == null
+                    ? null
+                    : CameraObservations.Find(item => item != null
+                        && item.Roi != null
+                        && !string.IsNullOrWhiteSpace(item.Roi.HoleId));
+                return observation == null ? string.Empty : observation.Roi.HoleId;
+            }
         }
 
         public string RoiStatus
@@ -325,8 +587,83 @@ namespace SOPMistakeProofing.Common.Models
                 TimeoutSeconds = TimeoutSeconds,
                 Enabled = Enabled,
                 Description = Description,
+                Roi = Roi == null ? new HoleRoiDefinition() : Roi.Clone(),
+                CameraObservations = CameraObservations == null
+                    ? new List<CameraObservationDefinition>()
+                    : CameraObservations.ConvertAll(item => item == null ? new CameraObservationDefinition() : item.Clone())
+            };
+        }
+
+        /// <summary>
+        /// 返回指定相机的观察定义，并在需要时从旧版CAM1 ROI创建兼容配置。
+        /// </summary>
+        public CameraObservationDefinition GetCameraObservation(string cameraId, bool createIfMissing)
+        {
+            CameraObservations = CameraObservations ?? new List<CameraObservationDefinition>();
+            var normalizedId = string.IsNullOrWhiteSpace(cameraId) ? "CAM1" : cameraId.Trim();
+            var observation = CameraObservations.Find(item => item != null
+                && string.Equals(item.CameraId, normalizedId, StringComparison.OrdinalIgnoreCase));
+            if (observation != null || !createIfMissing)
+            {
+                return observation;
+            }
+
+            observation = new CameraObservationDefinition
+            {
+                CameraId = normalizedId,
+                Enabled = true,
+                Roi = string.Equals(normalizedId, "CAM1", StringComparison.OrdinalIgnoreCase) && Roi != null
+                    ? Roi.Clone()
+                    : new HoleRoiDefinition
+                    {
+                        HoleId = Roi == null ? string.Empty : Roi.HoleId,
+                        HoleName = Roi == null ? ActionName : Roi.HoleName
+                    }
+            };
+            CameraObservations.Add(observation);
+            return observation;
+        }
+    }
+
+    /// <summary>
+    /// 定义一个SOP步骤在指定相机视角中的ROI和启用状态。
+    /// </summary>
+    public class CameraObservationDefinition
+    {
+        /// <summary>
+        /// 创建默认属于CAM1的空相机观察定义。
+        /// </summary>
+        public CameraObservationDefinition()
+        {
+            CameraId = "CAM1";
+            Roi = new HoleRoiDefinition();
+        }
+
+        public string CameraId { get; set; }
+
+        public bool Enabled { get; set; } = true;
+
+        public HoleRoiDefinition Roi { get; set; }
+
+        /// <summary>
+        /// 创建相机观察定义的深拷贝。
+        /// </summary>
+        public CameraObservationDefinition Clone()
+        {
+            return new CameraObservationDefinition
+            {
+                CameraId = CameraId,
+                Enabled = Enabled,
                 Roi = Roi == null ? new HoleRoiDefinition() : Roi.Clone()
             };
+        }
+
+        /// <summary>
+        /// 在属性窗口中显示相机编号和ROI配置状态。
+        /// </summary>
+        public override string ToString()
+        {
+            return string.Format("{0} / {1}", CameraId, Roi != null && Roi.IsConfigured ? "已配置" : "未配置");
         }
     }
 

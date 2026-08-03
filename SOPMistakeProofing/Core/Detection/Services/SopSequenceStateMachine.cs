@@ -24,7 +24,7 @@ namespace SOPMistakeProofing.Core.Detection.Services
         {
             _steps = actions == null
                 ? new List<SopActionItem>()
-                : actions.Where(item => item != null && item.Enabled && item.Roi != null && item.Roi.IsConfigured)
+                : actions.Where(item => item != null && item.Enabled && HasConfiguredObservation(item))
                          .OrderBy(item => item.StepNo)
                          .Select(item => item.Clone())
                          .ToList();
@@ -168,7 +168,40 @@ namespace SOPMistakeProofing.Core.Detection.Services
                 return step.Roi.HoleId;
             }
 
+            var observation = step.CameraObservations == null
+                ? null
+                : step.CameraObservations.FirstOrDefault(item => item != null
+                    && item.Enabled
+                    && item.Roi != null
+                    && !string.IsNullOrWhiteSpace(item.Roi.HoleId));
+            if (observation != null)
+            {
+                return observation.Roi.HoleId;
+            }
+
             return step.ActionName ?? string.Empty;
+        }
+
+        /// <summary>
+        /// 判断SOP步骤是否至少存在一路可用的相机ROI。
+        /// </summary>
+        private static bool HasConfiguredObservation(SopActionItem step)
+        {
+            if (step == null)
+            {
+                return false;
+            }
+
+            if (step.Roi != null && step.Roi.IsConfigured)
+            {
+                return true;
+            }
+
+            return step.CameraObservations != null
+                   && step.CameraObservations.Any(item => item != null
+                       && item.Enabled
+                       && item.Roi != null
+                       && item.Roi.IsConfigured);
         }
     }
 }

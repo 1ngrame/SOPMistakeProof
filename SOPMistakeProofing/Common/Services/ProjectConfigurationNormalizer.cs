@@ -1,0 +1,246 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using SOPMistakeProofing.Common.Models;
+
+namespace SOPMistakeProofing.Common.Services
+{
+    /// <summary>
+    /// 将旧版固定双相机项目迁移为四槽位配置，并校验2路/4路生产拓扑。
+    /// </summary>
+    public static class ProjectConfigurationNormalizer
+    {
+        /// <summary>
+        /// 补齐相机、工件位和多视角ROI，同时保留旧字段供已有窗口继续读取。
+        /// </summary>
+        public static void Normalize(ProjectParameters parameters)
+        {
+            if (parameters == null)
+            {
+                return;
+            }
+
+            parameters.CameraConfig = parameters.CameraConfig ?? new HikCameraParameterInfo();
+            parameters.Camera2DeviceConfig = parameters.Camera2DeviceConfig ?? parameters.CameraConfig.Clone();
+            parameters.Camera1Config = parameters.Camera1Config ?? new CameraTuningParameters();
+            parameters.Camera2Config = parameters.Camera2Config ?? new CameraTuningParameters();
+            parameters.Cameras = parameters.Cameras ?? new List<CameraSlotDefinition>();
+            parameters.WorkpieceSlots = parameters.WorkpieceSlots ?? new List<WorkpieceSlotDefinition>();
+            parameters.SopActions = parameters.SopActions ?? new List<SopActionItem>();
+
+            EnsureCamera(parameters, 1, "A", CameraViewRole.Primary, parameters.CameraConfig, parameters.Camera1Config, true);
+            EnsureCamera(parameters, 2, "A", CameraViewRole.BlindSpot, parameters.Camera2DeviceConfig, parameters.Camera2Config, true);
+            EnsureCamera(parameters, 3, "B", CameraViewRole.Primary, CreateDefaultDevice(3), new CameraTuningParameters(), false);
+            EnsureCamera(parameters, 4, "B", CameraViewRole.BlindSpot, CreateDefaultDevice(4), new CameraTuningParameters(), false);
+            EnsureWorkpiece(parameters, "A", "工件A", "GUN-A", new[] { "CAM1", "CAM2" }, true);
+            EnsureWorkpiece(parameters, "B", "工件B", "GUN-B", new[] { "CAM3", "CAM4" }, false);
+
+            var workpieceA = parameters.WorkpieceSlots.First(item => item != null && string.Equals(item.SlotId, "A", StringComparison.OrdinalIgnoreCase));
+            var workpieceB = parameters.WorkpieceSlots.First(item => item != null && string.Equals(item.SlotId, "B", StringComparison.OrdinalIgnoreCase));
+            workpieceA.Enabled = IsCameraEnabled(parameters, "CAM1") && IsCameraEnabled(parameters, "CAM2");
+            workpieceB.Enabled = IsCameraEnabled(parameters, "CAM3") && IsCameraEnabled(parameters, "CAM4");
+            workpieceA.CameraIds = new List<string> { "CAM1", "CAM2" };
+            workpieceB.CameraIds = new List<string> { "CAM3", "CAM4" };
+
+            foreach (var camera in parameters.Cameras.Where(item => item != null))
+            {
+                camera.Device = camera.Device ?? new HikCameraParameterInfo();
+                camera.Tuning = camera.Tuning ?? new CameraTuningParameters();
+                camera.Localization = camera.Localization ?? new WorkpieceLocalizationDefinition();
+                camera.Localization.ReferenceCorners = camera.Localization.ReferenceCorners ?? new List<ImagePointDefinition>();
+            }
+
+            foreach (var action in parameters.SopActions.Where(item => item != null))
+            {
+                action.Roi = action.Roi ?? new HoleRoiDefinition();
+                action.CameraObservations = action.CameraObservations ?? new List<CameraObservationDefinition>();
+                var camera1Observation = action.GetCameraObservation("CAM1", true);
+                if (!camera1Observation.Roi.IsConfigured && action.Roi.IsConfigured)
+                {
+                    camera1Observation.Roi = action.Roi.Clone();
+                }
+            }
+
+            SynchronizeLegacyFields(parameters);
+        }
+
+        /// <summary>
+        /// 校验当前启用配置是否为完整的2路单工件或4路双工件拓扑。
+        /// </summary>
+        public static IReadOnlyList<string> ValidateProductionTopology(ProjectParameters parameters)
+        {
+            Normalize(parameters);
+            var errors = new List<string>();
+            var enabledCameras = parameters.Cameras.Where(item => item != null && item.Enabled).ToList();
+            if (enabledCameras.Count != 2 && enabledCameras.Count != 4)
+            {
+                errors.Add(string.Format("当前启用{0}台相机，生产模式只允许2台或4台。", enabledCameras.Count));
+            }
+
+            var duplicateSources = enabledCameras
+                .GroupBy(BuildSourceKey, StringComparer.OrdinalIgnoreCase)
+                .Where(group => group.Count() > 1)
+                .ToList();
+            if (duplicateSources.Count > 0)
+            {
+                errors.Add("启用相机中存在重复的设备地址、通道和码流配置。");
+            }
+
+            foreach (var workpiece in parameters.WorkpieceSlots.Where(item => item != null && item.Enabled))
+            {
+                var assigned = enabledCameras.Where(camera => string.Equals(
+                    camera.WorkpieceSlotId,
+                    workpiece.SlotId,
+                    StringComparison.OrdinalIgnoreCase)).ToList();
+                if (assigned.Count != 2)
+                {
+                    errors.Add(string.Format("工件{0}必须绑定并启用2台相机，当前为{1}台。", workpiece.SlotId, assigned.Count));
+                }
+
+                if (assigned.Select(item => item.ViewRole).Distinct().Count() != assigned.Count)
+                {
+                    errors.Add(string.Format("工件{0}的两台相机必须分别设置为主视角和补盲视角。", workpiece.SlotId));
+                }
+            }
+
+            return errors;
+        }
+
+        /// <summary>
+        /// 将新的相机集合同步到旧版双相机字段，保证旧窗口和旧项目文件仍可工作。
+        /// </summary>
+        public static void SynchronizeLegacyFields(ProjectParameters parameters)
+        {
+            if (parameters == null || parameters.Cameras == null)
+            {
+                return;
+            }
+
+            var camera1 = FindCamera(parameters, "CAM1");
+            var camera2 = FindCamera(parameters, "CAM2");
+            if (camera1 != null)
+            {
+                parameters.CameraConfig = camera1.Device == null ? new HikCameraParameterInfo() : camera1.Device.Clone();
+                parameters.Camera1Config = camera1.Tuning == null ? new CameraTuningParameters() : camera1.Tuning.Clone();
+            }
+
+            if (camera2 != null)
+            {
+                parameters.Camera2DeviceConfig = camera2.Device == null ? new HikCameraParameterInfo() : camera2.Device.Clone();
+                parameters.Camera2Config = camera2.Tuning == null ? new CameraTuningParameters() : camera2.Tuning.Clone();
+            }
+        }
+
+        /// <summary>
+        /// 按相机编号查找槽位配置。
+        /// </summary>
+        public static CameraSlotDefinition FindCamera(ProjectParameters parameters, string cameraId)
+        {
+            return parameters == null || parameters.Cameras == null
+                ? null
+                : parameters.Cameras.FirstOrDefault(item => item != null
+                    && string.Equals(item.CameraId, cameraId, StringComparison.OrdinalIgnoreCase));
+        }
+
+        /// <summary>
+        /// 添加缺失的相机槽位，并保留已经存在的用户配置。
+        /// </summary>
+        private static void EnsureCamera(
+            ProjectParameters parameters,
+            int index,
+            string workpieceSlotId,
+            CameraViewRole viewRole,
+            HikCameraParameterInfo device,
+            CameraTuningParameters tuning,
+            bool enabled)
+        {
+            var cameraId = "CAM" + index;
+            if (FindCamera(parameters, cameraId) != null)
+            {
+                return;
+            }
+
+            var deviceCopy = device == null ? CreateDefaultDevice(index) : device.Clone();
+            deviceCopy.CameraName = "相机" + index;
+            parameters.Cameras.Add(new CameraSlotDefinition
+            {
+                Enabled = enabled,
+                CameraId = cameraId,
+                DisplayName = "相机" + index,
+                WorkpieceSlotId = workpieceSlotId,
+                ViewRole = viewRole,
+                Device = deviceCopy,
+                Tuning = tuning == null ? new CameraTuningParameters() : tuning.Clone(),
+                Localization = new WorkpieceLocalizationDefinition()
+            });
+        }
+
+        /// <summary>
+        /// 添加缺失的工件执行槽位，并配置默认相机和拉铆枪绑定。
+        /// </summary>
+        private static void EnsureWorkpiece(
+            ProjectParameters parameters,
+            string slotId,
+            string displayName,
+            string toolId,
+            IEnumerable<string> cameraIds,
+            bool enabled)
+        {
+            var existing = parameters.WorkpieceSlots.FirstOrDefault(item => item != null
+                && string.Equals(item.SlotId, slotId, StringComparison.OrdinalIgnoreCase));
+            if (existing != null)
+            {
+                existing.CameraIds = existing.CameraIds ?? new List<string>();
+                return;
+            }
+
+            parameters.WorkpieceSlots.Add(new WorkpieceSlotDefinition
+            {
+                Enabled = enabled,
+                SlotId = slotId,
+                DisplayName = displayName,
+                ToolId = toolId,
+                CameraIds = new List<string>(cameraIds),
+                StopWhenAnyCameraOffline = true
+            });
+        }
+
+        /// <summary>
+        /// 为新增的第三、第四相机生成不会与默认相机地址重复的初始连接参数。
+        /// </summary>
+        private static HikCameraParameterInfo CreateDefaultDevice(int index)
+        {
+            return new HikCameraParameterInfo
+            {
+                CameraName = "相机" + index,
+                DeviceAddress = "192.168.1." + (63 + index),
+                DevicePort = 8000,
+                UserName = "admin",
+                Password = string.Empty,
+                Channel = 1,
+                StreamType = HikStreamType.SubStream,
+                TriggerMode = HikTriggerMode.Continuous
+            };
+        }
+
+        /// <summary>
+        /// 生成设备源唯一键，用于阻止同一设备通道被多个槽位重复打开。
+        /// </summary>
+        private static string BuildSourceKey(CameraSlotDefinition camera)
+        {
+            var device = camera == null ? null : camera.Device;
+            return device == null
+                ? string.Empty
+                : string.Join("|", device.DeviceAddress ?? string.Empty, device.DevicePort, device.Channel, device.StreamType);
+        }
+
+        /// <summary>
+        /// 判断指定相机槽位是否已在当前项目中启用。
+        /// </summary>
+        private static bool IsCameraEnabled(ProjectParameters parameters, string cameraId)
+        {
+            var camera = FindCamera(parameters, cameraId);
+            return camera != null && camera.Enabled;
+        }
+    }
+}

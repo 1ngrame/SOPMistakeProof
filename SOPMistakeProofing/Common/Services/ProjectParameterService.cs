@@ -161,11 +161,14 @@ namespace SOPMistakeProofing.Common.Services
                 parameters.SopActions = new System.Collections.Generic.List<SopActionItem>();
             }
 
+            ProjectConfigurationNormalizer.Normalize(parameters);
+
             return parameters;
         }
 
         public static void SaveProjectParameters(string projectName, ProjectParameters parameters)
         {
+            ProjectConfigurationNormalizer.Normalize(parameters);
             var filePath = GetProjectParameterFilePath(projectName);
             var directory = Path.GetDirectoryName(filePath);
             if (!string.IsNullOrWhiteSpace(directory) && !Directory.Exists(directory))

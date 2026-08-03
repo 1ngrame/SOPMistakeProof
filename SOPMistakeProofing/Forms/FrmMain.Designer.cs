@@ -42,6 +42,8 @@
             tableLayoutPanel3 = new System.Windows.Forms.TableLayoutPanel();
             pictureBox1 = new System.Windows.Forms.PictureBox();
             pictureBox2 = new System.Windows.Forms.PictureBox();
+            pictureBox3 = new System.Windows.Forms.PictureBox();
+            pictureBox4 = new System.Windows.Forms.PictureBox();
             tableLayoutPanel4 = new System.Windows.Forms.TableLayoutPanel();
             panel1 = new System.Windows.Forms.Panel();
             tableLayoutPanel12 = new System.Windows.Forms.TableLayoutPanel();
@@ -76,6 +78,7 @@
             columnSopHoleId = new System.Windows.Forms.ColumnHeader();
             columnSopElapsed = new System.Windows.Forms.ColumnHeader();
             columnSopStatus = new System.Windows.Forms.ColumnHeader();
+            columnSopStatusB = new System.Windows.Forms.ColumnHeader();
             tabPage2 = new System.Windows.Forms.TabPage();
             txt_Log = new System.Windows.Forms.TextBox();
             statusStrip1 = new System.Windows.Forms.StatusStrip();
@@ -86,6 +89,8 @@
             tableLayoutPanel3.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)pictureBox1).BeginInit();
             ((System.ComponentModel.ISupportInitialize)pictureBox2).BeginInit();
+            ((System.ComponentModel.ISupportInitialize)pictureBox3).BeginInit();
+            ((System.ComponentModel.ISupportInitialize)pictureBox4).BeginInit();
             tableLayoutPanel4.SuspendLayout();
             panel1.SuspendLayout();
             tableLayoutPanel12.SuspendLayout();
@@ -248,10 +253,13 @@
             // 
             tableLayoutPanel3.BackColor = System.Drawing.Color.FromArgb(18, 32, 43);
             tableLayoutPanel3.CellBorderStyle = System.Windows.Forms.TableLayoutPanelCellBorderStyle.Single;
-            tableLayoutPanel3.ColumnCount = 1;
-            tableLayoutPanel3.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 100F));
+            tableLayoutPanel3.ColumnCount = 2;
+            tableLayoutPanel3.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 50F));
+            tableLayoutPanel3.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 50F));
             tableLayoutPanel3.Controls.Add(pictureBox1, 0, 0);
-            tableLayoutPanel3.Controls.Add(pictureBox2, 0, 1);
+            tableLayoutPanel3.Controls.Add(pictureBox2, 1, 0);
+            tableLayoutPanel3.Controls.Add(pictureBox3, 0, 1);
+            tableLayoutPanel3.Controls.Add(pictureBox4, 1, 1);
             tableLayoutPanel3.Dock = System.Windows.Forms.DockStyle.Fill;
             tableLayoutPanel3.Location = new System.Drawing.Point(184, 4);
             tableLayoutPanel3.Margin = new System.Windows.Forms.Padding(4);
@@ -268,7 +276,7 @@
             pictureBox1.Dock = System.Windows.Forms.DockStyle.Fill;
             pictureBox1.Location = new System.Drawing.Point(4, 4);
             pictureBox1.Name = "pictureBox1";
-            pictureBox1.Size = new System.Drawing.Size(1018, 438);
+            pictureBox1.Size = new System.Drawing.Size(507, 438);
             pictureBox1.TabIndex = 0;
             pictureBox1.TabStop = false;
             // 
@@ -276,12 +284,32 @@
             // 
             pictureBox2.BackColor = System.Drawing.Color.Black;
             pictureBox2.Dock = System.Windows.Forms.DockStyle.Fill;
-            pictureBox2.Location = new System.Drawing.Point(4, 449);
+            pictureBox2.Location = new System.Drawing.Point(515, 4);
             pictureBox2.Name = "pictureBox2";
-            pictureBox2.Size = new System.Drawing.Size(1018, 439);
+            pictureBox2.Size = new System.Drawing.Size(507, 438);
             pictureBox2.TabIndex = 1;
             pictureBox2.TabStop = false;
-            // 
+            //
+            // pictureBox3
+            //
+            pictureBox3.BackColor = System.Drawing.Color.Black;
+            pictureBox3.Dock = System.Windows.Forms.DockStyle.Fill;
+            pictureBox3.Location = new System.Drawing.Point(4, 449);
+            pictureBox3.Name = "pictureBox3";
+            pictureBox3.Size = new System.Drawing.Size(507, 439);
+            pictureBox3.TabIndex = 2;
+            pictureBox3.TabStop = false;
+            //
+            // pictureBox4
+            //
+            pictureBox4.BackColor = System.Drawing.Color.Black;
+            pictureBox4.Dock = System.Windows.Forms.DockStyle.Fill;
+            pictureBox4.Location = new System.Drawing.Point(515, 449);
+            pictureBox4.Name = "pictureBox4";
+            pictureBox4.Size = new System.Drawing.Size(507, 439);
+            pictureBox4.TabIndex = 3;
+            pictureBox4.TabStop = false;
+            //
             // tableLayoutPanel4
             // 
             tableLayoutPanel4.BackColor = System.Drawing.Color.FromArgb(10, 22, 31);
@@ -357,7 +385,7 @@
             Btn_Stop.TabIndex = 2;
             Btn_Stop.Text = "停止";
             Btn_Stop.UseVisualStyleBackColor = false;
-            Btn_Stop.Click += Btn_Stop_Click;
+            Btn_Stop.Click += Btn_StopMultiCamera_Click;
             // 
             // lbl_CurrentProjectName
             // 
@@ -384,7 +412,7 @@
             Btn_Start.TabIndex = 2;
             Btn_Start.Text = "启动";
             Btn_Start.UseVisualStyleBackColor = false;
-            Btn_Start.Click += Btn_Start_Click;
+            Btn_Start.Click += Btn_StartMultiCamera_Click;
             // 
             // tableLayoutPanel6
             // 
@@ -680,7 +708,7 @@
             // 
             listView1.BackColor = System.Drawing.Color.FromArgb(18, 32, 43);
             listView1.BorderStyle = System.Windows.Forms.BorderStyle.FixedSingle;
-            listView1.Columns.AddRange(new System.Windows.Forms.ColumnHeader[] { columnSopStepNo, columnSopActionName, columnSopHoleId, columnSopElapsed, columnSopStatus });
+            listView1.Columns.AddRange(new System.Windows.Forms.ColumnHeader[] { columnSopStepNo, columnSopActionName, columnSopHoleId, columnSopElapsed, columnSopStatus, columnSopStatusB });
             listView1.Dock = System.Windows.Forms.DockStyle.Fill;
             listView1.ForeColor = System.Drawing.Color.FromArgb(225, 235, 242);
             listView1.FullRowSelect = true;
@@ -715,8 +743,13 @@
             // 
             // columnSopStatus
             // 
-            columnSopStatus.Text = "检测状态";
-            columnSopStatus.Width = 130;
+            columnSopStatus.Text = "工件A";
+            columnSopStatus.Width = 100;
+            //
+            // columnSopStatusB
+            //
+            columnSopStatusB.Text = "工件B";
+            columnSopStatusB.Width = 100;
             // 
             // tabPage2
             // 
@@ -781,6 +814,8 @@
             tableLayoutPanel3.ResumeLayout(false);
             ((System.ComponentModel.ISupportInitialize)pictureBox1).EndInit();
             ((System.ComponentModel.ISupportInitialize)pictureBox2).EndInit();
+            ((System.ComponentModel.ISupportInitialize)pictureBox3).EndInit();
+            ((System.ComponentModel.ISupportInitialize)pictureBox4).EndInit();
             tableLayoutPanel4.ResumeLayout(false);
             panel1.ResumeLayout(false);
             tableLayoutPanel12.ResumeLayout(false);
@@ -837,6 +872,7 @@
         private System.Windows.Forms.ColumnHeader columnSopHoleId;
         private System.Windows.Forms.ColumnHeader columnSopElapsed;
         private System.Windows.Forms.ColumnHeader columnSopStatus;
+        private System.Windows.Forms.ColumnHeader columnSopStatusB;
         private System.Windows.Forms.TabPage tabPage2;
         private System.Windows.Forms.Panel panel3;
         private System.Windows.Forms.DataVisualization.Charting.Chart chart1;
@@ -860,6 +896,8 @@
         private System.Windows.Forms.TableLayoutPanel tableLayoutPanel11;
         private System.Windows.Forms.TableLayoutPanel tableLayoutPanel12;
         private System.Windows.Forms.PictureBox pictureBox2;
+        private System.Windows.Forms.PictureBox pictureBox3;
+        private System.Windows.Forms.PictureBox pictureBox4;
     }
 }
 
