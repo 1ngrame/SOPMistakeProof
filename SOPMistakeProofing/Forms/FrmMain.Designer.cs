@@ -28,17 +28,11 @@
         /// </summary>
         private void InitializeComponent()
         {
-            System.Windows.Forms.DataVisualization.Charting.ChartArea chartArea1 = new System.Windows.Forms.DataVisualization.Charting.ChartArea();
-            System.Windows.Forms.DataVisualization.Charting.Legend legend1 = new System.Windows.Forms.DataVisualization.Charting.Legend();
-            System.Windows.Forms.DataVisualization.Charting.Series series1 = new System.Windows.Forms.DataVisualization.Charting.Series();
+            System.Windows.Forms.DataVisualization.Charting.ChartArea chartArea2 = new System.Windows.Forms.DataVisualization.Charting.ChartArea();
+            System.Windows.Forms.DataVisualization.Charting.Legend legend2 = new System.Windows.Forms.DataVisualization.Charting.Legend();
+            System.Windows.Forms.DataVisualization.Charting.Series series2 = new System.Windows.Forms.DataVisualization.Charting.Series();
             tableLayoutPanel1 = new System.Windows.Forms.TableLayoutPanel();
-            label3 = new System.Windows.Forms.Label();
             tableLayoutPanel2 = new System.Windows.Forms.TableLayoutPanel();
-            tableLayoutPanel5 = new System.Windows.Forms.TableLayoutPanel();
-            Btn_ActionEdit = new System.Windows.Forms.Button();
-            Btn_Data = new System.Windows.Forms.Button();
-            BtnConfig = new System.Windows.Forms.Button();
-            Btn_ProjectManage = new System.Windows.Forms.Button();
             tableLayoutPanel3 = new System.Windows.Forms.TableLayoutPanel();
             pictureBox1 = new System.Windows.Forms.PictureBox();
             pictureBox2 = new System.Windows.Forms.PictureBox();
@@ -83,9 +77,13 @@
             txt_Log = new System.Windows.Forms.TextBox();
             statusStrip1 = new System.Windows.Forms.StatusStrip();
             Ts_Camera = new System.Windows.Forms.ToolStripStatusLabel();
+            menuStrip1 = new System.Windows.Forms.MenuStrip();
+            项目管理ToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
+            行为编辑ToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
+            数据统计ToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
+            参数设置ToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             tableLayoutPanel1.SuspendLayout();
             tableLayoutPanel2.SuspendLayout();
-            tableLayoutPanel5.SuspendLayout();
             tableLayoutPanel3.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)pictureBox1).BeginInit();
             ((System.ComponentModel.ISupportInitialize)pictureBox2).BeginInit();
@@ -107,6 +105,7 @@
             tabPage1.SuspendLayout();
             tabPage2.SuspendLayout();
             statusStrip1.SuspendLayout();
+            menuStrip1.SuspendLayout();
             SuspendLayout();
             // 
             // tableLayoutPanel1
@@ -115,139 +114,35 @@
             tableLayoutPanel1.CellBorderStyle = System.Windows.Forms.TableLayoutPanelCellBorderStyle.Single;
             tableLayoutPanel1.ColumnCount = 1;
             tableLayoutPanel1.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 100F));
-            tableLayoutPanel1.Controls.Add(label3, 0, 0);
-            tableLayoutPanel1.Controls.Add(tableLayoutPanel2, 0, 1);
-            tableLayoutPanel1.Controls.Add(statusStrip1, 0, 2);
+            tableLayoutPanel1.Controls.Add(tableLayoutPanel2, 0, 0);
+            tableLayoutPanel1.Controls.Add(statusStrip1, 0, 1);
             tableLayoutPanel1.Dock = System.Windows.Forms.DockStyle.Fill;
-            tableLayoutPanel1.Location = new System.Drawing.Point(0, 0);
+            tableLayoutPanel1.Location = new System.Drawing.Point(0, 28);
             tableLayoutPanel1.Margin = new System.Windows.Forms.Padding(4);
             tableLayoutPanel1.Name = "tableLayoutPanel1";
-            tableLayoutPanel1.RowCount = 3;
-            tableLayoutPanel1.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 7F));
-            tableLayoutPanel1.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 93F));
+            tableLayoutPanel1.RowCount = 2;
+            tableLayoutPanel1.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
             tableLayoutPanel1.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 20F));
-            tableLayoutPanel1.Size = new System.Drawing.Size(1924, 1001);
+            tableLayoutPanel1.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 20F));
+            tableLayoutPanel1.Size = new System.Drawing.Size(1924, 973);
             tableLayoutPanel1.TabIndex = 0;
-            // 
-            // label3
-            // 
-            label3.AutoSize = true;
-            label3.BackColor = System.Drawing.Color.FromArgb(14, 37, 51);
-            label3.Dock = System.Windows.Forms.DockStyle.Fill;
-            label3.Font = new System.Drawing.Font("Microsoft YaHei UI", 10F, System.Drawing.FontStyle.Bold);
-            label3.ForeColor = System.Drawing.Color.FromArgb(225, 235, 242);
-            label3.Location = new System.Drawing.Point(4, 1);
-            label3.Name = "label3";
-            label3.Size = new System.Drawing.Size(1916, 68);
-            label3.TabIndex = 0;
-            label3.Text = "SOP防错AI智能体";
-            label3.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
             // 
             // tableLayoutPanel2
             // 
             tableLayoutPanel2.BackColor = System.Drawing.Color.FromArgb(10, 22, 31);
-            tableLayoutPanel2.ColumnCount = 3;
-            tableLayoutPanel2.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 180F));
+            tableLayoutPanel2.ColumnCount = 2;
             tableLayoutPanel2.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 100F));
-            tableLayoutPanel2.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 700F));
-            tableLayoutPanel2.Controls.Add(tableLayoutPanel5, 0, 0);
-            tableLayoutPanel2.Controls.Add(tableLayoutPanel3, 1, 0);
-            tableLayoutPanel2.Controls.Add(tableLayoutPanel4, 2, 0);
+            tableLayoutPanel2.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 600F));
+            tableLayoutPanel2.Controls.Add(tableLayoutPanel3, 0, 0);
+            tableLayoutPanel2.Controls.Add(tableLayoutPanel4, 1, 0);
             tableLayoutPanel2.Dock = System.Windows.Forms.DockStyle.Fill;
-            tableLayoutPanel2.Location = new System.Drawing.Point(5, 74);
+            tableLayoutPanel2.Location = new System.Drawing.Point(5, 5);
             tableLayoutPanel2.Margin = new System.Windows.Forms.Padding(4);
             tableLayoutPanel2.Name = "tableLayoutPanel2";
             tableLayoutPanel2.RowCount = 1;
             tableLayoutPanel2.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
-            tableLayoutPanel2.Size = new System.Drawing.Size(1914, 900);
+            tableLayoutPanel2.Size = new System.Drawing.Size(1914, 942);
             tableLayoutPanel2.TabIndex = 0;
-            // 
-            // tableLayoutPanel5
-            // 
-            tableLayoutPanel5.BackColor = System.Drawing.Color.FromArgb(14, 27, 37);
-            tableLayoutPanel5.ColumnCount = 1;
-            tableLayoutPanel5.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 100F));
-            tableLayoutPanel5.Controls.Add(Btn_ActionEdit, 0, 1);
-            tableLayoutPanel5.Controls.Add(Btn_Data, 0, 2);
-            tableLayoutPanel5.Controls.Add(BtnConfig, 0, 3);
-            tableLayoutPanel5.Controls.Add(Btn_ProjectManage, 0, 0);
-            tableLayoutPanel5.Dock = System.Windows.Forms.DockStyle.Fill;
-            tableLayoutPanel5.Location = new System.Drawing.Point(4, 4);
-            tableLayoutPanel5.Margin = new System.Windows.Forms.Padding(4);
-            tableLayoutPanel5.Name = "tableLayoutPanel5";
-            tableLayoutPanel5.RowCount = 10;
-            tableLayoutPanel5.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 10F));
-            tableLayoutPanel5.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 10F));
-            tableLayoutPanel5.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 10F));
-            tableLayoutPanel5.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 10F));
-            tableLayoutPanel5.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 10F));
-            tableLayoutPanel5.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 10F));
-            tableLayoutPanel5.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 10F));
-            tableLayoutPanel5.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 10F));
-            tableLayoutPanel5.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 10F));
-            tableLayoutPanel5.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 10F));
-            tableLayoutPanel5.Size = new System.Drawing.Size(172, 892);
-            tableLayoutPanel5.TabIndex = 0;
-            // 
-            // Btn_ActionEdit
-            // 
-            Btn_ActionEdit.BackColor = System.Drawing.Color.FromArgb(25, 47, 61);
-            Btn_ActionEdit.Dock = System.Windows.Forms.DockStyle.Top;
-            Btn_ActionEdit.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
-            Btn_ActionEdit.Font = new System.Drawing.Font("Microsoft YaHei UI", 12F);
-            Btn_ActionEdit.ForeColor = System.Drawing.Color.FromArgb(225, 235, 242);
-            Btn_ActionEdit.Location = new System.Drawing.Point(3, 92);
-            Btn_ActionEdit.Name = "Btn_ActionEdit";
-            Btn_ActionEdit.Size = new System.Drawing.Size(166, 51);
-            Btn_ActionEdit.TabIndex = 1;
-            Btn_ActionEdit.Text = "行为编辑";
-            Btn_ActionEdit.UseVisualStyleBackColor = false;
-            Btn_ActionEdit.Click += Btn_ActionEdit_Click;
-            // 
-            // Btn_Data
-            // 
-            Btn_Data.BackColor = System.Drawing.Color.FromArgb(25, 47, 61);
-            Btn_Data.Dock = System.Windows.Forms.DockStyle.Top;
-            Btn_Data.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
-            Btn_Data.Font = new System.Drawing.Font("Microsoft YaHei UI", 12F);
-            Btn_Data.ForeColor = System.Drawing.Color.FromArgb(225, 235, 242);
-            Btn_Data.Location = new System.Drawing.Point(3, 181);
-            Btn_Data.Name = "Btn_Data";
-            Btn_Data.Size = new System.Drawing.Size(166, 51);
-            Btn_Data.TabIndex = 3;
-            Btn_Data.Text = "数据统计";
-            Btn_Data.UseVisualStyleBackColor = false;
-            Btn_Data.Click += Btn_Data_Click;
-            // 
-            // BtnConfig
-            // 
-            BtnConfig.BackColor = System.Drawing.Color.FromArgb(25, 47, 61);
-            BtnConfig.Dock = System.Windows.Forms.DockStyle.Top;
-            BtnConfig.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
-            BtnConfig.Font = new System.Drawing.Font("Microsoft YaHei UI", 12F);
-            BtnConfig.ForeColor = System.Drawing.Color.FromArgb(225, 235, 242);
-            BtnConfig.Location = new System.Drawing.Point(3, 270);
-            BtnConfig.Name = "BtnConfig";
-            BtnConfig.Size = new System.Drawing.Size(166, 51);
-            BtnConfig.TabIndex = 4;
-            BtnConfig.Text = "参数设置";
-            BtnConfig.UseVisualStyleBackColor = false;
-            BtnConfig.Click += Btn_Config_Click;
-            // 
-            // Btn_ProjectManage
-            // 
-            Btn_ProjectManage.BackColor = System.Drawing.Color.FromArgb(25, 47, 61);
-            Btn_ProjectManage.Dock = System.Windows.Forms.DockStyle.Top;
-            Btn_ProjectManage.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
-            Btn_ProjectManage.Font = new System.Drawing.Font("Microsoft YaHei UI", 12F);
-            Btn_ProjectManage.ForeColor = System.Drawing.Color.FromArgb(225, 235, 242);
-            Btn_ProjectManage.Location = new System.Drawing.Point(3, 3);
-            Btn_ProjectManage.Name = "Btn_ProjectManage";
-            Btn_ProjectManage.Size = new System.Drawing.Size(166, 51);
-            Btn_ProjectManage.TabIndex = 5;
-            Btn_ProjectManage.Text = "项目管理";
-            Btn_ProjectManage.UseVisualStyleBackColor = false;
-            Btn_ProjectManage.Click += OpenProjectManageDialog;
             // 
             // tableLayoutPanel3
             // 
@@ -261,13 +156,13 @@
             tableLayoutPanel3.Controls.Add(pictureBox3, 0, 1);
             tableLayoutPanel3.Controls.Add(pictureBox4, 1, 1);
             tableLayoutPanel3.Dock = System.Windows.Forms.DockStyle.Fill;
-            tableLayoutPanel3.Location = new System.Drawing.Point(184, 4);
+            tableLayoutPanel3.Location = new System.Drawing.Point(4, 4);
             tableLayoutPanel3.Margin = new System.Windows.Forms.Padding(4);
             tableLayoutPanel3.Name = "tableLayoutPanel3";
             tableLayoutPanel3.RowCount = 2;
             tableLayoutPanel3.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 50F));
             tableLayoutPanel3.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 50F));
-            tableLayoutPanel3.Size = new System.Drawing.Size(1026, 892);
+            tableLayoutPanel3.Size = new System.Drawing.Size(1306, 934);
             tableLayoutPanel3.TabIndex = 0;
             // 
             // pictureBox1
@@ -276,7 +171,7 @@
             pictureBox1.Dock = System.Windows.Forms.DockStyle.Fill;
             pictureBox1.Location = new System.Drawing.Point(4, 4);
             pictureBox1.Name = "pictureBox1";
-            pictureBox1.Size = new System.Drawing.Size(507, 438);
+            pictureBox1.Size = new System.Drawing.Size(645, 459);
             pictureBox1.TabIndex = 0;
             pictureBox1.TabStop = false;
             // 
@@ -284,32 +179,32 @@
             // 
             pictureBox2.BackColor = System.Drawing.Color.Black;
             pictureBox2.Dock = System.Windows.Forms.DockStyle.Fill;
-            pictureBox2.Location = new System.Drawing.Point(515, 4);
+            pictureBox2.Location = new System.Drawing.Point(656, 4);
             pictureBox2.Name = "pictureBox2";
-            pictureBox2.Size = new System.Drawing.Size(507, 438);
+            pictureBox2.Size = new System.Drawing.Size(646, 459);
             pictureBox2.TabIndex = 1;
             pictureBox2.TabStop = false;
-            //
+            // 
             // pictureBox3
-            //
+            // 
             pictureBox3.BackColor = System.Drawing.Color.Black;
             pictureBox3.Dock = System.Windows.Forms.DockStyle.Fill;
-            pictureBox3.Location = new System.Drawing.Point(4, 449);
+            pictureBox3.Location = new System.Drawing.Point(4, 470);
             pictureBox3.Name = "pictureBox3";
-            pictureBox3.Size = new System.Drawing.Size(507, 439);
+            pictureBox3.Size = new System.Drawing.Size(645, 460);
             pictureBox3.TabIndex = 2;
             pictureBox3.TabStop = false;
-            //
+            // 
             // pictureBox4
-            //
+            // 
             pictureBox4.BackColor = System.Drawing.Color.Black;
             pictureBox4.Dock = System.Windows.Forms.DockStyle.Fill;
-            pictureBox4.Location = new System.Drawing.Point(515, 449);
+            pictureBox4.Location = new System.Drawing.Point(656, 470);
             pictureBox4.Name = "pictureBox4";
-            pictureBox4.Size = new System.Drawing.Size(507, 439);
+            pictureBox4.Size = new System.Drawing.Size(646, 460);
             pictureBox4.TabIndex = 3;
             pictureBox4.TabStop = false;
-            //
+            // 
             // tableLayoutPanel4
             // 
             tableLayoutPanel4.BackColor = System.Drawing.Color.FromArgb(10, 22, 31);
@@ -321,7 +216,7 @@
             tableLayoutPanel4.Controls.Add(panel2, 0, 2);
             tableLayoutPanel4.Controls.Add(tabControl1, 0, 3);
             tableLayoutPanel4.Dock = System.Windows.Forms.DockStyle.Fill;
-            tableLayoutPanel4.Location = new System.Drawing.Point(1218, 4);
+            tableLayoutPanel4.Location = new System.Drawing.Point(1318, 4);
             tableLayoutPanel4.Margin = new System.Windows.Forms.Padding(4);
             tableLayoutPanel4.Name = "tableLayoutPanel4";
             tableLayoutPanel4.RowCount = 4;
@@ -329,7 +224,7 @@
             tableLayoutPanel4.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 120F));
             tableLayoutPanel4.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 6.666667F));
             tableLayoutPanel4.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 93.33334F));
-            tableLayoutPanel4.Size = new System.Drawing.Size(692, 892);
+            tableLayoutPanel4.Size = new System.Drawing.Size(592, 934);
             tableLayoutPanel4.TabIndex = 1;
             // 
             // panel1
@@ -339,7 +234,7 @@
             panel1.Dock = System.Windows.Forms.DockStyle.Fill;
             panel1.Location = new System.Drawing.Point(4, 4);
             panel1.Name = "panel1";
-            panel1.Size = new System.Drawing.Size(684, 44);
+            panel1.Size = new System.Drawing.Size(584, 44);
             panel1.TabIndex = 0;
             // 
             // tableLayoutPanel12
@@ -359,7 +254,7 @@
             tableLayoutPanel12.Name = "tableLayoutPanel12";
             tableLayoutPanel12.RowCount = 1;
             tableLayoutPanel12.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
-            tableLayoutPanel12.Size = new System.Drawing.Size(684, 44);
+            tableLayoutPanel12.Size = new System.Drawing.Size(584, 44);
             tableLayoutPanel12.TabIndex = 3;
             // 
             // label1
@@ -368,7 +263,7 @@
             label1.Dock = System.Windows.Forms.DockStyle.Fill;
             label1.Location = new System.Drawing.Point(3, 0);
             label1.Name = "label1";
-            label1.Size = new System.Drawing.Size(130, 44);
+            label1.Size = new System.Drawing.Size(110, 44);
             label1.TabIndex = 0;
             label1.Text = "当前项目:";
             label1.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
@@ -379,9 +274,9 @@
             Btn_Stop.Dock = System.Windows.Forms.DockStyle.Fill;
             Btn_Stop.FlatStyle = System.Windows.Forms.FlatStyle.Popup;
             Btn_Stop.ForeColor = System.Drawing.Color.White;
-            Btn_Stop.Location = new System.Drawing.Point(582, 3);
+            Btn_Stop.Location = new System.Drawing.Point(497, 3);
             Btn_Stop.Name = "Btn_Stop";
-            Btn_Stop.Size = new System.Drawing.Size(99, 38);
+            Btn_Stop.Size = new System.Drawing.Size(84, 38);
             Btn_Stop.TabIndex = 2;
             Btn_Stop.Text = "停止";
             Btn_Stop.UseVisualStyleBackColor = false;
@@ -393,9 +288,9 @@
             lbl_CurrentProjectName.Dock = System.Windows.Forms.DockStyle.Fill;
             lbl_CurrentProjectName.Font = new System.Drawing.Font("微软雅黑", 9.75F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, 134);
             lbl_CurrentProjectName.ForeColor = System.Drawing.Color.FromArgb(92, 199, 214);
-            lbl_CurrentProjectName.Location = new System.Drawing.Point(139, 0);
+            lbl_CurrentProjectName.Location = new System.Drawing.Point(119, 0);
             lbl_CurrentProjectName.Name = "lbl_CurrentProjectName";
-            lbl_CurrentProjectName.Size = new System.Drawing.Size(199, 44);
+            lbl_CurrentProjectName.Size = new System.Drawing.Size(169, 44);
             lbl_CurrentProjectName.TabIndex = 1;
             lbl_CurrentProjectName.Text = "None";
             lbl_CurrentProjectName.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
@@ -406,9 +301,9 @@
             Btn_Start.Dock = System.Windows.Forms.DockStyle.Fill;
             Btn_Start.FlatStyle = System.Windows.Forms.FlatStyle.Popup;
             Btn_Start.ForeColor = System.Drawing.Color.White;
-            Btn_Start.Location = new System.Drawing.Point(480, 3);
+            Btn_Start.Location = new System.Drawing.Point(410, 3);
             Btn_Start.Name = "Btn_Start";
-            Btn_Start.Size = new System.Drawing.Size(96, 38);
+            Btn_Start.Size = new System.Drawing.Size(81, 38);
             Btn_Start.TabIndex = 2;
             Btn_Start.Text = "启动";
             Btn_Start.UseVisualStyleBackColor = false;
@@ -433,7 +328,7 @@
             tableLayoutPanel6.Name = "tableLayoutPanel6";
             tableLayoutPanel6.RowCount = 1;
             tableLayoutPanel6.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
-            tableLayoutPanel6.Size = new System.Drawing.Size(684, 114);
+            tableLayoutPanel6.Size = new System.Drawing.Size(584, 114);
             tableLayoutPanel6.TabIndex = 1;
             // 
             // panel3
@@ -443,32 +338,32 @@
             panel3.Dock = System.Windows.Forms.DockStyle.Fill;
             panel3.Location = new System.Drawing.Point(3, 3);
             panel3.Name = "panel3";
-            panel3.Size = new System.Drawing.Size(212, 108);
+            panel3.Size = new System.Drawing.Size(180, 108);
             panel3.TabIndex = 0;
             // 
             // chart1
             // 
             chart1.BackColor = System.Drawing.Color.FromArgb(18, 35, 47);
-            chartArea1.AxisX.LabelStyle.ForeColor = System.Drawing.Color.FromArgb(168, 188, 201);
-            chartArea1.AxisX.LineColor = System.Drawing.Color.FromArgb(65, 91, 108);
-            chartArea1.AxisY.LabelStyle.ForeColor = System.Drawing.Color.FromArgb(168, 188, 201);
-            chartArea1.AxisY.LineColor = System.Drawing.Color.FromArgb(65, 91, 108);
-            chartArea1.BackColor = System.Drawing.Color.FromArgb(18, 35, 47);
-            chartArea1.Name = "ChartArea1";
-            chart1.ChartAreas.Add(chartArea1);
+            chartArea2.AxisX.LabelStyle.ForeColor = System.Drawing.Color.FromArgb(168, 188, 201);
+            chartArea2.AxisX.LineColor = System.Drawing.Color.FromArgb(65, 91, 108);
+            chartArea2.AxisY.LabelStyle.ForeColor = System.Drawing.Color.FromArgb(168, 188, 201);
+            chartArea2.AxisY.LineColor = System.Drawing.Color.FromArgb(65, 91, 108);
+            chartArea2.BackColor = System.Drawing.Color.FromArgb(18, 35, 47);
+            chartArea2.Name = "ChartArea1";
+            chart1.ChartAreas.Add(chartArea2);
             chart1.Dock = System.Windows.Forms.DockStyle.Fill;
-            legend1.BackColor = System.Drawing.Color.FromArgb(18, 35, 47);
-            legend1.ForeColor = System.Drawing.Color.FromArgb(225, 235, 242);
-            legend1.Name = "Legend1";
-            chart1.Legends.Add(legend1);
+            legend2.BackColor = System.Drawing.Color.FromArgb(18, 35, 47);
+            legend2.ForeColor = System.Drawing.Color.FromArgb(225, 235, 242);
+            legend2.Name = "Legend1";
+            chart1.Legends.Add(legend2);
             chart1.Location = new System.Drawing.Point(0, 0);
             chart1.Name = "chart1";
-            series1.ChartArea = "ChartArea1";
-            series1.ChartType = System.Windows.Forms.DataVisualization.Charting.SeriesChartType.Pie;
-            series1.Legend = "Legend1";
-            series1.Name = "Series1";
-            chart1.Series.Add(series1);
-            chart1.Size = new System.Drawing.Size(212, 108);
+            series2.ChartArea = "ChartArea1";
+            series2.ChartType = System.Windows.Forms.DataVisualization.Charting.SeriesChartType.Pie;
+            series2.Legend = "Legend1";
+            series2.Name = "Series1";
+            chart1.Series.Add(series2);
+            chart1.Size = new System.Drawing.Size(180, 108);
             chart1.TabIndex = 0;
             chart1.Text = "chart1";
             // 
@@ -479,12 +374,12 @@
             tableLayoutPanel7.Controls.Add(label4, 0, 1);
             tableLayoutPanel7.Controls.Add(lbl_TotalCount, 0, 0);
             tableLayoutPanel7.Dock = System.Windows.Forms.DockStyle.Fill;
-            tableLayoutPanel7.Location = new System.Drawing.Point(221, 3);
+            tableLayoutPanel7.Location = new System.Drawing.Point(189, 3);
             tableLayoutPanel7.Name = "tableLayoutPanel7";
             tableLayoutPanel7.RowCount = 2;
             tableLayoutPanel7.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 50F));
             tableLayoutPanel7.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 50F));
-            tableLayoutPanel7.Size = new System.Drawing.Size(110, 108);
+            tableLayoutPanel7.Size = new System.Drawing.Size(93, 108);
             tableLayoutPanel7.TabIndex = 5;
             // 
             // label4
@@ -494,7 +389,7 @@
             label4.Font = new System.Drawing.Font("微软雅黑", 11F, System.Drawing.FontStyle.Bold);
             label4.Location = new System.Drawing.Point(3, 54);
             label4.Name = "label4";
-            label4.Size = new System.Drawing.Size(104, 54);
+            label4.Size = new System.Drawing.Size(87, 54);
             label4.TabIndex = 1;
             label4.Text = "检测数量";
             label4.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
@@ -507,7 +402,7 @@
             lbl_TotalCount.ForeColor = System.Drawing.Color.FromArgb(225, 235, 242);
             lbl_TotalCount.Location = new System.Drawing.Point(3, 0);
             lbl_TotalCount.Name = "lbl_TotalCount";
-            lbl_TotalCount.Size = new System.Drawing.Size(104, 54);
+            lbl_TotalCount.Size = new System.Drawing.Size(87, 54);
             lbl_TotalCount.TabIndex = 1;
             lbl_TotalCount.Text = "100";
             lbl_TotalCount.TextAlign = System.Drawing.ContentAlignment.BottomCenter;
@@ -519,12 +414,12 @@
             tableLayoutPanel8.Controls.Add(label7, 0, 1);
             tableLayoutPanel8.Controls.Add(lbl_OKCount, 0, 0);
             tableLayoutPanel8.Dock = System.Windows.Forms.DockStyle.Fill;
-            tableLayoutPanel8.Location = new System.Drawing.Point(337, 3);
+            tableLayoutPanel8.Location = new System.Drawing.Point(288, 3);
             tableLayoutPanel8.Name = "tableLayoutPanel8";
             tableLayoutPanel8.RowCount = 2;
             tableLayoutPanel8.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 50F));
             tableLayoutPanel8.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 50F));
-            tableLayoutPanel8.Size = new System.Drawing.Size(110, 108);
+            tableLayoutPanel8.Size = new System.Drawing.Size(93, 108);
             tableLayoutPanel8.TabIndex = 6;
             // 
             // label7
@@ -534,7 +429,7 @@
             label7.Font = new System.Drawing.Font("微软雅黑", 11F, System.Drawing.FontStyle.Bold);
             label7.Location = new System.Drawing.Point(3, 54);
             label7.Name = "label7";
-            label7.Size = new System.Drawing.Size(104, 54);
+            label7.Size = new System.Drawing.Size(87, 54);
             label7.TabIndex = 3;
             label7.Text = "正确作业";
             label7.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
@@ -547,7 +442,7 @@
             lbl_OKCount.ForeColor = System.Drawing.Color.FromArgb(73, 190, 137);
             lbl_OKCount.Location = new System.Drawing.Point(3, 0);
             lbl_OKCount.Name = "lbl_OKCount";
-            lbl_OKCount.Size = new System.Drawing.Size(104, 54);
+            lbl_OKCount.Size = new System.Drawing.Size(87, 54);
             lbl_OKCount.TabIndex = 2;
             lbl_OKCount.Text = "80";
             lbl_OKCount.TextAlign = System.Drawing.ContentAlignment.BottomCenter;
@@ -559,12 +454,12 @@
             tableLayoutPanel9.Controls.Add(label9, 0, 1);
             tableLayoutPanel9.Controls.Add(lbl_NGCount, 0, 0);
             tableLayoutPanel9.Dock = System.Windows.Forms.DockStyle.Fill;
-            tableLayoutPanel9.Location = new System.Drawing.Point(453, 3);
+            tableLayoutPanel9.Location = new System.Drawing.Point(387, 3);
             tableLayoutPanel9.Name = "tableLayoutPanel9";
             tableLayoutPanel9.RowCount = 2;
             tableLayoutPanel9.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 50F));
             tableLayoutPanel9.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 50F));
-            tableLayoutPanel9.Size = new System.Drawing.Size(110, 108);
+            tableLayoutPanel9.Size = new System.Drawing.Size(93, 108);
             tableLayoutPanel9.TabIndex = 7;
             // 
             // label9
@@ -574,7 +469,7 @@
             label9.Font = new System.Drawing.Font("微软雅黑", 11F, System.Drawing.FontStyle.Bold);
             label9.Location = new System.Drawing.Point(3, 54);
             label9.Name = "label9";
-            label9.Size = new System.Drawing.Size(104, 54);
+            label9.Size = new System.Drawing.Size(87, 54);
             label9.TabIndex = 3;
             label9.Text = "错误作业";
             label9.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
@@ -587,7 +482,7 @@
             lbl_NGCount.ForeColor = System.Drawing.Color.FromArgb(239, 91, 91);
             lbl_NGCount.Location = new System.Drawing.Point(3, 0);
             lbl_NGCount.Name = "lbl_NGCount";
-            lbl_NGCount.Size = new System.Drawing.Size(104, 54);
+            lbl_NGCount.Size = new System.Drawing.Size(87, 54);
             lbl_NGCount.TabIndex = 2;
             lbl_NGCount.Text = "15";
             lbl_NGCount.TextAlign = System.Drawing.ContentAlignment.BottomCenter;
@@ -599,12 +494,12 @@
             tableLayoutPanel10.Controls.Add(label11, 0, 1);
             tableLayoutPanel10.Controls.Add(lbl_ErrorCount, 0, 0);
             tableLayoutPanel10.Dock = System.Windows.Forms.DockStyle.Fill;
-            tableLayoutPanel10.Location = new System.Drawing.Point(569, 3);
+            tableLayoutPanel10.Location = new System.Drawing.Point(486, 3);
             tableLayoutPanel10.Name = "tableLayoutPanel10";
             tableLayoutPanel10.RowCount = 2;
             tableLayoutPanel10.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 50F));
             tableLayoutPanel10.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 50F));
-            tableLayoutPanel10.Size = new System.Drawing.Size(112, 108);
+            tableLayoutPanel10.Size = new System.Drawing.Size(95, 108);
             tableLayoutPanel10.TabIndex = 8;
             // 
             // label11
@@ -614,7 +509,7 @@
             label11.Font = new System.Drawing.Font("微软雅黑", 11F, System.Drawing.FontStyle.Bold);
             label11.Location = new System.Drawing.Point(3, 54);
             label11.Name = "label11";
-            label11.Size = new System.Drawing.Size(106, 54);
+            label11.Size = new System.Drawing.Size(89, 54);
             label11.TabIndex = 3;
             label11.Text = "检测异常";
             label11.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
@@ -627,7 +522,7 @@
             lbl_ErrorCount.ForeColor = System.Drawing.Color.FromArgb(232, 178, 72);
             lbl_ErrorCount.Location = new System.Drawing.Point(3, 0);
             lbl_ErrorCount.Name = "lbl_ErrorCount";
-            lbl_ErrorCount.Size = new System.Drawing.Size(106, 54);
+            lbl_ErrorCount.Size = new System.Drawing.Size(89, 54);
             lbl_ErrorCount.TabIndex = 2;
             lbl_ErrorCount.Text = "5";
             lbl_ErrorCount.TextAlign = System.Drawing.ContentAlignment.BottomCenter;
@@ -639,7 +534,7 @@
             panel2.Dock = System.Windows.Forms.DockStyle.Fill;
             panel2.Location = new System.Drawing.Point(4, 176);
             panel2.Name = "panel2";
-            panel2.Size = new System.Drawing.Size(684, 41);
+            panel2.Size = new System.Drawing.Size(584, 44);
             panel2.TabIndex = 2;
             // 
             // tableLayoutPanel11
@@ -654,7 +549,7 @@
             tableLayoutPanel11.Name = "tableLayoutPanel11";
             tableLayoutPanel11.RowCount = 1;
             tableLayoutPanel11.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 50F));
-            tableLayoutPanel11.Size = new System.Drawing.Size(684, 41);
+            tableLayoutPanel11.Size = new System.Drawing.Size(584, 44);
             tableLayoutPanel11.TabIndex = 2;
             // 
             // Chk_UseInsp
@@ -663,7 +558,7 @@
             Chk_UseInsp.Dock = System.Windows.Forms.DockStyle.Fill;
             Chk_UseInsp.Location = new System.Drawing.Point(3, 3);
             Chk_UseInsp.Name = "Chk_UseInsp";
-            Chk_UseInsp.Size = new System.Drawing.Size(183, 35);
+            Chk_UseInsp.Size = new System.Drawing.Size(155, 38);
             Chk_UseInsp.TabIndex = 0;
             Chk_UseInsp.Text = "是否启用识别";
             Chk_UseInsp.UseVisualStyleBackColor = true;
@@ -675,9 +570,9 @@
             lbl_ActionName.Dock = System.Windows.Forms.DockStyle.Fill;
             lbl_ActionName.Font = new System.Drawing.Font("微软雅黑", 9.75F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, 134);
             lbl_ActionName.ForeColor = System.Drawing.Color.FromArgb(225, 235, 242);
-            lbl_ActionName.Location = new System.Drawing.Point(192, 0);
+            lbl_ActionName.Location = new System.Drawing.Point(164, 0);
             lbl_ActionName.Name = "lbl_ActionName";
-            lbl_ActionName.Size = new System.Drawing.Size(489, 41);
+            lbl_ActionName.Size = new System.Drawing.Size(417, 44);
             lbl_ActionName.TabIndex = 1;
             lbl_ActionName.Text = "None";
             lbl_ActionName.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
@@ -687,10 +582,10 @@
             tabControl1.Controls.Add(tabPage1);
             tabControl1.Controls.Add(tabPage2);
             tabControl1.Dock = System.Windows.Forms.DockStyle.Fill;
-            tabControl1.Location = new System.Drawing.Point(4, 224);
+            tabControl1.Location = new System.Drawing.Point(4, 227);
             tabControl1.Name = "tabControl1";
             tabControl1.SelectedIndex = 0;
-            tabControl1.Size = new System.Drawing.Size(684, 664);
+            tabControl1.Size = new System.Drawing.Size(584, 703);
             tabControl1.TabIndex = 3;
             // 
             // tabPage1
@@ -700,7 +595,7 @@
             tabPage1.Location = new System.Drawing.Point(4, 26);
             tabPage1.Name = "tabPage1";
             tabPage1.Padding = new System.Windows.Forms.Padding(3);
-            tabPage1.Size = new System.Drawing.Size(676, 634);
+            tabPage1.Size = new System.Drawing.Size(576, 673);
             tabPage1.TabIndex = 0;
             tabPage1.Text = "当前检测行为序列";
             // 
@@ -716,7 +611,7 @@
             listView1.Location = new System.Drawing.Point(3, 3);
             listView1.MultiSelect = false;
             listView1.Name = "listView1";
-            listView1.Size = new System.Drawing.Size(670, 628);
+            listView1.Size = new System.Drawing.Size(570, 667);
             listView1.TabIndex = 1;
             listView1.UseCompatibleStateImageBehavior = false;
             listView1.View = System.Windows.Forms.View.Details;
@@ -745,9 +640,9 @@
             // 
             columnSopStatus.Text = "工件A";
             columnSopStatus.Width = 100;
-            //
+            // 
             // columnSopStatusB
-            //
+            // 
             columnSopStatusB.Text = "工件B";
             columnSopStatusB.Width = 100;
             // 
@@ -759,7 +654,7 @@
             tabPage2.Location = new System.Drawing.Point(4, 26);
             tabPage2.Name = "tabPage2";
             tabPage2.Padding = new System.Windows.Forms.Padding(3);
-            tabPage2.Size = new System.Drawing.Size(676, 612);
+            tabPage2.Size = new System.Drawing.Size(576, 673);
             tabPage2.TabIndex = 1;
             tabPage2.Text = "检测日志";
             // 
@@ -772,7 +667,7 @@
             txt_Log.Multiline = true;
             txt_Log.Name = "txt_Log";
             txt_Log.ScrollBars = System.Windows.Forms.ScrollBars.Vertical;
-            txt_Log.Size = new System.Drawing.Size(668, 604);
+            txt_Log.Size = new System.Drawing.Size(568, 665);
             txt_Log.TabIndex = 1;
             // 
             // statusStrip1
@@ -780,9 +675,9 @@
             statusStrip1.BackColor = System.Drawing.Color.FromArgb(18, 35, 47);
             statusStrip1.ForeColor = System.Drawing.Color.FromArgb(225, 235, 242);
             statusStrip1.Items.AddRange(new System.Windows.Forms.ToolStripItem[] { Ts_Camera });
-            statusStrip1.Location = new System.Drawing.Point(1, 979);
+            statusStrip1.Location = new System.Drawing.Point(1, 952);
             statusStrip1.Name = "statusStrip1";
-            statusStrip1.Size = new System.Drawing.Size(1922, 21);
+            statusStrip1.Size = new System.Drawing.Size(1922, 20);
             statusStrip1.TabIndex = 1;
             statusStrip1.Text = "statusStrip1";
             // 
@@ -790,8 +685,51 @@
             // 
             Ts_Camera.BackColor = System.Drawing.Color.Red;
             Ts_Camera.Name = "Ts_Camera";
-            Ts_Camera.Size = new System.Drawing.Size(68, 16);
+            Ts_Camera.Size = new System.Drawing.Size(68, 15);
             Ts_Camera.Text = "相机未连接";
+            // 
+            // menuStrip1
+            // 
+            menuStrip1.BackColor = System.Drawing.Color.FromArgb(14, 37, 51);
+            menuStrip1.Font = new System.Drawing.Font("Microsoft YaHei UI", 10F);
+            menuStrip1.Items.AddRange(new System.Windows.Forms.ToolStripItem[] { 项目管理ToolStripMenuItem, 行为编辑ToolStripMenuItem, 数据统计ToolStripMenuItem, 参数设置ToolStripMenuItem });
+            menuStrip1.Location = new System.Drawing.Point(0, 0);
+            menuStrip1.Name = "menuStrip1";
+            menuStrip1.Size = new System.Drawing.Size(1924, 28);
+            menuStrip1.TabIndex = 1;
+            menuStrip1.Text = "menuStrip1";
+            // 
+            // 项目管理ToolStripMenuItem
+            // 
+            项目管理ToolStripMenuItem.ForeColor = System.Drawing.Color.White;
+            项目管理ToolStripMenuItem.Name = "项目管理ToolStripMenuItem";
+            项目管理ToolStripMenuItem.Size = new System.Drawing.Size(77, 24);
+            项目管理ToolStripMenuItem.Text = "项目管理";
+            项目管理ToolStripMenuItem.Click += 项目管理ToolStripMenuItem_Click;
+            // 
+            // 行为编辑ToolStripMenuItem
+            // 
+            行为编辑ToolStripMenuItem.ForeColor = System.Drawing.Color.White;
+            行为编辑ToolStripMenuItem.Name = "行为编辑ToolStripMenuItem";
+            行为编辑ToolStripMenuItem.Size = new System.Drawing.Size(77, 24);
+            行为编辑ToolStripMenuItem.Text = "行为编辑";
+            行为编辑ToolStripMenuItem.Click += 行为编辑ToolStripMenuItem_Click;
+            // 
+            // 数据统计ToolStripMenuItem
+            // 
+            数据统计ToolStripMenuItem.ForeColor = System.Drawing.Color.White;
+            数据统计ToolStripMenuItem.Name = "数据统计ToolStripMenuItem";
+            数据统计ToolStripMenuItem.Size = new System.Drawing.Size(77, 24);
+            数据统计ToolStripMenuItem.Text = "数据统计";
+            数据统计ToolStripMenuItem.Click += 数据统计ToolStripMenuItem_Click;
+            // 
+            // 参数设置ToolStripMenuItem
+            // 
+            参数设置ToolStripMenuItem.ForeColor = System.Drawing.Color.White;
+            参数设置ToolStripMenuItem.Name = "参数设置ToolStripMenuItem";
+            参数设置ToolStripMenuItem.Size = new System.Drawing.Size(77, 24);
+            参数设置ToolStripMenuItem.Text = "参数设置";
+            参数设置ToolStripMenuItem.Click += 参数设置ToolStripMenuItem_Click;
             // 
             // FrmMain
             // 
@@ -800,17 +738,18 @@
             BackColor = System.Drawing.Color.FromArgb(10, 22, 31);
             ClientSize = new System.Drawing.Size(1924, 1001);
             Controls.Add(tableLayoutPanel1);
+            Controls.Add(menuStrip1);
             Font = new System.Drawing.Font("Microsoft YaHei UI", 9F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, 134);
             ForeColor = System.Drawing.Color.FromArgb(225, 235, 242);
+            MainMenuStrip = menuStrip1;
             Margin = new System.Windows.Forms.Padding(4);
             Name = "FrmMain";
             StartPosition = System.Windows.Forms.FormStartPosition.CenterScreen;
-            Text = "SOP防错";
+            Text = "SOP防错AI智能体";
             WindowState = System.Windows.Forms.FormWindowState.Maximized;
             tableLayoutPanel1.ResumeLayout(false);
             tableLayoutPanel1.PerformLayout();
             tableLayoutPanel2.ResumeLayout(false);
-            tableLayoutPanel5.ResumeLayout(false);
             tableLayoutPanel3.ResumeLayout(false);
             ((System.ComponentModel.ISupportInitialize)pictureBox1).EndInit();
             ((System.ComponentModel.ISupportInitialize)pictureBox2).EndInit();
@@ -840,7 +779,10 @@
             tabPage2.PerformLayout();
             statusStrip1.ResumeLayout(false);
             statusStrip1.PerformLayout();
+            menuStrip1.ResumeLayout(false);
+            menuStrip1.PerformLayout();
             ResumeLayout(false);
+            PerformLayout();
 
         }
 
@@ -850,11 +792,6 @@
         private System.Windows.Forms.TableLayoutPanel tableLayoutPanel2;
         private System.Windows.Forms.TableLayoutPanel tableLayoutPanel3;
         private System.Windows.Forms.TableLayoutPanel tableLayoutPanel4;
-        private System.Windows.Forms.TableLayoutPanel tableLayoutPanel5;
-        private System.Windows.Forms.Button Btn_ActionEdit;
-        private System.Windows.Forms.Button Btn_Data;
-        private System.Windows.Forms.Button BtnConfig;
-        private System.Windows.Forms.Button Btn_ProjectManage;
         private System.Windows.Forms.PictureBox pictureBox1;
         private System.Windows.Forms.TextBox txt_Log;
         private System.Windows.Forms.Panel panel1;
@@ -888,7 +825,6 @@
         private System.Windows.Forms.Label label4;
         private System.Windows.Forms.StatusStrip statusStrip1;
         private System.Windows.Forms.ToolStripStatusLabel Ts_Camera;
-        private System.Windows.Forms.Label label3;
         private System.Windows.Forms.TableLayoutPanel tableLayoutPanel7;
         private System.Windows.Forms.TableLayoutPanel tableLayoutPanel8;
         private System.Windows.Forms.TableLayoutPanel tableLayoutPanel9;
@@ -898,6 +834,11 @@
         private System.Windows.Forms.PictureBox pictureBox2;
         private System.Windows.Forms.PictureBox pictureBox3;
         private System.Windows.Forms.PictureBox pictureBox4;
+        private System.Windows.Forms.MenuStrip menuStrip1;
+        private System.Windows.Forms.ToolStripMenuItem 项目管理ToolStripMenuItem;
+        private System.Windows.Forms.ToolStripMenuItem 行为编辑ToolStripMenuItem;
+        private System.Windows.Forms.ToolStripMenuItem 数据统计ToolStripMenuItem;
+        private System.Windows.Forms.ToolStripMenuItem 参数设置ToolStripMenuItem;
     }
 }
 
