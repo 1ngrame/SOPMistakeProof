@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Drawing;
+using System.Drawing.Imaging;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
 using SOPMistakeProofing.Common.Models;
@@ -17,12 +19,14 @@ namespace SOPMistakeProofing.Core.Camera.Services
     {
         private const uint NetDvrSystemHeader = 1;
         private const uint NetDvrStreamData = 2;
+        private const uint Stream3Gpp = 2;
         private const long SampleIntervalTicks = TimeSpan.TicksPerMillisecond;
 
         private static readonly object SdkSync = new object();
         private static int _sdkReferenceCount;
         private readonly object _playerSync = new object();
         private readonly object _overlaySync = new object();
+        private readonly object _latestFrameSync = new object();
         private readonly ManualResetEventSlim _playerReady = new ManualResetEventSlim(false);
         private readonly HikvisionNetSdkNative.RealDataCallback _realDataCallback;
         private readonly HikvisionPlayCtrlNative.DecodeCallback _decodeCallback;
@@ -33,6 +37,9 @@ namespace SOPMistakeProofing.Core.Camera.Services
         private int _userId = -1;
         private int _realHandle = -1;
         private int _playPort = -1;
+        private int _channel;
+        private string _recordingFilePath = string.Empty;
+        private byte[] _latestDecodedFrame;
         private long _lastSampleTicks;
         private IntPtr _playWindowHandle;
         private IntPtr _renderWindowHandle;
@@ -58,6 +65,14 @@ namespace SOPMistakeProofing.Core.Camera.Services
 
         public bool IsPreviewing { get { return _realHandle >= 0 && _playPort >= 0; } }
 
+        public bool IsRecording { get { return !string.IsNullOrWhiteSpace(_recordingFilePath); } }
+
+        public string RecordingFilePath { get { return _recordingFilePath; } }
+
+        public int LastFrameWidth { get; private set; }
+
+        public int LastFrameHeight { get; private set; }
+
         /// <summary>
         /// 初始化SDK、登录设备、启动码流回调，并等待PlayCtrl成功渲染到目标窗口。
         /// </summary>
@@ -69,10 +84,17 @@ namespace SOPMistakeProofing.Core.Camera.Services
             EnsureSdkInitialized();
 
             _playWindowHandle = playWindowHandle;
+            _channel = configuration.Channel;
             CreateRenderWindow();
             _playerStartupException = null;
             _playerReady.Reset();
             Interlocked.Exchange(ref _lastSampleTicks, 0);
+            lock (_latestFrameSync)
+            {
+                _latestDecodedFrame = null;
+                LastFrameWidth = 0;
+                LastFrameHeight = 0;
+            }
 
             var deviceInfo = CreateDeviceInfo();
             _userId = HikvisionNetSdkNative.NET_DVR_Login_V30(
@@ -143,10 +165,73 @@ namespace SOPMistakeProofing.Core.Camera.Services
         }
 
         /// <summary>
+        /// 抓取 PlayCtrl 最新解码画面并保存为 BMP 文件，兼容码流回调预览模式。
+        /// </summary>
+        public string CaptureSnapshot(string filePath)
+        {
+            ThrowIfDisposed();
+            EnsurePreviewIsRunning();
+            EnsureOutputDirectory(filePath);
+
+            byte[] frameData;
+            int width;
+            int height;
+            lock (_latestFrameSync)
+            {
+                if (_latestDecodedFrame == null || LastFrameWidth <= 0 || LastFrameHeight <= 0)
+                {
+                    throw new InvalidOperationException("尚未收到可抓拍的解码画面。");
+                }
+
+                frameData = (byte[])_latestDecodedFrame.Clone();
+                width = LastFrameWidth;
+                height = LastFrameHeight;
+            }
+
+            using (var bitmap = ConvertYv12ToBitmap(frameData, width, height))
+            {
+                bitmap.Save(filePath, ImageFormat.Bmp);
+            }
+
+            return filePath;
+        }
+
+        /// <summary>
+        /// 开始把当前预览的原始压缩码流保存到本地 MP4 文件，不执行二次编码。
+        /// </summary>
+        public void StartRecording(string filePath)
+        {
+            ThrowIfDisposed();
+            EnsurePreviewIsRunning();
+            if (IsRecording)
+            {
+                throw new InvalidOperationException("当前相机已经在录像。");
+            }
+
+            EnsureOutputDirectory(filePath);
+            HikvisionNetSdkNative.NET_DVR_MakeKeyFrame(_userId, _channel);
+            if (!HikvisionNetSdkNative.NET_DVR_SaveRealData_V30(_realHandle, Stream3Gpp, filePath))
+            {
+                throw CreateSdkException("开始保存标准 MP4 录像失败");
+            }
+
+            _recordingFilePath = filePath;
+        }
+
+        /// <summary>
+        /// 停止当前录像并完成文件封装，返回刚刚保存的本地文件路径。
+        /// </summary>
+        public string StopRecording()
+        {
+            return StopRecordingCore(true);
+        }
+
+        /// <summary>
         /// 停止码流并注销设备；按需保留PlayCtrl渲染窗口中的最后一帧。
         /// </summary>
         public void StopPreview(bool preserveLastFrame = false)
         {
+            StopRecordingCore(false);
             if (_realHandle >= 0)
             {
                 HikvisionNetSdkNative.NET_DVR_StopRealPlay(_realHandle);
@@ -338,6 +423,12 @@ namespace SOPMistakeProofing.Core.Camera.Services
 
             var frameData = new byte[expectedSize];
             Marshal.Copy(buffer, frameData, 0, expectedSize);
+            lock (_latestFrameSync)
+            {
+                _latestDecodedFrame = frameData;
+                LastFrameWidth = frameInfo.Width;
+                LastFrameHeight = frameInfo.Height;
+            }
             var handler = FrameSampled;
             if (handler != null)
             {
@@ -524,6 +615,119 @@ namespace SOPMistakeProofing.Core.Camera.Services
             HikvisionPlayCtrlNative.PlayM4_Stop(port);
             HikvisionPlayCtrlNative.PlayM4_CloseStream(port);
             HikvisionPlayCtrlNative.PlayM4_FreePort(port);
+        }
+
+        /// <summary>
+        /// 停止录像的公共实现；资源清理阶段可选择忽略 SDK 失败以继续释放相机句柄。
+        /// </summary>
+        private string StopRecordingCore(bool throwOnFailure)
+        {
+            if (!IsRecording)
+            {
+                return string.Empty;
+            }
+
+            var filePath = _recordingFilePath;
+            _recordingFilePath = string.Empty;
+            var succeeded = _realHandle >= 0 && HikvisionNetSdkNative.NET_DVR_StopSaveRealData(_realHandle);
+            if (!succeeded && throwOnFailure)
+            {
+                throw CreateSdkException("停止并封装录像失败");
+            }
+
+            return filePath;
+        }
+
+        /// <summary>
+        /// 检查实时预览句柄，防止在相机尚未连接时调用抓拍或录像接口。
+        /// </summary>
+        private void EnsurePreviewIsRunning()
+        {
+            if (_realHandle < 0)
+            {
+                throw new InvalidOperationException("相机尚未开始实时预览。");
+            }
+        }
+
+        /// <summary>
+        /// 校验输出文件名并创建所属目录，确保原生 SDK 可以直接写入文件。
+        /// </summary>
+        private static void EnsureOutputDirectory(string filePath)
+        {
+            if (string.IsNullOrWhiteSpace(filePath))
+            {
+                throw new ArgumentException("输出文件路径不能为空。", "filePath");
+            }
+
+            var directory = Path.GetDirectoryName(filePath);
+            if (!string.IsNullOrWhiteSpace(directory))
+            {
+                Directory.CreateDirectory(directory);
+            }
+        }
+
+        /// <summary>
+        /// 将 PlayCtrl 输出的 YV12 帧转换为 24 位 BGR 位图，供按需抓拍保存。
+        /// </summary>
+        private static Bitmap ConvertYv12ToBitmap(byte[] yv12, int width, int height)
+        {
+            var expectedSize = width * height * 3 / 2;
+            if (yv12 == null || width <= 0 || height <= 0 || yv12.Length < expectedSize)
+            {
+                throw new ArgumentException("YV12 图像数据或尺寸无效。", "yv12");
+            }
+
+            var bitmap = new Bitmap(width, height, PixelFormat.Format24bppRgb);
+            var rectangle = new Rectangle(0, 0, width, height);
+            var bitmapData = bitmap.LockBits(rectangle, ImageLockMode.WriteOnly, PixelFormat.Format24bppRgb);
+            try
+            {
+                var yPlaneSize = width * height;
+                var chromaWidth = width / 2;
+                var vPlaneOffset = yPlaneSize;
+                var uPlaneOffset = yPlaneSize + yPlaneSize / 4;
+                var row = new byte[width * 3];
+                for (var y = 0; y < height; y++)
+                {
+                    for (var x = 0; x < width; x++)
+                    {
+                        var yValue = yv12[y * width + x] - 16;
+                        var chromaIndex = (y / 2) * chromaWidth + x / 2;
+                        var vValue = yv12[vPlaneOffset + chromaIndex] - 128;
+                        var uValue = yv12[uPlaneOffset + chromaIndex] - 128;
+                        var luminance = Math.Max(0, yValue);
+                        var red = ClampColor((298 * luminance + 409 * vValue + 128) >> 8);
+                        var green = ClampColor((298 * luminance - 100 * uValue - 208 * vValue + 128) >> 8);
+                        var blue = ClampColor((298 * luminance + 516 * uValue + 128) >> 8);
+                        var pixelOffset = x * 3;
+                        row[pixelOffset] = blue;
+                        row[pixelOffset + 1] = green;
+                        row[pixelOffset + 2] = red;
+                    }
+
+                    var destination = bitmapData.Stride >= 0
+                        ? IntPtr.Add(bitmapData.Scan0, y * bitmapData.Stride)
+                        : IntPtr.Add(bitmapData.Scan0, (height - 1 - y) * -bitmapData.Stride);
+                    Marshal.Copy(row, 0, destination, row.Length);
+                }
+            }
+            catch
+            {
+                bitmap.UnlockBits(bitmapData);
+                bitmap.Dispose();
+                throw;
+            }
+
+            bitmap.UnlockBits(bitmapData);
+            return bitmap;
+        }
+
+        /// <summary>
+        /// 将 YUV 转换结果限制到 8 位颜色通道范围。
+        /// </summary>
+        private static byte ClampColor(int value)
+        {
+            return (byte)Math.Max(0, Math.Min(255, value));
         }
 
         /// <summary>

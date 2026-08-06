@@ -47,6 +47,8 @@
             Btn_Start = new System.Windows.Forms.Button();
             Btn_TestWorkpieceAStart = new System.Windows.Forms.Button();
             Btn_TestWorkpieceAEnd = new System.Windows.Forms.Button();
+            Btn_CaptureSnapshot = new System.Windows.Forms.Button();
+            Btn_RecordVideo = new System.Windows.Forms.Button();
             tableLayoutPanel6 = new System.Windows.Forms.TableLayoutPanel();
             panel3 = new System.Windows.Forms.Panel();
             chart1 = new System.Windows.Forms.DataVisualization.Charting.Chart();
@@ -241,19 +243,23 @@
             // 
             // tableLayoutPanel12
             // 
-            tableLayoutPanel12.ColumnCount = 6;
-            tableLayoutPanel12.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 16F));
-            tableLayoutPanel12.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 24F));
-            tableLayoutPanel12.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 15F));
-            tableLayoutPanel12.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 15F));
-            tableLayoutPanel12.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 15F));
-            tableLayoutPanel12.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 15F));
+            tableLayoutPanel12.ColumnCount = 8;
+            tableLayoutPanel12.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 11F));
+            tableLayoutPanel12.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 19F));
+            tableLayoutPanel12.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 11.66667F));
+            tableLayoutPanel12.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 11.66667F));
+            tableLayoutPanel12.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 11.66667F));
+            tableLayoutPanel12.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 11.66667F));
+            tableLayoutPanel12.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 11.66667F));
+            tableLayoutPanel12.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 11.66667F));
             tableLayoutPanel12.Controls.Add(label1, 0, 0);
-            tableLayoutPanel12.Controls.Add(Btn_Stop, 5, 0);
+            tableLayoutPanel12.Controls.Add(Btn_Stop, 7, 0);
             tableLayoutPanel12.Controls.Add(lbl_CurrentProjectName, 1, 0);
             tableLayoutPanel12.Controls.Add(Btn_TestWorkpieceAStart, 2, 0);
             tableLayoutPanel12.Controls.Add(Btn_TestWorkpieceAEnd, 3, 0);
-            tableLayoutPanel12.Controls.Add(Btn_Start, 4, 0);
+            tableLayoutPanel12.Controls.Add(Btn_CaptureSnapshot, 4, 0);
+            tableLayoutPanel12.Controls.Add(Btn_RecordVideo, 5, 0);
+            tableLayoutPanel12.Controls.Add(Btn_Start, 6, 0);
             tableLayoutPanel12.Dock = System.Windows.Forms.DockStyle.Fill;
             tableLayoutPanel12.Location = new System.Drawing.Point(0, 0);
             tableLayoutPanel12.Name = "tableLayoutPanel12";
@@ -270,7 +276,7 @@
             label1.Name = "label1";
             label1.Size = new System.Drawing.Size(87, 44);
             label1.TabIndex = 0;
-            label1.Text = "当前项目:";
+            label1.Text = "项目:";
             label1.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
             // 
             // Btn_Stop
@@ -326,7 +332,7 @@
             Btn_TestWorkpieceAStart.Name = "Btn_TestWorkpieceAStart";
             Btn_TestWorkpieceAStart.Size = new System.Drawing.Size(81, 38);
             Btn_TestWorkpieceAStart.TabIndex = 3;
-            Btn_TestWorkpieceAStart.Text = "工件A开始";
+            Btn_TestWorkpieceAStart.Text = "A开始";
             Btn_TestWorkpieceAStart.UseVisualStyleBackColor = false;
             Btn_TestWorkpieceAStart.Click += Btn_TestWorkpieceAStart_Click;
             //
@@ -341,9 +347,39 @@
             Btn_TestWorkpieceAEnd.Name = "Btn_TestWorkpieceAEnd";
             Btn_TestWorkpieceAEnd.Size = new System.Drawing.Size(81, 38);
             Btn_TestWorkpieceAEnd.TabIndex = 4;
-            Btn_TestWorkpieceAEnd.Text = "工件A结束";
+            Btn_TestWorkpieceAEnd.Text = "A结束";
             Btn_TestWorkpieceAEnd.UseVisualStyleBackColor = false;
             Btn_TestWorkpieceAEnd.Click += Btn_TestWorkpieceAEnd_Click;
+            //
+            // Btn_CaptureSnapshot
+            //
+            Btn_CaptureSnapshot.BackColor = System.Drawing.Color.FromArgb(35, 106, 140);
+            Btn_CaptureSnapshot.Dock = System.Windows.Forms.DockStyle.Fill;
+            Btn_CaptureSnapshot.Enabled = false;
+            Btn_CaptureSnapshot.FlatStyle = System.Windows.Forms.FlatStyle.Popup;
+            Btn_CaptureSnapshot.ForeColor = System.Drawing.Color.White;
+            Btn_CaptureSnapshot.Location = new System.Drawing.Point(313, 3);
+            Btn_CaptureSnapshot.Name = "Btn_CaptureSnapshot";
+            Btn_CaptureSnapshot.Size = new System.Drawing.Size(62, 38);
+            Btn_CaptureSnapshot.TabIndex = 5;
+            Btn_CaptureSnapshot.Text = "抓拍";
+            Btn_CaptureSnapshot.UseVisualStyleBackColor = false;
+            Btn_CaptureSnapshot.Click += Btn_CaptureSnapshot_Click;
+            //
+            // Btn_RecordVideo
+            //
+            Btn_RecordVideo.BackColor = System.Drawing.Color.FromArgb(126, 87, 194);
+            Btn_RecordVideo.Dock = System.Windows.Forms.DockStyle.Fill;
+            Btn_RecordVideo.Enabled = false;
+            Btn_RecordVideo.FlatStyle = System.Windows.Forms.FlatStyle.Popup;
+            Btn_RecordVideo.ForeColor = System.Drawing.Color.White;
+            Btn_RecordVideo.Location = new System.Drawing.Point(381, 3);
+            Btn_RecordVideo.Name = "Btn_RecordVideo";
+            Btn_RecordVideo.Size = new System.Drawing.Size(62, 38);
+            Btn_RecordVideo.TabIndex = 6;
+            Btn_RecordVideo.Text = "开始录像";
+            Btn_RecordVideo.UseVisualStyleBackColor = false;
+            Btn_RecordVideo.Click += Btn_RecordVideo_Click;
             //
             // tableLayoutPanel6
             // 
@@ -837,6 +873,8 @@
         private System.Windows.Forms.Button Btn_Start;
         private System.Windows.Forms.Button Btn_TestWorkpieceAStart;
         private System.Windows.Forms.Button Btn_TestWorkpieceAEnd;
+        private System.Windows.Forms.Button Btn_CaptureSnapshot;
+        private System.Windows.Forms.Button Btn_RecordVideo;
         private System.Windows.Forms.TableLayoutPanel tableLayoutPanel6;
         private System.Windows.Forms.Panel panel2;
         private System.Windows.Forms.TabControl tabControl1;

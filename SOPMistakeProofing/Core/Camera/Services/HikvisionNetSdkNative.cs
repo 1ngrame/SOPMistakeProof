@@ -175,6 +175,21 @@ namespace SOPMistakeProofing.Core.Camera.Services
         [return: MarshalAs(UnmanagedType.Bool)]
         internal static extern bool NET_DVR_StopRealPlay(int realHandle);
 
+        /// <summary>请求设备立即产生指定通道的关键帧，便于录像文件从完整画面开始。</summary>
+        [DllImport("HCNetSDK.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static extern bool NET_DVR_MakeKeyFrame(int userId, int channel);
+
+        /// <summary>按指定封装格式把实时预览码流保存到本地文件。</summary>
+        [DllImport("HCNetSDK.dll", CharSet = CharSet.Ansi)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static extern bool NET_DVR_SaveRealData_V30(int realHandle, uint streamType, string fileName);
+
+        /// <summary>停止保存实时码流并完成录像文件封装。</summary>
+        [DllImport("HCNetSDK.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static extern bool NET_DVR_StopSaveRealData(int realHandle);
+
         /// <summary>获取当前线程最近一次 SDK 错误码。</summary>
         [DllImport("HCNetSDK.dll")]
         internal static extern uint NET_DVR_GetLastError();

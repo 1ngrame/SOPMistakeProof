@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -419,6 +420,7 @@ namespace SOPMistakeProofing
                 AppendLog(string.Format("多相机预览已启动：{0}，等待对应工件开始信号后执行抽帧推理。",
                     string.Join("、", runningWorkpieces.Select(item => "工件" + item))));
                 UpdateMultiCameraStatusText();
+                UpdateMediaButtonState();
             }
             catch (Exception exception)
             {
@@ -439,6 +441,168 @@ namespace SOPMistakeProofing
             RuntimeContextService.UpdateCurrentCameraState(state => state.IsConnected = false);
             RuntimeContextService.StopDetection();
             AppendLog("多相机实时预览和检测已停止。");
+        }
+
+        /// <summary>
+        /// 将所有已连接相机的当前原始画面分别抓拍为 BMP 文件。
+        /// </summary>
+        private void Btn_CaptureSnapshot_Click(object sender, EventArgs e)
+        {
+            var connectedIndexes = GetConnectedCameraIndexes();
+            if (connectedIndexes.Count == 0)
+            {
+                MessageBox.Show(this, "当前没有正在预览的相机。", "抓拍", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            var directory = CreateMediaDirectory("Snapshots");
+            var timestamp = DateTime.Now.ToString("yyyyMMdd_HHmmss_fff");
+            var savedFiles = new List<string>();
+            var errors = new List<string>();
+            foreach (var cameraIndex in connectedIndexes)
+            {
+                var filePath = Path.Combine(directory, string.Format("{0}_CAM{1}.bmp", timestamp, cameraIndex));
+                try
+                {
+                    savedFiles.Add(_multiCameraPreviews[cameraIndex].CaptureSnapshot(filePath));
+                }
+                catch (Exception exception)
+                {
+                    errors.Add(string.Format("CAM{0}: {1}", cameraIndex, exception.Message));
+                }
+            }
+
+            if (savedFiles.Count > 0)
+            {
+                AppendLog(string.Format("抓拍完成：{0} 张，目录：{1}", savedFiles.Count, directory));
+            }
+            if (errors.Count > 0)
+            {
+                AppendLog("部分相机抓拍失败：" + string.Join("；", errors));
+            }
+
+            var message = savedFiles.Count > 0
+                ? string.Format("已保存 {0} 张图像到：{1}", savedFiles.Count, directory)
+                : "抓拍失败：" + string.Join(Environment.NewLine, errors);
+            MessageBox.Show(this, message, "抓拍", MessageBoxButtons.OK,
+                savedFiles.Count > 0 ? MessageBoxIcon.Information : MessageBoxIcon.Error);
+        }
+
+        /// <summary>
+        /// 在所有已连接相机之间统一切换开始录像和停止录像状态。
+        /// </summary>
+        private void Btn_RecordVideo_Click(object sender, EventArgs e)
+        {
+            if (_multiCameraPreviews.Values.Any(preview => preview.IsRecording))
+            {
+                StopAllCameraRecordings(true);
+                UpdateMediaButtonState();
+                return;
+            }
+
+            var connectedIndexes = GetConnectedCameraIndexes();
+            if (connectedIndexes.Count == 0)
+            {
+                MessageBox.Show(this, "当前没有正在预览的相机。", "录像", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            var directory = CreateMediaDirectory("Recordings");
+            var timestamp = DateTime.Now.ToString("yyyyMMdd_HHmmss");
+            var startedIndexes = new List<int>();
+            try
+            {
+                foreach (var cameraIndex in connectedIndexes)
+                {
+                    var filePath = Path.Combine(directory, string.Format("{0}_CAM{1}.mp4", timestamp, cameraIndex));
+                    _multiCameraPreviews[cameraIndex].StartRecording(filePath);
+                    startedIndexes.Add(cameraIndex);
+                }
+
+                AppendLog(string.Format("录像已开始：{0} 路相机，目录：{1}", startedIndexes.Count, directory));
+            }
+            catch (Exception exception)
+            {
+                foreach (var cameraIndex in startedIndexes)
+                {
+                    try
+                    {
+                        _multiCameraPreviews[cameraIndex].StopRecording();
+                    }
+                    catch (Exception rollbackException)
+                    {
+                        AppendLog(string.Format("CAM{0} 回滚录像失败：{1}", cameraIndex, rollbackException.Message));
+                    }
+                }
+
+                AppendLog("开始录像失败：" + exception.Message);
+                MessageBox.Show(this, exception.Message, "录像失败", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+            finally
+            {
+                UpdateMediaButtonState();
+            }
+        }
+
+        /// <summary>
+        /// 返回当前处于实时预览状态的相机编号，并保持编号升序。
+        /// </summary>
+        private List<int> GetConnectedCameraIndexes()
+        {
+            return _multiCameraConnected
+                .Where(pair => pair.Value && _multiCameraPreviews[pair.Key].IsPreviewing)
+                .Select(pair => pair.Key)
+                .OrderBy(index => index)
+                .ToList();
+        }
+
+        /// <summary>
+        /// 创建按日期归档的本地媒体目录，避免抓拍和录像文件集中在程序根目录。
+        /// </summary>
+        private static string CreateMediaDirectory(string category)
+        {
+            var directory = Path.Combine(Application.StartupPath, "Media", category, DateTime.Now.ToString("yyyyMMdd"));
+            Directory.CreateDirectory(directory);
+            return directory;
+        }
+
+        /// <summary>
+        /// 停止所有正在录像的相机并逐路记录文件路径，确保停止预览前完成 MP4 封装。
+        /// </summary>
+        private void StopAllCameraRecordings(bool writeLog)
+        {
+            foreach (var pair in _multiCameraPreviews.OrderBy(item => item.Key))
+            {
+                if (!pair.Value.IsRecording)
+                {
+                    continue;
+                }
+
+                try
+                {
+                    var filePath = pair.Value.StopRecording();
+                    if (writeLog)
+                    {
+                        AppendLog(string.Format("CAM{0} 录像已保存：{1}", pair.Key, filePath));
+                    }
+                }
+                catch (Exception exception)
+                {
+                    AppendLog(string.Format("CAM{0} 停止录像失败：{1}", pair.Key, exception.Message));
+                }
+            }
+        }
+
+        /// <summary>
+        /// 根据相机连接和录像状态同步抓拍、录像按钮的可用状态与文字。
+        /// </summary>
+        private void UpdateMediaButtonState()
+        {
+            var anyConnected = _multiCameraConnected.Values.Any(value => value);
+            var anyRecording = _multiCameraPreviews.Values.Any(preview => preview.IsRecording);
+            Btn_CaptureSnapshot.Enabled = anyConnected;
+            Btn_RecordVideo.Enabled = anyConnected || anyRecording;
+            Btn_RecordVideo.Text = anyRecording ? "停止录像" : "开始录像";
         }
 
         /// <summary>
@@ -795,6 +959,7 @@ namespace SOPMistakeProofing
         private void StopMultiCameraRuntime(bool waitForInference, bool preserveLastFrame = false)
         {
             _cameraWatchdogTimer.Stop();
+            StopAllCameraRecordings(true);
             lock (_inferenceQueueSync)
             {
                 _frameDetectionEnabled = false;
@@ -836,6 +1001,7 @@ namespace SOPMistakeProofing
                     // 后台推理异常已写入日志，关闭阶段不重复抛出。
                 }
             }
+            UpdateMediaButtonState();
         }
 
         /// <summary>
@@ -2211,6 +2377,7 @@ namespace SOPMistakeProofing
             Btn_Start.Enabled = !detectionState.IsRunning;
             Btn_Stop.Enabled = detectionState.IsRunning;
             UpdateWorkpieceATestButtonState();
+            UpdateMediaButtonState();
             Chk_UseInsp.Checked = detectionState.IsInspectionEnabled;
             lbl_ActionName.Text = detectionState.IsRunning ? detectionState.CurrentActionName : BuildActionSummary(context.CurrentProjectParameters);
 
