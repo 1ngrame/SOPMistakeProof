@@ -161,22 +161,39 @@ namespace SOPMistakeProofing
 
                 var configureGrid = form.GetType().GetMethod("ConfigureCameraGrid", flags);
                 var cameraGridField = form.GetType().GetField("tableLayoutPanel3", flags);
+                var camera1Field = form.GetType().GetField("pictureBox1", flags);
+                var camera2Field = form.GetType().GetField("pictureBox2", flags);
                 var camera3Field = form.GetType().GetField("pictureBox3", flags);
                 var camera4Field = form.GetType().GetField("pictureBox4", flags);
-                if (configureGrid == null || cameraGridField == null || camera3Field == null || camera4Field == null)
+                if (configureGrid == null
+                    || cameraGridField == null
+                    || camera1Field == null
+                    || camera2Field == null
+                    || camera3Field == null
+                    || camera4Field == null)
                 {
                     throw new InvalidOperationException("主界面缺少动态相机布局成员。");
                 }
-                configureGrid.Invoke(form, new object[] { new[] { 3, 4 } });
+                configureGrid.Invoke(form, new object[] { new[] { 1, 2 } });
                 var cameraGrid = (TableLayoutPanel)cameraGridField.GetValue(form);
+                var camera1 = (PictureBox)camera1Field.GetValue(form);
+                var camera2 = (PictureBox)camera2Field.GetValue(form);
                 var camera3 = (PictureBox)camera3Field.GetValue(form);
                 var camera4 = (PictureBox)camera4Field.GetValue(form);
-                if (cameraGrid.GetColumnSpan(camera3) != 2
-                    || cameraGrid.GetColumnSpan(camera4) != 2
-                    || cameraGrid.GetRow(camera3) != 0
+                if (cameraGrid.GetColumnSpan(camera1) != 1
+                    || cameraGrid.GetColumnSpan(camera2) != 1
+                    || cameraGrid.GetColumnSpan(camera3) != 1
+                    || cameraGrid.GetColumnSpan(camera4) != 1
+                    || cameraGrid.GetColumn(camera1) != 0
+                    || cameraGrid.GetRow(camera1) != 0
+                    || cameraGrid.GetColumn(camera2) != 1
+                    || cameraGrid.GetRow(camera2) != 0
+                    || cameraGrid.GetColumn(camera3) != 0
+                    || cameraGrid.GetRow(camera3) != 1
+                    || cameraGrid.GetColumn(camera4) != 1
                     || cameraGrid.GetRow(camera4) != 1)
                 {
-                    throw new InvalidOperationException("仅工件B在线时CAM3/CAM4双画面自适配失败。");
+                    throw new InvalidOperationException("两相机模式未保持固定四宫格布局。");
                 }
             }
             Console.WriteLine("SMOKE_TEST_OK;CAMERA_SLOTS=4;TOPOLOGY_2_4=PASS;FUSION=PASS;LOCALIZATION=PASS;DUAL_SOP=PASS;PART_CYCLE=PASS;GRID_FALLBACK=PASS");

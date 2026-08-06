@@ -314,7 +314,7 @@ namespace SOPMistakeProofing.Core.Camera.Services
                 return;
             }
 
-            UpdateAspectFillRenderBounds(frameInfo.Width, frameInfo.Height);
+            UpdateAspectFitRenderBounds(frameInfo.Width, frameInfo.Height);
 
             var expectedSize = frameInfo.Width * frameInfo.Height * 3 / 2;
             if (buffer == IntPtr.Zero || size < expectedSize)
@@ -404,7 +404,7 @@ namespace SOPMistakeProofing.Core.Camera.Services
         }
 
         /// <summary>
-        /// 在PictureBox内部创建独立播放子窗口，使超出父窗口的等比画面由父窗口自动裁剪。
+        /// 在PictureBox内部创建独立播放子窗口，用于承载完整等比缩放的视频画面。
         /// </summary>
         private void CreateRenderWindow()
         {
@@ -442,9 +442,9 @@ namespace SOPMistakeProofing.Core.Camera.Services
         }
 
         /// <summary>
-        /// 按Aspect Fill计算等比播放区域，短边铺满父窗口并居中裁剪超出的长边。
+        /// 按Aspect Fit计算等比播放区域，完整显示视频并将必要的黑边均匀留在两侧或上下。
         /// </summary>
-        private void UpdateAspectFillRenderBounds(int sourceWidth, int sourceHeight)
+        private void UpdateAspectFitRenderBounds(int sourceWidth, int sourceHeight)
         {
             var renderWindow = _renderWindowHandle;
             var playWindow = _playWindowHandle;
@@ -461,9 +461,9 @@ namespace SOPMistakeProofing.Core.Camera.Services
 
             var clientWidth = Math.Max(1, clientRect.Right - clientRect.Left);
             var clientHeight = Math.Max(1, clientRect.Bottom - clientRect.Top);
-            var scale = Math.Max((double)clientWidth / sourceWidth, (double)clientHeight / sourceHeight);
-            var width = Math.Max(1, (int)Math.Ceiling(sourceWidth * scale));
-            var height = Math.Max(1, (int)Math.Ceiling(sourceHeight * scale));
+            var scale = Math.Min((double)clientWidth / sourceWidth, (double)clientHeight / sourceHeight);
+            var width = Math.Max(1, (int)Math.Floor(sourceWidth * scale));
+            var height = Math.Max(1, (int)Math.Floor(sourceHeight * scale));
             var x = (clientWidth - width) / 2;
             var y = (clientHeight - height) / 2;
             if (x == _renderX && y == _renderY && width == _renderWidth && height == _renderHeight)
@@ -488,7 +488,7 @@ namespace SOPMistakeProofing.Core.Camera.Services
         }
 
         /// <summary>
-        /// 销毁当前播放子窗口并清除上一次Aspect Fill布局缓存。
+        /// 销毁当前播放子窗口并清除上一次Aspect Fit布局缓存。
         /// </summary>
         private void DestroyRenderWindow()
         {

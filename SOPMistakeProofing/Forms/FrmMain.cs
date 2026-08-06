@@ -330,40 +330,16 @@ namespace SOPMistakeProofing
         }
 
         /// <summary>
-        /// 按当前完整在线相机组调整四个真实PictureBox，支持CAM3/CAM4单独扩展为双画面。
+        /// 始终保持CAM1-CAM4四宫格位置固定；未连接相机的窗口保留为空白画面。
         /// </summary>
         private void ConfigureCameraGrid(IEnumerable<int> cameraIndexes)
         {
-            var visibleIndexes = (cameraIndexes ?? Enumerable.Empty<int>())
-                .Where(index => index >= 1 && index <= 4)
-                .Distinct()
-                .OrderBy(index => index)
-                .ToList();
-            var fourCameraMode = visibleIndexes.Count == 4;
             tableLayoutPanel3.SuspendLayout();
             try
             {
                 for (var index = 0; index < _cameraPictureBoxes.Length; index++)
                 {
-                    _cameraPictureBoxes[index].Visible = visibleIndexes.Contains(index + 1);
-                    tableLayoutPanel3.SetColumnSpan(_cameraPictureBoxes[index], 1);
-                }
-
-                if (fourCameraMode)
-                {
-                    tableLayoutPanel3.SetCellPosition(pictureBox1, new TableLayoutPanelCellPosition(0, 0));
-                    tableLayoutPanel3.SetCellPosition(pictureBox2, new TableLayoutPanelCellPosition(1, 0));
-                    tableLayoutPanel3.SetCellPosition(pictureBox3, new TableLayoutPanelCellPosition(0, 1));
-                    tableLayoutPanel3.SetCellPosition(pictureBox4, new TableLayoutPanelCellPosition(1, 1));
-                }
-                else if (visibleIndexes.Count == 2)
-                {
-                    var first = _cameraPictureBoxes[visibleIndexes[0] - 1];
-                    var second = _cameraPictureBoxes[visibleIndexes[1] - 1];
-                    tableLayoutPanel3.SetCellPosition(first, new TableLayoutPanelCellPosition(0, 0));
-                    tableLayoutPanel3.SetColumnSpan(first, 2);
-                    tableLayoutPanel3.SetCellPosition(second, new TableLayoutPanelCellPosition(0, 1));
-                    tableLayoutPanel3.SetColumnSpan(second, 2);
+                    _cameraPictureBoxes[index].Visible = true;
                 }
             }
             finally
