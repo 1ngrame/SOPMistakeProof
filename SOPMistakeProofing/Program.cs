@@ -158,6 +158,13 @@ namespace SOPMistakeProofing
                         throw new InvalidOperationException("主界面缺少设计器相机控件：" + controlName);
                     }
                 }
+                foreach (var controlName in new[] { "Btn_TestWorkpieceAStart", "Btn_TestWorkpieceAEnd" })
+                {
+                    if (!(form.GetType().GetField(controlName, flags)?.GetValue(form) is Button))
+                    {
+                        throw new InvalidOperationException("主界面缺少工件A周期测试按钮：" + controlName);
+                    }
+                }
 
                 var configureGrid = form.GetType().GetMethod("ConfigureCameraGrid", flags);
                 var cameraGridField = form.GetType().GetField("tableLayoutPanel3", flags);

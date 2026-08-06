@@ -45,6 +45,8 @@
             Btn_Stop = new System.Windows.Forms.Button();
             lbl_CurrentProjectName = new System.Windows.Forms.Label();
             Btn_Start = new System.Windows.Forms.Button();
+            Btn_TestWorkpieceAStart = new System.Windows.Forms.Button();
+            Btn_TestWorkpieceAEnd = new System.Windows.Forms.Button();
             tableLayoutPanel6 = new System.Windows.Forms.TableLayoutPanel();
             panel3 = new System.Windows.Forms.Panel();
             chart1 = new System.Windows.Forms.DataVisualization.Charting.Chart();
@@ -239,16 +241,19 @@
             // 
             // tableLayoutPanel12
             // 
-            tableLayoutPanel12.ColumnCount = 5;
-            tableLayoutPanel12.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 20F));
-            tableLayoutPanel12.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 30F));
-            tableLayoutPanel12.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 20F));
+            tableLayoutPanel12.ColumnCount = 6;
+            tableLayoutPanel12.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 16F));
+            tableLayoutPanel12.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 24F));
+            tableLayoutPanel12.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 15F));
+            tableLayoutPanel12.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 15F));
             tableLayoutPanel12.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 15F));
             tableLayoutPanel12.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 15F));
             tableLayoutPanel12.Controls.Add(label1, 0, 0);
-            tableLayoutPanel12.Controls.Add(Btn_Stop, 4, 0);
+            tableLayoutPanel12.Controls.Add(Btn_Stop, 5, 0);
             tableLayoutPanel12.Controls.Add(lbl_CurrentProjectName, 1, 0);
-            tableLayoutPanel12.Controls.Add(Btn_Start, 3, 0);
+            tableLayoutPanel12.Controls.Add(Btn_TestWorkpieceAStart, 2, 0);
+            tableLayoutPanel12.Controls.Add(Btn_TestWorkpieceAEnd, 3, 0);
+            tableLayoutPanel12.Controls.Add(Btn_Start, 4, 0);
             tableLayoutPanel12.Dock = System.Windows.Forms.DockStyle.Fill;
             tableLayoutPanel12.Location = new System.Drawing.Point(0, 0);
             tableLayoutPanel12.Name = "tableLayoutPanel12";
@@ -263,7 +268,7 @@
             label1.Dock = System.Windows.Forms.DockStyle.Fill;
             label1.Location = new System.Drawing.Point(3, 0);
             label1.Name = "label1";
-            label1.Size = new System.Drawing.Size(110, 44);
+            label1.Size = new System.Drawing.Size(87, 44);
             label1.TabIndex = 0;
             label1.Text = "当前项目:";
             label1.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
@@ -285,12 +290,13 @@
             // lbl_CurrentProjectName
             // 
             lbl_CurrentProjectName.AutoSize = true;
+            lbl_CurrentProjectName.AutoEllipsis = true;
             lbl_CurrentProjectName.Dock = System.Windows.Forms.DockStyle.Fill;
             lbl_CurrentProjectName.Font = new System.Drawing.Font("微软雅黑", 9.75F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, 134);
             lbl_CurrentProjectName.ForeColor = System.Drawing.Color.FromArgb(92, 199, 214);
-            lbl_CurrentProjectName.Location = new System.Drawing.Point(119, 0);
+            lbl_CurrentProjectName.Location = new System.Drawing.Point(96, 0);
             lbl_CurrentProjectName.Name = "lbl_CurrentProjectName";
-            lbl_CurrentProjectName.Size = new System.Drawing.Size(169, 44);
+            lbl_CurrentProjectName.Size = new System.Drawing.Size(134, 44);
             lbl_CurrentProjectName.TabIndex = 1;
             lbl_CurrentProjectName.Text = "None";
             lbl_CurrentProjectName.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
@@ -309,6 +315,36 @@
             Btn_Start.UseVisualStyleBackColor = false;
             Btn_Start.Click += Btn_StartMultiCamera_Click;
             // 
+            // Btn_TestWorkpieceAStart
+            //
+            Btn_TestWorkpieceAStart.BackColor = System.Drawing.Color.FromArgb(35, 106, 140);
+            Btn_TestWorkpieceAStart.Dock = System.Windows.Forms.DockStyle.Fill;
+            Btn_TestWorkpieceAStart.Enabled = false;
+            Btn_TestWorkpieceAStart.FlatStyle = System.Windows.Forms.FlatStyle.Popup;
+            Btn_TestWorkpieceAStart.ForeColor = System.Drawing.Color.White;
+            Btn_TestWorkpieceAStart.Location = new System.Drawing.Point(236, 3);
+            Btn_TestWorkpieceAStart.Name = "Btn_TestWorkpieceAStart";
+            Btn_TestWorkpieceAStart.Size = new System.Drawing.Size(81, 38);
+            Btn_TestWorkpieceAStart.TabIndex = 3;
+            Btn_TestWorkpieceAStart.Text = "工件A开始";
+            Btn_TestWorkpieceAStart.UseVisualStyleBackColor = false;
+            Btn_TestWorkpieceAStart.Click += Btn_TestWorkpieceAStart_Click;
+            //
+            // Btn_TestWorkpieceAEnd
+            //
+            Btn_TestWorkpieceAEnd.BackColor = System.Drawing.Color.FromArgb(176, 125, 42);
+            Btn_TestWorkpieceAEnd.Dock = System.Windows.Forms.DockStyle.Fill;
+            Btn_TestWorkpieceAEnd.Enabled = false;
+            Btn_TestWorkpieceAEnd.FlatStyle = System.Windows.Forms.FlatStyle.Popup;
+            Btn_TestWorkpieceAEnd.ForeColor = System.Drawing.Color.White;
+            Btn_TestWorkpieceAEnd.Location = new System.Drawing.Point(323, 3);
+            Btn_TestWorkpieceAEnd.Name = "Btn_TestWorkpieceAEnd";
+            Btn_TestWorkpieceAEnd.Size = new System.Drawing.Size(81, 38);
+            Btn_TestWorkpieceAEnd.TabIndex = 4;
+            Btn_TestWorkpieceAEnd.Text = "工件A结束";
+            Btn_TestWorkpieceAEnd.UseVisualStyleBackColor = false;
+            Btn_TestWorkpieceAEnd.Click += Btn_TestWorkpieceAEnd_Click;
+            //
             // tableLayoutPanel6
             // 
             tableLayoutPanel6.BackColor = System.Drawing.Color.FromArgb(10, 22, 31);
@@ -799,6 +835,8 @@
         private System.Windows.Forms.Label label1;
         private System.Windows.Forms.Button Btn_Stop;
         private System.Windows.Forms.Button Btn_Start;
+        private System.Windows.Forms.Button Btn_TestWorkpieceAStart;
+        private System.Windows.Forms.Button Btn_TestWorkpieceAEnd;
         private System.Windows.Forms.TableLayoutPanel tableLayoutPanel6;
         private System.Windows.Forms.Panel panel2;
         private System.Windows.Forms.TabControl tabControl1;

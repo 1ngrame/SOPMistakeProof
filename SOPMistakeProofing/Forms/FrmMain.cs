@@ -443,6 +443,24 @@ namespace SOPMistakeProofing
         }
 
         /// <summary>
+        /// 模拟工件A整件开始信号，用于在PLC接入前验证周期内抽帧检测流程。
+        /// </summary>
+        private void Btn_TestWorkpieceAStart_Click(object sender, EventArgs e)
+        {
+            RegisterWorkpieceStartSignal("A", DateTime.UtcNow);
+            UpdateWorkpieceATestButtonState();
+        }
+
+        /// <summary>
+        /// 模拟工件A整件结束信号，用于结算当前测试周期并停止该工件抽帧检测。
+        /// </summary>
+        private void Btn_TestWorkpieceAEnd_Click(object sender, EventArgs e)
+        {
+            RegisterWorkpieceEndSignal("A", DateTime.UtcNow);
+            UpdateWorkpieceATestButtonState();
+        }
+
+        /// <summary>
         /// 当某个工件的任意一台相机连接失败时停止该工件的两路预览，但不影响另一个工件。
         /// </summary>
         private List<string> StopIncompleteWorkpieces(
@@ -1111,6 +1129,17 @@ namespace SOPMistakeProofing
                 WorkpieceCycleRuntimeState cycle;
                 return _workpieceCycles.TryGetValue(workpieceSlotId ?? string.Empty, out cycle) && cycle.IsActive;
             }
+        }
+
+        /// <summary>
+        /// 根据相机检测和工件A周期状态切换两个临时测试按钮的可用性。
+        /// </summary>
+        private void UpdateWorkpieceATestButtonState()
+        {
+            var detectionRunning = RuntimeContextService.CurrentDetectionState.IsRunning;
+            var cycleActive = IsWorkpieceCycleActive("A");
+            Btn_TestWorkpieceAStart.Enabled = detectionRunning && !cycleActive;
+            Btn_TestWorkpieceAEnd.Enabled = detectionRunning && cycleActive;
         }
 
         /// <summary>
@@ -2181,6 +2210,7 @@ namespace SOPMistakeProofing
 
             Btn_Start.Enabled = !detectionState.IsRunning;
             Btn_Stop.Enabled = detectionState.IsRunning;
+            UpdateWorkpieceATestButtonState();
             Chk_UseInsp.Checked = detectionState.IsInspectionEnabled;
             lbl_ActionName.Text = detectionState.IsRunning ? detectionState.CurrentActionName : BuildActionSummary(context.CurrentProjectParameters);
 
