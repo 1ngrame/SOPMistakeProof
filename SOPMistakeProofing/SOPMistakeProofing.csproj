@@ -14,6 +14,7 @@
     <ApplicationHighDpiMode>SystemAware</ApplicationHighDpiMode>
     <NoWarn>$(NoWarn);CA1416</NoWarn>
     <HikvisionSdkPath Condition="'$(HikvisionSdkPath)' == ''">E:\项目\202607_SOP行为识别\HCNetSDKV6.1.11.5_build20251204_Win64_ZH_20260320151956\HCNetSDKV6.1.11.5_build20251204_Win64_ZH\库文件</HikvisionSdkPath>
+    <AidtSdkPath Condition="'$(AidtSdkPath)' == ''">E:\项目\202607_SOP行为识别\AIDT_CSharp_Windows_x64_v3-customer-clean-20260725-final\customer_sdk</AidtSdkPath>
   </PropertyGroup>
 
   <ItemGroup>
@@ -56,5 +57,9 @@
     <MakeDir Directories="$(OutDir)HCNetSDKCom" />
     <Copy SourceFiles="@(HikvisionSdkRootFiles)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(HikvisionSdkComponentFiles)" DestinationFolder="$(OutDir)HCNetSDKCom" SkipUnchangedFiles="true" />
+  </Target>
+
+  <Target Name="CopyAidtClientRuntime" AfterTargets="Build" Condition="Exists('$(AidtSdkPath)\aidt_client.dll')">
+    <Copy SourceFiles="$(AidtSdkPath)\aidt_client.dll" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
   </Target>
 </Project>

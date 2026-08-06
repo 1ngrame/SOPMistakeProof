@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
-using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -33,7 +32,7 @@ namespace SOPMistakeProofing
         private AppRuntimeContext _runtimeContext;
         private readonly HikvisionPreviewService _camera1Preview = new HikvisionPreviewService();
         private readonly HikvisionPreviewService _camera2Preview = new HikvisionPreviewService();
-        private YoloDotNetPersonDetector _personDetector;
+        private AidtDetectionClient _aidtDetectionClient;
         private Task _inferenceTask = Task.CompletedTask;
         private readonly object _inferenceQueueSync = new object();
         private DecodedVideoFrameEventArgs _latestCamera1Frame;
@@ -129,10 +128,10 @@ namespace SOPMistakeProofing
             StopFrameDetection(true);
             _camera1Preview.Dispose();
             _camera2Preview.Dispose();
-            if (_personDetector != null)
+            if (_aidtDetectionClient != null)
             {
-                _personDetector.Dispose();
-                _personDetector = null;
+                _aidtDetectionClient.Dispose();
+                _aidtDetectionClient = null;
             }
             base.OnFormClosed(e);
         }
@@ -171,11 +170,11 @@ namespace SOPMistakeProofing
         }
 
         /// <summary>
-        /// 原子替换指定相机的待处理帧，并确保同一时间只有一个GPU推理消费者。
+        /// 原子替换指定相机的待处理帧，并确保同一时间只有一个AIDT推理消费者。
         /// </summary>
         private void QueueFrameForDetection(int cameraIndex, DecodedVideoFrameEventArgs frame)
         {
-            if (!_frameDetectionEnabled || _personDetector == null || frame == null)
+            if (!_frameDetectionEnabled || _aidtDetectionClient == null || frame == null)
             {
                 return;
             }
@@ -227,7 +226,7 @@ namespace SOPMistakeProofing
         }
 
         /// <summary>
-        /// 以轮询顺序串行处理两路最新帧，避免共享YoloDotNet会话并发并防止任一路积压。
+        /// 以轮询顺序串行处理两路最新帧，避免共享AIDT长连接并发并防止任一路积压。
         /// </summary>
         private void ProcessLatestCameraFrames()
         {
@@ -277,7 +276,7 @@ namespace SOPMistakeProofing
                 try
                 {
                     var stopwatch = Stopwatch.StartNew();
-                    var detections = _personDetector.DetectPerson(frame);
+                    var detections = _aidtDetectionClient.Detect(frame);
                     stopwatch.Stop();
                     bool resultIsCurrent;
                     lock (_inferenceQueueSync)
@@ -372,7 +371,7 @@ namespace SOPMistakeProofing
             try
             {
                 StopMultiCameraRuntime(false);
-                EnsurePersonDetectorInitialized();
+                EnsureAidtDetectionClientInitialized();
                 ConfigureCameraGrid(enabledCameras.Select(item => GetCameraIndex(item.CameraId)));
                 RefreshWorkpieceStateMachines(parameters);
                 lock (_inferenceQueueSync)
@@ -503,7 +502,7 @@ namespace SOPMistakeProofing
         }
 
         /// <summary>
-        /// 将任意一路解码帧写入对应循环缓存，并唤醒共享GPU最新帧消费者。
+        /// 将任意一路解码帧写入对应循环缓存，并唤醒共享AIDT最新帧消费者。
         /// </summary>
         private void MultiCameraPreview_FrameSampled(object sender, DecodedVideoFrameEventArgs frame)
         {
@@ -523,11 +522,11 @@ namespace SOPMistakeProofing
         }
 
         /// <summary>
-        /// 原子替换指定相机的最新帧，保证连续视频不会在GPU队列中积压。
+        /// 原子替换指定相机的最新帧，保证连续视频不会在AIDT队列中积压。
         /// </summary>
         private void QueueMultiCameraFrameForDetection(int cameraIndex, DecodedVideoFrameEventArgs frame)
         {
-            if (!_frameDetectionEnabled || _personDetector == null || !IsCameraWorkpieceCycleActive(cameraIndex))
+            if (!_frameDetectionEnabled || _aidtDetectionClient == null || !IsCameraWorkpieceCycleActive(cameraIndex))
             {
                 return;
             }
@@ -547,7 +546,7 @@ namespace SOPMistakeProofing
         }
 
         /// <summary>
-        /// 轮询处理最多四路最新帧，同时更新人员框和工件角点定位结果。
+        /// 轮询处理最多四路最新帧，同时更新AIDT目标框和工件角点定位结果。
         /// </summary>
         private void ProcessLatestMultiCameraFrames()
         {
@@ -568,7 +567,7 @@ namespace SOPMistakeProofing
                 try
                 {
                     var stopwatch = Stopwatch.StartNew();
-                    var detections = _personDetector.DetectPerson(frame);
+                    var detections = _aidtDetectionClient.Detect(frame);
                     var camera = FindConfiguredCamera(cameraIndex);
                     var localization = GetOrLocateWorkpiece(cameraIndex, frame, camera);
                     var visibility = EvaluateCurrentCameraVisibility(camera, frame, localization);
@@ -634,7 +633,7 @@ namespace SOPMistakeProofing
         }
 
         /// <summary>
-        /// 将四路推理耗时、人员数量和定位状态安全更新到UI线程。
+        /// 将四路AIDT耗时、目标数量和定位状态安全更新到UI线程。
         /// </summary>
         private void ReportMultiCameraDetectionStatus(
             int cameraIndex,
@@ -656,7 +655,7 @@ namespace SOPMistakeProofing
                 if (_multiLastPersonCounts[cameraIndex] != personCount)
                 {
                     _multiLastPersonCounts[cameraIndex] = personCount;
-                    AppendLog(string.Format("相机{0}检测到person：{1}个；定位：{2}", cameraIndex, personCount, localization.Reason));
+                    AppendLog(string.Format("相机{0} AIDT返回目标：{1}个；定位：{2}", cameraIndex, personCount, localization.Reason));
                 }
             }));
         }
@@ -751,7 +750,7 @@ namespace SOPMistakeProofing
         }
 
         /// <summary>
-        /// 汇总所有启用相机的连接、工件归属、人员数量和定位状态。
+        /// 汇总所有启用相机的连接、工件归属、AIDT目标数量和定位状态。
         /// </summary>
         private void UpdateMultiCameraStatusText()
         {
@@ -778,11 +777,11 @@ namespace SOPMistakeProofing
                         : "遮挡/未定位")
                     : "LOC-";
                 var cycleText = IsWorkpieceCycleActive(camera.WorkpieceSlotId) ? "周期中" : "等待开始";
-                parts.Add(string.Format("C{0}/工件{1} {2} {3} P:{4} {5}", index, camera.WorkpieceSlotId,
+                parts.Add(string.Format("C{0}/工件{1} {2} {3} D:{4} {5}", index, camera.WorkpieceSlotId,
                     connected ? "在线" : "离线", cycleText, personCount < 0 ? "-" : personCount.ToString(), localizationText));
             }
 
-            Ts_Camera.Text = string.Format("{0} | GPU {1:0.0}ms 总FPS:{2:0.0} 峰值:{3:0.0}",
+            Ts_Camera.Text = string.Format("{0} | AIDT {1:0.0}ms 总FPS:{2:0.0} 峰值:{3:0.0}",
                 string.Join(" | ", parts), _latestInferenceMilliseconds, _currentDetectionFps, _peakDetectionFps);
             var enabledIndexes = parameters.Cameras.Where(item => item != null && item.Enabled).Select(item => GetCameraIndex(item.CameraId)).ToList();
             Ts_Camera.BackColor = enabledIndexes.Count > 0 && enabledIndexes.All(index => _multiCameraConnected[index])
@@ -1649,21 +1648,22 @@ namespace SOPMistakeProofing
         }
 
         /// <summary>
-        /// 首次开始检测时加载输出目录中的YOLOv8n ONNX模型并完成预热。
+        /// 首次开始检测时连接本机AIDT接收端，并复用一个长连接处理多路相机帧。
         /// </summary>
-        private void EnsurePersonDetectorInitialized()
+        private void EnsureAidtDetectionClientInitialized()
         {
-            if (_personDetector != null)
+            if (_aidtDetectionClient != null)
             {
                 return;
             }
 
-            var modelPath = Path.Combine(Application.StartupPath, "Models", "yolov8n.onnx");
-            _personDetector = new YoloDotNetPersonDetector(modelPath, true, 0);
+            _aidtDetectionClient = new AidtDetectionClient(
+                "127.0.0.1:50071",
+                "builtin-connectivity-test");
             AppendLog(
                 string.Format(
-                    "YOLOv8n COCO模型加载成功，YoloDotNet执行提供程序：{0}，当前类别：person。",
-                    _personDetector.ExecutionProvider));
+                    "AIDT检测连接成功：{0}；当前使用官方receiver_test随机假框，仅用于联调。",
+                    _aidtDetectionClient.ExecutionProvider));
         }
 
         /// <summary>
@@ -1708,7 +1708,7 @@ namespace SOPMistakeProofing
         }
 
         /// <summary>
-        /// 将推理耗时和人员数量异步更新到主界面状态栏，并仅在数量变化时写日志。
+        /// 将AIDT耗时和目标数量异步更新到主界面状态栏，并仅在数量变化时写日志。
         /// </summary>
         private void ReportDetectionStatus(
             int cameraIndex,
@@ -1732,7 +1732,7 @@ namespace SOPMistakeProofing
         }
 
         /// <summary>
-        /// 在UI线程显示最新person数量和单帧推理耗时。
+        /// 在UI线程显示最新AIDT目标数量和单帧推理耗时。
         /// </summary>
         private void UpdateDetectionStatus(
             int cameraIndex,
@@ -1762,12 +1762,12 @@ namespace SOPMistakeProofing
             if (cameraIndex == 1 && personCount != _lastCamera1PersonCount)
             {
                 _lastCamera1PersonCount = personCount;
-                AppendLog(string.Format("相机1 YOLO检测到 person：{0} 个。", personCount));
+                AppendLog(string.Format("相机1 AIDT返回目标：{0} 个。", personCount));
             }
             else if (cameraIndex == 2 && personCount != _lastCamera2PersonCount)
             {
                 _lastCamera2PersonCount = personCount;
-                AppendLog(string.Format("相机2 YOLO检测到 person：{0} 个。", personCount));
+                AppendLog(string.Format("相机2 AIDT返回目标：{0} 个。", personCount));
             }
         }
 
@@ -1787,19 +1787,19 @@ namespace SOPMistakeProofing
                 : parameters.Camera2DeviceConfig.DeviceAddress;
             var camera1Status = _camera1Connected
                 ? string.Format(
-                    "{0} person:{1}",
+                    "{0} target:{1}",
                     camera1Address,
                     _camera1PersonCount < 0 ? "-" : _camera1PersonCount.ToString())
                 : "未连接";
             var camera2Status = _camera2Connected
                 ? string.Format(
-                    "{0} person:{1}",
+                    "{0} target:{1}",
                     camera2Address,
                     _camera2PersonCount < 0 ? "-" : _camera2PersonCount.ToString())
                 : "未连接";
 
             Ts_Camera.Text = string.Format(
-                "C1 {0} | C2 {1} | CUDA {2:0.0} ms | 总FPS:{3:0.0} 峰值:{4:0.0}",
+                "C1 {0} | C2 {1} | AIDT {2:0.0} ms | 总FPS:{3:0.0} 峰值:{4:0.0}",
                 camera1Status,
                 camera2Status,
                 _latestInferenceMilliseconds,
@@ -1848,11 +1848,11 @@ namespace SOPMistakeProofing
         }
 
         /// <summary>
-        /// 在UI线程记录一次YOLO推理错误。
+        /// 在UI线程记录一次AIDT推理错误。
         /// </summary>
         private void AppendDetectionError(string message)
         {
-            AppendLog("YOLO抽帧检测失败：" + message);
+            AppendLog("AIDT抽帧检测失败：" + message);
         }
 
         private void Chk_UseInsp_CheckedChanged(object sender, EventArgs e)

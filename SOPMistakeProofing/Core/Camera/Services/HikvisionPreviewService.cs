@@ -352,7 +352,7 @@ namespace SOPMistakeProofing.Core.Camera.Services
         }
 
         /// <summary>
-        /// 在PlayCtrl显示帧的设备上下文中绘制最新person框和置信度。
+        /// 在PlayCtrl显示帧的设备上下文中绘制最新AIDT目标框和置信度。
         /// </summary>
         private void DrawDetectionOverlay(int port, IntPtr deviceContext, int userData)
         {

@@ -26,6 +26,11 @@ namespace SOPMistakeProofing
                 RunSmokeTest();
                 return;
             }
+            if (args != null && args.Any(item => string.Equals(item, "--aidt-smoke-test", StringComparison.OrdinalIgnoreCase)))
+            {
+                RunAidtSmokeTest();
+                return;
+            }
 
             using (var login = new FrmLogin())
             {
@@ -204,6 +209,35 @@ namespace SOPMistakeProofing
                 }
             }
             Console.WriteLine("SMOKE_TEST_OK;CAMERA_SLOTS=4;TOPOLOGY_2_4=PASS;FUSION=PASS;LOCALIZATION=PASS;DUAL_SOP=PASS;PART_CYCLE=PASS;GRID_FALLBACK=PASS");
+        }
+
+        /// <summary>
+        /// 通过正式AIDT客户端DLL向本机接收端发送内存灰度图，并验证返回框可被当前程序解析。
+        /// </summary>
+        private static void RunAidtSmokeTest()
+        {
+            const int width = 64;
+            const int height = 48;
+            var yv12 = new byte[width * height * 3 / 2];
+            for (var index = 0; index < width * height; index++)
+            {
+                yv12[index] = (byte)(index % 256);
+            }
+
+            using (var detector = new AidtDetectionClient("127.0.0.1:50071", "builtin-connectivity-test"))
+            {
+                var detections = detector.Detect(
+                    new DecodedVideoFrameEventArgs(yv12, width, height, DateTime.UtcNow));
+                if (detections.Count == 0 || detections.Any(item => item.Bounds.Width <= 1F || item.Bounds.Height <= 1F))
+                {
+                    throw new InvalidOperationException("AIDT未返回可绘制的有效检测框。");
+                }
+                Console.WriteLine(string.Format(
+                    "AIDT_SMOKE_TEST_OK;ABI={0};DETECTIONS={1};LABEL={2}",
+                    detector.AbiVersion,
+                    detections.Count,
+                    detections[0].Label));
+            }
         }
     }
 }
