@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -34,6 +35,11 @@ namespace SOPMistakeProofing.Core.Camera.Services
         private int _playPort = -1;
         private long _lastSampleTicks;
         private IntPtr _playWindowHandle;
+        private IntPtr _renderWindowHandle;
+        private int _renderX = int.MinValue;
+        private int _renderY = int.MinValue;
+        private int _renderWidth;
+        private int _renderHeight;
         private Exception _playerStartupException;
         private bool _sdkInitialized;
         private bool _disposed;
@@ -63,6 +69,7 @@ namespace SOPMistakeProofing.Core.Camera.Services
             EnsureSdkInitialized();
 
             _playWindowHandle = playWindowHandle;
+            CreateRenderWindow();
             _playerStartupException = null;
             _playerReady.Reset();
             Interlocked.Exchange(ref _lastSampleTicks, 0);
@@ -76,6 +83,7 @@ namespace SOPMistakeProofing.Core.Camera.Services
                 ref deviceInfo);
             if (_userId < 0)
             {
+                DestroyRenderWindow();
                 throw CreateSdkException("登录相机失败");
             }
 
@@ -90,6 +98,7 @@ namespace SOPMistakeProofing.Core.Camera.Services
                 var exception = CreateSdkException("启动实时码流失败");
                 HikvisionNetSdkNative.NET_DVR_Logout(_userId);
                 _userId = -1;
+                DestroyRenderWindow();
                 throw exception;
             }
 
@@ -156,6 +165,7 @@ namespace SOPMistakeProofing.Core.Camera.Services
             }
 
             _playWindowHandle = IntPtr.Zero;
+            DestroyRenderWindow();
             ClearDetectionOverlay();
         }
 
@@ -252,7 +262,7 @@ namespace SOPMistakeProofing.Core.Camera.Services
                         HikvisionPlayCtrlNative.PlayM4_RegisterDrawFun(port, _drawCallback, 0),
                         "注册检测框绘图回调");
                     EnsurePlayerCall(
-                        HikvisionPlayCtrlNative.PlayM4_Play(port, _playWindowHandle),
+                        HikvisionPlayCtrlNative.PlayM4_Play(port, _renderWindowHandle),
                         "启动窗口播放");
                     _playerReady.Set();
                 }
@@ -304,6 +314,8 @@ namespace SOPMistakeProofing.Core.Camera.Services
                 return;
             }
 
+            UpdateAspectFillRenderBounds(frameInfo.Width, frameInfo.Height);
+
             var expectedSize = frameInfo.Width * frameInfo.Height * 3 / 2;
             if (buffer == IntPtr.Zero || size < expectedSize)
             {
@@ -338,7 +350,7 @@ namespace SOPMistakeProofing.Core.Camera.Services
         /// </summary>
         private void DrawDetectionOverlay(int port, IntPtr deviceContext, int userData)
         {
-            if (deviceContext == IntPtr.Zero || _playWindowHandle == IntPtr.Zero)
+            if (deviceContext == IntPtr.Zero || _renderWindowHandle == IntPtr.Zero)
             {
                 return;
             }
@@ -357,7 +369,7 @@ namespace SOPMistakeProofing.Core.Camera.Services
             if (detections.Count == 0
                 || sourceWidth <= 0
                 || sourceHeight <= 0
-                || !GetClientRect(_playWindowHandle, out clientRect))
+                || !GetClientRect(_renderWindowHandle, out clientRect))
             {
                 return;
             }
@@ -389,6 +401,106 @@ namespace SOPMistakeProofing.Core.Camera.Services
                     graphics.DrawString(label, font, textBrush, rectangle.Left + 3F, labelTop);
                 }
             }
+        }
+
+        /// <summary>
+        /// 在PictureBox内部创建独立播放子窗口，使超出父窗口的等比画面由父窗口自动裁剪。
+        /// </summary>
+        private void CreateRenderWindow()
+        {
+            DestroyRenderWindow();
+            NativeRect clientRect;
+            if (!GetClientRect(_playWindowHandle, out clientRect))
+            {
+                throw new Win32Exception(Marshal.GetLastWin32Error(), "读取视频窗口尺寸失败。");
+            }
+
+            var width = Math.Max(1, clientRect.Right - clientRect.Left);
+            var height = Math.Max(1, clientRect.Bottom - clientRect.Top);
+            _renderWindowHandle = CreateWindowEx(
+                0,
+                "STATIC",
+                string.Empty,
+                WindowStyleChild | WindowStyleVisible | StaticStyleBlackRectangle,
+                0,
+                0,
+                width,
+                height,
+                _playWindowHandle,
+                IntPtr.Zero,
+                IntPtr.Zero,
+                IntPtr.Zero);
+            if (_renderWindowHandle == IntPtr.Zero)
+            {
+                throw new Win32Exception(Marshal.GetLastWin32Error(), "创建视频渲染子窗口失败。");
+            }
+
+            _renderX = 0;
+            _renderY = 0;
+            _renderWidth = width;
+            _renderHeight = height;
+        }
+
+        /// <summary>
+        /// 按Aspect Fill计算等比播放区域，短边铺满父窗口并居中裁剪超出的长边。
+        /// </summary>
+        private void UpdateAspectFillRenderBounds(int sourceWidth, int sourceHeight)
+        {
+            var renderWindow = _renderWindowHandle;
+            var playWindow = _playWindowHandle;
+            if (renderWindow == IntPtr.Zero || playWindow == IntPtr.Zero || sourceWidth <= 0 || sourceHeight <= 0)
+            {
+                return;
+            }
+
+            NativeRect clientRect;
+            if (!GetClientRect(playWindow, out clientRect))
+            {
+                return;
+            }
+
+            var clientWidth = Math.Max(1, clientRect.Right - clientRect.Left);
+            var clientHeight = Math.Max(1, clientRect.Bottom - clientRect.Top);
+            var scale = Math.Max((double)clientWidth / sourceWidth, (double)clientHeight / sourceHeight);
+            var width = Math.Max(1, (int)Math.Ceiling(sourceWidth * scale));
+            var height = Math.Max(1, (int)Math.Ceiling(sourceHeight * scale));
+            var x = (clientWidth - width) / 2;
+            var y = (clientHeight - height) / 2;
+            if (x == _renderX && y == _renderY && width == _renderWidth && height == _renderHeight)
+            {
+                return;
+            }
+
+            if (SetWindowPos(
+                    renderWindow,
+                    IntPtr.Zero,
+                    x,
+                    y,
+                    width,
+                    height,
+                    SetWindowPositionNoActivate | SetWindowPositionNoZOrder | SetWindowPositionShowWindow))
+            {
+                _renderX = x;
+                _renderY = y;
+                _renderWidth = width;
+                _renderHeight = height;
+            }
+        }
+
+        /// <summary>
+        /// 销毁当前播放子窗口并清除上一次Aspect Fill布局缓存。
+        /// </summary>
+        private void DestroyRenderWindow()
+        {
+            if (_renderWindowHandle != IntPtr.Zero)
+            {
+                DestroyWindow(_renderWindowHandle);
+                _renderWindowHandle = IntPtr.Zero;
+            }
+            _renderX = int.MinValue;
+            _renderY = int.MinValue;
+            _renderWidth = 0;
+            _renderHeight = 0;
         }
 
         /// <summary>
@@ -564,6 +676,46 @@ namespace SOPMistakeProofing.Core.Camera.Services
             internal int Right;
             internal int Bottom;
         }
+
+        private const uint WindowStyleChild = 0x40000000;
+        private const uint WindowStyleVisible = 0x10000000;
+        private const uint StaticStyleBlackRectangle = 0x00000004;
+        private const uint SetWindowPositionNoZOrder = 0x0004;
+        private const uint SetWindowPositionNoActivate = 0x0010;
+        private const uint SetWindowPositionShowWindow = 0x0040;
+
+        /// <summary>创建承载PlayCtrl画面的原生子窗口。</summary>
+        [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern IntPtr CreateWindowEx(
+            uint extendedStyle,
+            string className,
+            string windowName,
+            uint style,
+            int x,
+            int y,
+            int width,
+            int height,
+            IntPtr parentWindow,
+            IntPtr menu,
+            IntPtr instance,
+            IntPtr parameter);
+
+        /// <summary>调整原生渲染子窗口的居中裁剪区域。</summary>
+        [DllImport("user32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool SetWindowPos(
+            IntPtr windowHandle,
+            IntPtr insertAfter,
+            int x,
+            int y,
+            int width,
+            int height,
+            uint flags);
+
+        /// <summary>销毁不再使用的原生渲染子窗口。</summary>
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool DestroyWindow(IntPtr windowHandle);
 
         /// <summary>获取视频窗口客户区尺寸供检测框坐标缩放。</summary>
         [DllImport("user32.dll")]
