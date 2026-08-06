@@ -125,4 +125,34 @@ namespace SOPMistakeProofing.Core.Detection.Models
 
         public IReadOnlyList<DecodedVideoFrameEventArgs> Frames { get; set; }
     }
+
+    /// <summary>
+    /// 表示一个完整工件周期结束时的SOP结算状态。
+    /// </summary>
+    public enum WorkpieceCycleStatus
+    {
+        Invalid = 0,
+        Ok = 1,
+        Ng = 2
+    }
+
+    /// <summary>
+    /// 保存工件开始、结束信号之间的最终SOP结算结果。
+    /// </summary>
+    public sealed class WorkpieceCycleResult
+    {
+        public bool Accepted { get; set; }
+
+        public string WorkpieceSlotId { get; set; }
+
+        public DateTime StartTimestamp { get; set; }
+
+        public DateTime EndTimestamp { get; set; }
+
+        public WorkpieceCycleStatus Status { get; set; }
+
+        public string PendingHoleId { get; set; }
+
+        public string Reason { get; set; }
+    }
 }

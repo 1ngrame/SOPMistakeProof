@@ -22,6 +22,8 @@ using MultiCameraFusionResult = SOPMistakeProofing.Core.Detection.Models.MultiCa
 using ToolSignalEvent = SOPMistakeProofing.Core.Detection.Models.ToolSignalEvent;
 using WorkpieceLocalizationResult = SOPMistakeProofing.Core.Detection.Models.WorkpieceLocalizationResult;
 using FrameVisibilityResult = SOPMistakeProofing.Core.Detection.Models.FrameVisibilityResult;
+using WorkpieceCycleResult = SOPMistakeProofing.Core.Detection.Models.WorkpieceCycleResult;
+using WorkpieceCycleStatus = SOPMistakeProofing.Core.Detection.Models.WorkpieceCycleStatus;
 
 namespace SOPMistakeProofing
 {
@@ -72,14 +74,30 @@ namespace SOPMistakeProofing
         private readonly Dictionary<int, FrameVisibilityResult> _latestVisibilityResults = new Dictionary<int, FrameVisibilityResult>();
         private readonly Dictionary<string, SopSequenceStateMachine> _workpieceStateMachines = new Dictionary<string, SopSequenceStateMachine>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, MultiCameraFusionResult> _pendingFusionResults = new Dictionary<string, MultiCameraFusionResult>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, WorkpieceCycleRuntimeState> _workpieceCycles = new Dictionary<string, WorkpieceCycleRuntimeState>(StringComparer.OrdinalIgnoreCase);
         private readonly WorkpieceTranslationLocator _workpieceLocator = new WorkpieceTranslationLocator();
         private readonly FrameVisibilityEvaluator _frameVisibilityEvaluator = new FrameVisibilityEvaluator();
         private readonly MultiCameraEvidenceFusionService _evidenceFusionService = new MultiCameraEvidenceFusionService();
+        private readonly WorkpieceCycleEvaluationService _cycleEvaluationService = new WorkpieceCycleEvaluationService();
         private PictureBox[] _cameraPictureBoxes;
         private Task _multiInferenceTask = Task.CompletedTask;
         private bool _multiInferenceWorkerRunning;
         private int _nextMultiInferenceCameraIndex = 1;
         private readonly Timer _cameraWatchdogTimer = new Timer();
+
+        /// <summary>
+        /// 保存一个工件从整件开始信号到结束信号之间的运行信息。
+        /// </summary>
+        private sealed class WorkpieceCycleRuntimeState
+        {
+            public bool IsActive { get; set; }
+
+            public DateTime StartTimestamp { get; set; }
+
+            public bool HasValidVisibility { get; set; }
+
+            public bool HasActionEvaluation { get; set; }
+        }
 
         public FrmMain()
         {
@@ -308,21 +326,26 @@ namespace SOPMistakeProofing
 
             _cameraWatchdogTimer.Interval = 1000;
             _cameraWatchdogTimer.Tick += CameraWatchdogTimer_Tick;
-            ConfigureCameraGrid(2);
+            ConfigureCameraGrid(new[] { 1, 2 });
         }
 
         /// <summary>
-        /// 按2路或4路生产模式调整设计器中四个真实PictureBox的显示位置。
+        /// 按当前完整在线相机组调整四个真实PictureBox，支持CAM3/CAM4单独扩展为双画面。
         /// </summary>
-        private void ConfigureCameraGrid(int enabledCameraCount)
+        private void ConfigureCameraGrid(IEnumerable<int> cameraIndexes)
         {
-            var fourCameraMode = enabledCameraCount == 4;
+            var visibleIndexes = (cameraIndexes ?? Enumerable.Empty<int>())
+                .Where(index => index >= 1 && index <= 4)
+                .Distinct()
+                .OrderBy(index => index)
+                .ToList();
+            var fourCameraMode = visibleIndexes.Count == 4;
             tableLayoutPanel3.SuspendLayout();
             try
             {
                 for (var index = 0; index < _cameraPictureBoxes.Length; index++)
                 {
-                    _cameraPictureBoxes[index].Visible = fourCameraMode || index < 2;
+                    _cameraPictureBoxes[index].Visible = visibleIndexes.Contains(index + 1);
                     tableLayoutPanel3.SetColumnSpan(_cameraPictureBoxes[index], 1);
                 }
 
@@ -333,12 +356,14 @@ namespace SOPMistakeProofing
                     tableLayoutPanel3.SetCellPosition(pictureBox3, new TableLayoutPanelCellPosition(0, 1));
                     tableLayoutPanel3.SetCellPosition(pictureBox4, new TableLayoutPanelCellPosition(1, 1));
                 }
-                else
+                else if (visibleIndexes.Count == 2)
                 {
-                    tableLayoutPanel3.SetCellPosition(pictureBox1, new TableLayoutPanelCellPosition(0, 0));
-                    tableLayoutPanel3.SetColumnSpan(pictureBox1, 2);
-                    tableLayoutPanel3.SetCellPosition(pictureBox2, new TableLayoutPanelCellPosition(0, 1));
-                    tableLayoutPanel3.SetColumnSpan(pictureBox2, 2);
+                    var first = _cameraPictureBoxes[visibleIndexes[0] - 1];
+                    var second = _cameraPictureBoxes[visibleIndexes[1] - 1];
+                    tableLayoutPanel3.SetCellPosition(first, new TableLayoutPanelCellPosition(0, 0));
+                    tableLayoutPanel3.SetColumnSpan(first, 2);
+                    tableLayoutPanel3.SetCellPosition(second, new TableLayoutPanelCellPosition(0, 1));
+                    tableLayoutPanel3.SetColumnSpan(second, 2);
                 }
             }
             finally
@@ -372,7 +397,7 @@ namespace SOPMistakeProofing
             {
                 StopMultiCameraRuntime(false);
                 EnsurePersonDetectorInitialized();
-                ConfigureCameraGrid(enabledCameras.Count);
+                ConfigureCameraGrid(enabledCameras.Select(item => GetCameraIndex(item.CameraId)));
                 RefreshWorkpieceStateMachines(parameters);
                 lock (_inferenceQueueSync)
                 {
@@ -405,6 +430,9 @@ namespace SOPMistakeProofing
                 {
                     throw new InvalidOperationException("没有工件具备完整的双相机连接，无法开始检测。");
                 }
+                ConfigureCameraGrid(enabledCameras
+                    .Select(item => GetCameraIndex(item.CameraId))
+                    .Where(index => _multiCameraConnected[index]));
 
                 RuntimeContextService.UpdateCurrentCameraState(state =>
                 {
@@ -413,7 +441,8 @@ namespace SOPMistakeProofing
                 });
                 RuntimeContextService.StartDetection(ResolveCurrentActionName());
                 _cameraWatchdogTimer.Start();
-                AppendLog(string.Format("多相机检测已启动：{0}。", string.Join("、", runningWorkpieces.Select(item => "工件" + item))));
+                AppendLog(string.Format("多相机预览已启动：{0}，等待对应工件开始信号后执行抽帧推理。",
+                    string.Join("、", runningWorkpieces.Select(item => "工件" + item))));
                 UpdateMultiCameraStatusText();
             }
             catch (Exception exception)
@@ -504,7 +533,7 @@ namespace SOPMistakeProofing
         /// </summary>
         private void QueueMultiCameraFrameForDetection(int cameraIndex, DecodedVideoFrameEventArgs frame)
         {
-            if (!_frameDetectionEnabled || _personDetector == null)
+            if (!_frameDetectionEnabled || _personDetector == null || !IsCameraWorkpieceCycleActive(cameraIndex))
             {
                 return;
             }
@@ -552,12 +581,18 @@ namespace SOPMistakeProofing
                     stopwatch.Stop();
                     lock (_inferenceQueueSync)
                     {
-                        if (!_frameDetectionEnabled || generation != _detectionGeneration)
+                        if (!_frameDetectionEnabled
+                            || generation != _detectionGeneration
+                            || !IsCameraWorkpieceCycleActive(cameraIndex))
                         {
                             continue;
                         }
                         _latestLocalizationResults[cameraIndex] = localization;
                         _latestVisibilityResults[cameraIndex] = visibility;
+                    }
+                    if (camera != null)
+                    {
+                        RecordWorkpieceVisibility(camera.WorkpieceSlotId, visibility);
                     }
 
                     _multiCameraPreviews[cameraIndex].UpdateDetectionOverlay(detections, frame.Width, frame.Height);
@@ -748,8 +783,9 @@ namespace SOPMistakeProofing
                         ? (hasVisibility && visibility.IsValid ? "可判定" : "遮挡/ROI无效")
                         : "遮挡/未定位")
                     : "LOC-";
-                parts.Add(string.Format("C{0}/工件{1} {2} P:{3} {4}", index, camera.WorkpieceSlotId,
-                    connected ? "在线" : "离线", personCount < 0 ? "-" : personCount.ToString(), localizationText));
+                var cycleText = IsWorkpieceCycleActive(camera.WorkpieceSlotId) ? "周期中" : "等待开始";
+                parts.Add(string.Format("C{0}/工件{1} {2} {3} P:{4} {5}", index, camera.WorkpieceSlotId,
+                    connected ? "在线" : "离线", cycleText, personCount < 0 ? "-" : personCount.ToString(), localizationText));
             }
 
             Ts_Camera.Text = string.Format("{0} | GPU {1:0.0}ms 总FPS:{2:0.0} 峰值:{3:0.0}",
@@ -788,6 +824,13 @@ namespace SOPMistakeProofing
             _frozenLocalizationResults.Clear();
             _latestVisibilityResults.Clear();
             _pendingFusionResults.Clear();
+            lock (_sopSequenceSync)
+            {
+                foreach (var cycle in _workpieceCycles.Values)
+                {
+                    cycle.IsActive = false;
+                }
+            }
 
             if (waitForInference && _multiInferenceTask != null)
             {
@@ -840,6 +883,7 @@ namespace SOPMistakeProofing
                 return;
             }
 
+            AbortWorkpieceCycle(failedCamera.WorkpieceSlotId, reason);
             var parameters = _runtimeContext.CurrentProjectParameters;
             var assigned = parameters.Cameras.Where(camera => camera != null
                 && camera.Enabled
@@ -858,6 +902,35 @@ namespace SOPMistakeProofing
                 _cameraWatchdogTimer.Stop();
                 RuntimeContextService.StopDetection();
             }
+        }
+
+        /// <summary>
+        /// 相机故障时把正在运行的工件周期终止为Invalid；没有活动周期时不重复计数。
+        /// </summary>
+        private void AbortWorkpieceCycle(string workpieceSlotId, string reason)
+        {
+            WorkpieceCycleRuntimeState cycle;
+            lock (_sopSequenceSync)
+            {
+                if (!_workpieceCycles.TryGetValue(workpieceSlotId ?? string.Empty, out cycle) || !cycle.IsActive)
+                {
+                    return;
+                }
+                cycle.IsActive = false;
+            }
+
+            var result = new WorkpieceCycleResult
+            {
+                Accepted = true,
+                WorkpieceSlotId = workpieceSlotId,
+                StartTimestamp = cycle.StartTimestamp,
+                EndTimestamp = DateTime.UtcNow,
+                Status = WorkpieceCycleStatus.Invalid,
+                Reason = "工件周期因相机异常终止：" + reason
+            };
+            ApplyWorkpieceCycleResultToUiThreadSafe(result);
+            RecordWorkpieceCycleStatistics(result);
+            AppendLogThreadSafe(string.Format("工件{0}周期异常终止：{1}", workpieceSlotId, reason));
         }
 
         /// <summary>
@@ -897,17 +970,232 @@ namespace SOPMistakeProofing
             lock (_sopSequenceSync)
             {
                 _workpieceStateMachines.Clear();
+                _workpieceCycles.Clear();
                 foreach (var workpiece in parameters.WorkpieceSlots.Where(item => item != null && item.Enabled))
                 {
                     var stateMachine = new SopSequenceStateMachine(parameters.SopActions);
                     stateMachine.Reset();
                     _workpieceStateMachines[workpiece.SlotId] = stateMachine;
+                    _workpieceCycles[workpiece.SlotId] = new WorkpieceCycleRuntimeState();
                 }
                 _sopSequenceVersion++;
             }
 
             PopulateSopSequenceList(parameters.SopActions);
             HighlightCurrentWorkpieceSteps();
+        }
+
+        /// <summary>
+        /// 接收整件开始信号，独立重置目标工件的SOP、帧缓存和工件定位并开启周期内推理。
+        /// </summary>
+        public bool RegisterWorkpieceStartSignal(string workpieceSlotId, DateTime timestamp)
+        {
+            var slotId = NormalizeWorkpieceSlotId(workpieceSlotId);
+            if (!RuntimeContextService.CurrentDetectionState.IsRunning)
+            {
+                AppendLogThreadSafe(string.Format("工件{0}开始信号被拒绝：相机检测尚未启动。", slotId));
+                return false;
+            }
+
+            var parameters = _runtimeContext == null ? new ProjectParameters() : _runtimeContext.CurrentProjectParameters.Clone();
+            ProjectConfigurationNormalizer.Normalize(parameters);
+            if (!HasCompleteOnlineCameraPair(parameters, slotId))
+            {
+                AppendLogThreadSafe(string.Format("工件{0}开始信号被拒绝：所属双相机未全部在线。", slotId));
+                return false;
+            }
+
+            var startTimestamp = NormalizeUtcTimestamp(timestamp);
+            lock (_sopSequenceSync)
+            {
+                var machine = GetWorkpieceStateMachine(slotId);
+                WorkpieceCycleRuntimeState existing;
+                if (_workpieceCycles.TryGetValue(slotId, out existing) && existing.IsActive)
+                {
+                    AppendLogThreadSafe(string.Format("工件{0}重复开始信号已忽略，当前周期仍在运行。", slotId));
+                    return false;
+                }
+
+                machine.Reset();
+                if (machine.CurrentStep == null)
+                {
+                    AppendLogThreadSafe(string.Format("工件{0}开始信号被拒绝：没有可执行的SOP步骤。", slotId));
+                    return false;
+                }
+                _workpieceCycles[slotId] = new WorkpieceCycleRuntimeState
+                {
+                    IsActive = true,
+                    StartTimestamp = startTimestamp,
+                    HasValidVisibility = false,
+                    HasActionEvaluation = false
+                };
+                foreach (var eventId in _pendingFusionResults
+                             .Where(pair => string.Equals(pair.Value.WorkpieceSlotId, slotId, StringComparison.OrdinalIgnoreCase))
+                             .Select(pair => pair.Key)
+                             .ToList())
+                {
+                    _pendingFusionResults.Remove(eventId);
+                }
+            }
+
+            ResetWorkpieceCycleCameraState(parameters, slotId, true);
+            ResetWorkpieceSopUiThreadSafe(slotId);
+            AppendLogThreadSafe(string.Format("工件{0}周期开始，SOP与工件定位已重置，周期内抽帧推理已启用。", slotId));
+            return true;
+        }
+
+        /// <summary>
+        /// 接收整件结束信号，按SOP完成度和周期内画面有效性结算OK、NG或Invalid。
+        /// </summary>
+        public WorkpieceCycleResult RegisterWorkpieceEndSignal(string workpieceSlotId, DateTime timestamp)
+        {
+            var slotId = NormalizeWorkpieceSlotId(workpieceSlotId);
+            WorkpieceCycleRuntimeState cycle;
+            bool sequenceCompleted;
+            string pendingHoleId;
+            lock (_sopSequenceSync)
+            {
+                if (!_workpieceCycles.TryGetValue(slotId, out cycle) || !cycle.IsActive)
+                {
+                    var rejected = new WorkpieceCycleResult
+                    {
+                        Accepted = false,
+                        WorkpieceSlotId = slotId,
+                        EndTimestamp = NormalizeUtcTimestamp(timestamp),
+                        Status = WorkpieceCycleStatus.Invalid,
+                        Reason = "没有运行中的工件周期，结束信号已忽略。"
+                    };
+                    AppendLogThreadSafe(string.Format("工件{0}结束信号已忽略：{1}", slotId, rejected.Reason));
+                    return rejected;
+                }
+
+                var machine = GetWorkpieceStateMachine(slotId);
+                cycle.IsActive = false;
+                sequenceCompleted = machine.IsCompleted;
+                pendingHoleId = machine.CurrentStep == null ? string.Empty : machine.CurrentStep.HoleId;
+            }
+
+            var endTimestamp = NormalizeUtcTimestamp(timestamp);
+            var result = _cycleEvaluationService.Evaluate(
+                slotId,
+                cycle.StartTimestamp,
+                endTimestamp,
+                sequenceCompleted,
+                cycle.HasValidVisibility,
+                cycle.HasActionEvaluation,
+                pendingHoleId);
+            var parameters = _runtimeContext == null ? new ProjectParameters() : _runtimeContext.CurrentProjectParameters.Clone();
+            ResetWorkpieceCycleCameraState(parameters, slotId, false);
+            ApplyWorkpieceCycleResultToUiThreadSafe(result);
+            RecordWorkpieceCycleStatistics(result);
+            AppendLogThreadSafe(string.Format("工件{0}周期结束：{1}，{2}", slotId, result.Status, result.Reason));
+            return result;
+        }
+
+        /// <summary>
+        /// 规范工件位编号并拒绝当前系统未定义的工件位。
+        /// </summary>
+        private static string NormalizeWorkpieceSlotId(string workpieceSlotId)
+        {
+            var slotId = string.IsNullOrWhiteSpace(workpieceSlotId)
+                ? string.Empty
+                : workpieceSlotId.Trim().ToUpperInvariant();
+            if (slotId != "A" && slotId != "B")
+            {
+                throw new ArgumentException("工件位编号必须为A或B。", nameof(workpieceSlotId));
+            }
+            return slotId;
+        }
+
+        /// <summary>
+        /// 判断指定工件是否绑定两台相机且两台相机当前均在线。
+        /// </summary>
+        private bool HasCompleteOnlineCameraPair(ProjectParameters parameters, string workpieceSlotId)
+        {
+            var indexes = (parameters ?? new ProjectParameters()).Cameras
+                .Where(camera => camera != null
+                                 && camera.Enabled
+                                 && string.Equals(camera.WorkpieceSlotId, workpieceSlotId, StringComparison.OrdinalIgnoreCase))
+                .Select(camera => GetCameraIndex(camera.CameraId))
+                .ToList();
+            lock (_inferenceQueueSync)
+            {
+                return indexes.Count == 2
+                       && indexes.All(index => _multiCameraConnected.ContainsKey(index) && _multiCameraConnected[index]);
+            }
+        }
+
+        /// <summary>
+        /// 返回工件周期是否处于活动状态，用于只在整件开始和结束信号之间执行推理。
+        /// </summary>
+        private bool IsWorkpieceCycleActive(string workpieceSlotId)
+        {
+            lock (_sopSequenceSync)
+            {
+                WorkpieceCycleRuntimeState cycle;
+                return _workpieceCycles.TryGetValue(workpieceSlotId ?? string.Empty, out cycle) && cycle.IsActive;
+            }
+        }
+
+        /// <summary>
+        /// 根据相机归属判断其工件周期是否允许抽帧推理。
+        /// </summary>
+        private bool IsCameraWorkpieceCycleActive(int cameraIndex)
+        {
+            var camera = FindConfiguredCamera(cameraIndex);
+            return camera != null && IsWorkpieceCycleActive(camera.WorkpieceSlotId);
+        }
+
+        /// <summary>
+        /// 清理指定工件的待推理帧、定位和可见性状态，开始周期时同时清空历史帧缓存。
+        /// </summary>
+        private void ResetWorkpieceCycleCameraState(ProjectParameters parameters, string workpieceSlotId, bool clearFrameBuffers)
+        {
+            var indexes = (parameters ?? new ProjectParameters()).Cameras
+                .Where(camera => camera != null
+                                 && string.Equals(camera.WorkpieceSlotId, workpieceSlotId, StringComparison.OrdinalIgnoreCase))
+                .Select(camera => GetCameraIndex(camera.CameraId))
+                .ToList();
+            lock (_inferenceQueueSync)
+            {
+                foreach (var index in indexes)
+                {
+                    _multiLatestFrames.Remove(index);
+                    _multiLatestFrameGenerations.Remove(index);
+                    _frozenLocalizationResults.Remove(index);
+                    _latestLocalizationResults.Remove(index);
+                    _latestVisibilityResults.Remove(index);
+                    _multiCameraPersonCounts[index] = -1;
+                    _multiLastPersonCounts[index] = -1;
+                    if (clearFrameBuffers)
+                    {
+                        _cameraFrameBuffers[index].Clear();
+                    }
+                }
+            }
+            foreach (var index in indexes)
+            {
+                _multiCameraPreviews[index].ClearDetectionOverlay();
+            }
+        }
+
+        /// <summary>
+        /// 记录活动周期内至少一次有效画面，为整件结束时区分漏拉和证据不足提供依据。
+        /// </summary>
+        private void RecordWorkpieceVisibility(string workpieceSlotId, FrameVisibilityResult visibility)
+        {
+            if (visibility == null || !visibility.IsValid)
+            {
+                return;
+            }
+            lock (_sopSequenceSync)
+            {
+                WorkpieceCycleRuntimeState cycle;
+                if (_workpieceCycles.TryGetValue(workpieceSlotId ?? string.Empty, out cycle) && cycle.IsActive)
+                {
+                    cycle.HasValidVisibility = true;
+                }
+            }
         }
 
         /// <summary>
@@ -934,6 +1222,10 @@ namespace SOPMistakeProofing
             if (assignedIndexes.Count != 2 || assignedIndexes.Any(index => !_multiCameraConnected[index]))
             {
                 throw new InvalidOperationException(string.Format("工件{0}双相机未全部在线，枪信号已拒绝。", workpiece.SlotId));
+            }
+            if (!IsWorkpieceCycleActive(workpiece.SlotId))
+            {
+                throw new InvalidOperationException(string.Format("工件{0}尚未收到整件开始信号，枪信号已拒绝。", workpiece.SlotId));
             }
 
             var signal = new ToolSignalEvent
@@ -1004,6 +1296,10 @@ namespace SOPMistakeProofing
             {
                 throw new ArgumentException("枪开始事件不能为空。", nameof(startSignal));
             }
+            if (!IsWorkpieceCycleActive(startSignal.WorkpieceSlotId))
+            {
+                throw new InvalidOperationException(string.Format("工件{0}当前没有活动周期，视觉证据已拒绝。", startSignal.WorkpieceSlotId));
+            }
 
             SopActionItem currentStep;
             lock (_sopSequenceSync)
@@ -1037,6 +1333,12 @@ namespace SOPMistakeProofing
             var fusion = _evidenceFusionService.Fuse(startSignal.EventId, startSignal.WorkpieceSlotId, expectedHoleId, evidenceItems);
             lock (_sopSequenceSync)
             {
+                WorkpieceCycleRuntimeState cycle;
+                if (!_workpieceCycles.TryGetValue(startSignal.WorkpieceSlotId ?? string.Empty, out cycle) || !cycle.IsActive)
+                {
+                    throw new InvalidOperationException(string.Format("工件{0}周期已结束，视觉证据已拒绝。", startSignal.WorkpieceSlotId));
+                }
+                cycle.HasActionEvaluation = true;
                 MultiCameraFusionResult existing;
                 if (_pendingFusionResults.TryGetValue(startSignal.EventId, out existing))
                 {
@@ -1077,6 +1379,12 @@ namespace SOPMistakeProofing
             int sequenceVersion;
             lock (_sopSequenceSync)
             {
+                WorkpieceCycleRuntimeState cycle;
+                if (!_workpieceCycles.TryGetValue(workpieceSlotId ?? string.Empty, out cycle) || !cycle.IsActive)
+                {
+                    throw new InvalidOperationException(string.Format("工件{0}当前没有活动周期，拉铆动作已拒绝。", workpieceSlotId));
+                }
+                cycle.HasActionEvaluation = true;
                 var machine = GetWorkpieceStateMachine(workpieceSlotId);
                 result = machine.ProcessAction(actionEvent);
                 sequenceVersion = _sopSequenceVersion;
@@ -1137,18 +1445,117 @@ namespace SOPMistakeProofing
         }
 
         /// <summary>
+        /// 在UI线程清除指定工件上一周期的完成标记，并显示新周期第一步。
+        /// </summary>
+        private void ResetWorkpieceSopUiThreadSafe(string workpieceSlotId)
+        {
+            if (IsDisposed || !IsHandleCreated)
+            {
+                return;
+            }
+            if (InvokeRequired)
+            {
+                BeginInvoke(new Action<string>(ResetWorkpieceSopUiThreadSafe), workpieceSlotId);
+                return;
+            }
+
+            var columnIndex = string.Equals(workpieceSlotId, "B", StringComparison.OrdinalIgnoreCase) ? 5 : 4;
+            foreach (ListViewItem item in listView1.Items)
+            {
+                while (item.SubItems.Count <= columnIndex)
+                {
+                    item.SubItems.Add("-");
+                }
+                item.SubItems[columnIndex].Text = string.Empty;
+            }
+            HighlightCurrentWorkpieceSteps();
+            UpdateMultiCameraStatusText();
+        }
+
+        /// <summary>
+        /// 在UI线程显示一个工件的整件结算结果，不改动另一个工件的状态列。
+        /// </summary>
+        private void ApplyWorkpieceCycleResultToUiThreadSafe(WorkpieceCycleResult result)
+        {
+            if (result == null || IsDisposed || !IsHandleCreated)
+            {
+                return;
+            }
+            if (InvokeRequired)
+            {
+                BeginInvoke(new Action<WorkpieceCycleResult>(ApplyWorkpieceCycleResultToUiThreadSafe), result);
+                return;
+            }
+
+            var columnIndex = string.Equals(result.WorkpieceSlotId, "B", StringComparison.OrdinalIgnoreCase) ? 5 : 4;
+            var unfinishedText = result.Status == WorkpieceCycleStatus.Invalid ? "检测异常" : "未完成";
+            foreach (ListViewItem item in listView1.Items)
+            {
+                var action = item.Tag as SopActionItem;
+                if (item.SubItems.Count <= columnIndex || item.SubItems[columnIndex].Text == "已完成")
+                {
+                    continue;
+                }
+                if (action == null || !action.Enabled || !HasObservationForWorkpiece(action, result.WorkpieceSlotId))
+                {
+                    continue;
+                }
+                item.SubItems[columnIndex].Text = result.Status == WorkpieceCycleStatus.Ok ? "已完成" : unfinishedText;
+            }
+            UpdateMultiCameraStatusText();
+        }
+
+        /// <summary>
+        /// 在UI线程把一次被接受的整件结算计入OK、NG或检测异常统计。
+        /// </summary>
+        private void RecordWorkpieceCycleStatistics(WorkpieceCycleResult result)
+        {
+            if (result == null || !result.Accepted || IsDisposed || !IsHandleCreated)
+            {
+                return;
+            }
+            if (InvokeRequired)
+            {
+                BeginInvoke(new Action<WorkpieceCycleResult>(RecordWorkpieceCycleStatistics), result);
+                return;
+            }
+
+            RuntimeContextService.UpdateCurrentStatisticsState(state =>
+            {
+                if (result.Status == WorkpieceCycleStatus.Ok)
+                {
+                    state.OkCount++;
+                }
+                else if (result.Status == WorkpieceCycleStatus.Ng)
+                {
+                    state.NgCount++;
+                }
+                else
+                {
+                    state.ErrorCount++;
+                }
+            });
+        }
+
+        /// <summary>
         /// 分别突出显示工件A、B的下一步骤，并保留双方已经完成的状态。
         /// </summary>
         private void HighlightCurrentWorkpieceSteps()
         {
             int currentA;
             int currentB;
+            bool activeA;
+            bool activeB;
             lock (_sopSequenceSync)
             {
                 SopSequenceStateMachine machineA;
                 SopSequenceStateMachine machineB;
+                WorkpieceCycleRuntimeState cycleA;
+                WorkpieceCycleRuntimeState cycleB;
                 currentA = _workpieceStateMachines.TryGetValue("A", out machineA) ? machineA.CurrentStepNo : 0;
                 currentB = _workpieceStateMachines.TryGetValue("B", out machineB) ? machineB.CurrentStepNo : 0;
+                activeA = _workpieceCycles.TryGetValue("A", out cycleA) && cycleA.IsActive;
+                activeB = _workpieceCycles.TryGetValue("B", out cycleB) && cycleB.IsActive;
             }
 
             foreach (ListViewItem item in listView1.Items)
@@ -1163,15 +1570,21 @@ namespace SOPMistakeProofing
                 {
                     item.SubItems.Add("-");
                 }
-                UpdateWorkpieceStepCell(item, 4, action, currentA, "A");
-                UpdateWorkpieceStepCell(item, 5, action, currentB, "B");
+                UpdateWorkpieceStepCell(item, 4, action, currentA, "A", activeA);
+                UpdateWorkpieceStepCell(item, 5, action, currentB, "B", activeB);
             }
         }
 
         /// <summary>
         /// 更新一个工件状态单元格，不覆盖已经完成的步骤。
         /// </summary>
-        private static void UpdateWorkpieceStepCell(ListViewItem item, int columnIndex, SopActionItem action, int currentStepNo, string slotId)
+        private static void UpdateWorkpieceStepCell(
+            ListViewItem item,
+            int columnIndex,
+            SopActionItem action,
+            int currentStepNo,
+            string slotId,
+            bool cycleActive)
         {
             if (item.SubItems[columnIndex].Text == "已完成")
             {
@@ -1185,6 +1598,10 @@ namespace SOPMistakeProofing
             else if (!HasObservationForWorkpiece(action, slotId))
             {
                 item.SubItems[columnIndex].Text = "ROI未配置";
+            }
+            else if (!cycleActive)
+            {
+                item.SubItems[columnIndex].Text = "等待开始";
             }
             else
             {
