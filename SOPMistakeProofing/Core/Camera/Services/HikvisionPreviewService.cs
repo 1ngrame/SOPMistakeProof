@@ -143,9 +143,9 @@ namespace SOPMistakeProofing.Core.Camera.Services
         }
 
         /// <summary>
-        /// 停止码流、关闭PlayCtrl播放端口并注销设备登录。
+        /// 停止码流并注销设备；按需保留PlayCtrl渲染窗口中的最后一帧。
         /// </summary>
-        public void StopPreview()
+        public void StopPreview(bool preserveLastFrame = false)
         {
             if (_realHandle >= 0)
             {
@@ -153,9 +153,12 @@ namespace SOPMistakeProofing.Core.Camera.Services
                 _realHandle = -1;
             }
 
-            lock (_playerSync)
+            if (!preserveLastFrame)
             {
-                CleanupPlayerCore();
+                lock (_playerSync)
+                {
+                    CleanupPlayerCore();
+                }
             }
 
             if (_userId >= 0)
@@ -164,8 +167,11 @@ namespace SOPMistakeProofing.Core.Camera.Services
                 _userId = -1;
             }
 
-            _playWindowHandle = IntPtr.Zero;
-            DestroyRenderWindow();
+            if (!preserveLastFrame)
+            {
+                _playWindowHandle = IntPtr.Zero;
+                DestroyRenderWindow();
+            }
             ClearDetectionOverlay();
         }
 

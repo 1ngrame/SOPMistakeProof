@@ -436,7 +436,7 @@ namespace SOPMistakeProofing
         /// </summary>
         private void Btn_StopMultiCamera_Click(object sender, EventArgs e)
         {
-            StopMultiCameraRuntime(false);
+            StopMultiCameraRuntime(false, true);
             RuntimeContextService.UpdateCurrentCameraState(state => state.IsConnected = false);
             RuntimeContextService.StopDetection();
             AppendLog("多相机实时预览和检测已停止。");
@@ -773,9 +773,9 @@ namespace SOPMistakeProofing
         }
 
         /// <summary>
-        /// 停止四路预览和共享推理消费者，并清除全部过期帧与叠加框。
+        /// 停止四路预览和共享推理消费者，并可在手动停止时保留各相机最后一帧。
         /// </summary>
-        private void StopMultiCameraRuntime(bool waitForInference)
+        private void StopMultiCameraRuntime(bool waitForInference, bool preserveLastFrame = false)
         {
             _cameraWatchdogTimer.Stop();
             lock (_inferenceQueueSync)
@@ -789,7 +789,7 @@ namespace SOPMistakeProofing
             foreach (var pair in _multiCameraPreviews)
             {
                 pair.Value.ClearDetectionOverlay();
-                pair.Value.StopPreview();
+                pair.Value.StopPreview(preserveLastFrame);
                 _multiCameraConnected[pair.Key] = false;
                 _multiCameraPersonCounts[pair.Key] = -1;
                 _multiLastPersonCounts[pair.Key] = -1;
