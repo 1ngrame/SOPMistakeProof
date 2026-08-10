@@ -7,27 +7,38 @@ using SOPMistakeProofing.Core.Detection.Models;
 namespace SOPMistakeProofing.Core.Detection.Services
 {
     /// <summary>
-    /// 基于FrmActionEdit中SopActions顺序的SOP孔位状态机。
-    /// 输入：RivetingActionDetector输出的一次有效/无效动作事件。
-    /// 输出：当前动作是否符合预设SOP孔位顺序。
+    /// 按孔位所属通路独立推进SOP；旧项目全部归入通路1时保持原严格顺序行为。
     /// </summary>
     public class SopSequenceStateMachine
     {
-        private readonly List<SopActionItem> _steps;
+        private readonly Dictionary<int, List<SopActionItem>> _laneSteps;
+        private readonly Dictionary<int, int> _laneIndices;
         private readonly HashSet<string> _completedHoleIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        private int _currentIndex;
 
         /// <summary>
-        /// 使用FrmActionEdit保存的SOP步骤顺序初始化孔位顺序状态机。
+        /// 使用启用且至少配置一路相机ROI的步骤初始化两条独立通路。
         /// </summary>
         public SopSequenceStateMachine(IEnumerable<SopActionItem> actions)
         {
-            _steps = actions == null
-                ? new List<SopActionItem>()
-                : actions.Where(item => item != null && item.Enabled && HasConfiguredObservation(item))
-                         .OrderBy(item => item.StepNo)
-                         .Select(item => item.Clone())
-                         .ToList();
+            var steps = (actions ?? Enumerable.Empty<SopActionItem>())
+                .Where(item => item != null && item.Enabled && HasConfiguredObservation(item))
+                .Select(item => item.Clone())
+                .ToList();
+            foreach (var step in steps)
+            {
+                step.LaneId = NormalizeLaneId(step.LaneId);
+                if (step.LaneOrder <= 0)
+                {
+                    step.LaneOrder = step.StepNo;
+                }
+            }
+
+            _laneSteps = steps
+                .GroupBy(item => item.LaneId)
+                .ToDictionary(
+                    group => group.Key,
+                    group => group.OrderBy(item => item.LaneOrder).ThenBy(item => item.StepNo).ToList());
+            _laneIndices = _laneSteps.Keys.ToDictionary(laneId => laneId, laneId => 0);
         }
 
         public int CurrentStepNo
@@ -37,126 +48,196 @@ namespace SOPMistakeProofing.Core.Detection.Services
 
         public SopActionItem CurrentStep
         {
+            get { return CurrentSteps.FirstOrDefault(); }
+        }
+
+        /// <summary>
+        /// 返回每条尚未完成通路当前等待的一个孔位。
+        /// </summary>
+        public IReadOnlyList<SopActionItem> CurrentSteps
+        {
             get
             {
-                return _currentIndex >= 0 && _currentIndex < _steps.Count ? _steps[_currentIndex] : null;
+                return _laneSteps.Keys
+                    .OrderBy(laneId => laneId)
+                    .Select(GetCurrentStep)
+                    .Where(step => step != null)
+                    .ToList();
             }
         }
 
         public bool IsCompleted
         {
-            get { return _steps.Count > 0 && _currentIndex >= _steps.Count; }
+            get
+            {
+                return _laneSteps.Count > 0
+                       && _laneSteps.All(pair => _laneIndices[pair.Key] >= pair.Value.Count);
+            }
         }
 
         /// <summary>
-        /// 清空已完成孔位记录，并回到SOP第一步。
+        /// 返回指定通路当前等待的孔位；该通路完成或不存在时返回空。
+        /// </summary>
+        public SopActionItem GetCurrentStep(int laneId)
+        {
+            List<SopActionItem> steps;
+            int index;
+            var normalizedLaneId = NormalizeLaneId(laneId);
+            if (!_laneSteps.TryGetValue(normalizedLaneId, out steps)
+                || !_laneIndices.TryGetValue(normalizedLaneId, out index)
+                || index < 0
+                || index >= steps.Count)
+            {
+                return null;
+            }
+
+            return steps[index];
+        }
+
+        /// <summary>
+        /// 返回所有尚未完成孔位，供整件结束时生成缺失孔位摘要。
+        /// </summary>
+        public IReadOnlyList<string> GetPendingHoleIds()
+        {
+            var pending = new List<string>();
+            foreach (var lane in _laneSteps.OrderBy(pair => pair.Key))
+            {
+                var index = _laneIndices[lane.Key];
+                pending.AddRange(lane.Value.Skip(index).Select(GetHoleId).Where(id => !string.IsNullOrWhiteSpace(id)));
+            }
+            return pending;
+        }
+
+        /// <summary>
+        /// 清空两条通路的完成记录，并分别回到各自第一步。
         /// </summary>
         public void Reset()
         {
-            _currentIndex = 0;
+            foreach (var laneId in _laneSteps.Keys.ToList())
+            {
+                _laneIndices[laneId] = 0;
+            }
             _completedHoleIds.Clear();
         }
 
         /// <summary>
-        /// 将一次拉铆动作事件与当前期望孔位比对，并输出SOP顺序判断结果。
+        /// 按实际孔位确定所属通路，只校验和推进该通路的当前步骤。
         /// </summary>
         public SopSequenceJudgeResult ProcessAction(RivetingActionEvent actionEvent)
         {
-            var expectedStep = CurrentStep;
-            var expectedHoleId = GetHoleId(expectedStep);
             var actualHoleId = actionEvent == null ? string.Empty : actionEvent.HoleId;
+            var actualStep = FindStep(actualHoleId);
+            var laneId = actualStep == null ? 0 : actualStep.LaneId;
+            var expectedStep = laneId == 0 ? CurrentStep : GetCurrentStep(laneId);
+            var expectedHoleId = GetHoleId(expectedStep);
 
             if (actionEvent == null || !actionEvent.IsValid)
             {
-                return new SopSequenceJudgeResult
-                {
-                    ResultType = SopSequenceResultType.InvalidAction,
-                    ExpectedHoleId = expectedHoleId,
-                    ActualHoleId = actualHoleId,
-                    ExpectedStepNo = expectedStep == null ? 0 : expectedStep.StepNo,
-                    ActualStepNo = actionEvent == null ? 0 : actionEvent.StepNo,
-                    ActionEvent = actionEvent,
-                    Message = "检测到无效动作，未进入SOP下一步。"
-                };
+                return CreateResult(SopSequenceResultType.InvalidAction, actionEvent, laneId, expectedStep,
+                    "检测到无效动作，未进入SOP下一步。");
             }
 
             if (IsCompleted)
             {
-                return new SopSequenceJudgeResult
-                {
-                    ResultType = SopSequenceResultType.Repeated,
-                    ExpectedHoleId = string.Empty,
-                    ActualHoleId = actualHoleId,
-                    ActualStepNo = actionEvent.StepNo,
-                    ActionEvent = actionEvent,
-                    Message = "SOP已完成，但再次检测到拉铆动作。"
-                };
+                return CreateResult(SopSequenceResultType.Repeated, actionEvent, laneId, null,
+                    "SOP两条通路均已完成，但再次检测到拉铆动作。");
             }
 
-            if (expectedStep == null)
+            if (_laneSteps.Count == 0)
             {
-                return new SopSequenceJudgeResult
-                {
-                    ResultType = SopSequenceResultType.InvalidAction,
-                    ActualHoleId = actualHoleId,
-                    ActualStepNo = actionEvent.StepNo,
-                    ActionEvent = actionEvent,
-                    Message = "当前项目未配置可执行的SOP步骤。"
-                };
+                return CreateResult(SopSequenceResultType.InvalidAction, actionEvent, laneId, null,
+                    "当前项目未配置可执行的SOP步骤。");
+            }
+
+            if (string.IsNullOrWhiteSpace(actualHoleId) || actualStep == null)
+            {
+                return CreateResult(SopSequenceResultType.InvalidAction, actionEvent, laneId, expectedStep,
+                    string.Format("检测孔位 {0} 不属于当前SOP。", string.IsNullOrWhiteSpace(actualHoleId) ? "(空)" : actualHoleId));
             }
 
             if (_completedHoleIds.Contains(actualHoleId))
             {
-                return new SopSequenceJudgeResult
-                {
-                    ResultType = SopSequenceResultType.Repeated,
-                    ExpectedHoleId = expectedHoleId,
-                    ActualHoleId = actualHoleId,
-                    ExpectedStepNo = expectedStep.StepNo,
-                    ActualStepNo = actionEvent.StepNo,
-                    ActionEvent = actionEvent,
-                    Message = string.Format("重复拉铆：孔位 {0} 已完成，当前应拉 {1}。", actualHoleId, expectedHoleId)
-                };
+                return CreateResult(SopSequenceResultType.Repeated, actionEvent, laneId, expectedStep,
+                    string.Format("通路{0}重复拉铆：孔位 {1} 已完成。", laneId, actualHoleId));
             }
 
-            if (string.Equals(actualHoleId, expectedHoleId, StringComparison.OrdinalIgnoreCase))
+            if (expectedStep == null)
             {
-                _completedHoleIds.Add(actualHoleId);
-                _currentIndex++;
-
-                var completed = IsCompleted;
-                return new SopSequenceJudgeResult
-                {
-                    ResultType = completed ? SopSequenceResultType.Completed : SopSequenceResultType.StepOk,
-                    ExpectedHoleId = expectedHoleId,
-                    ActualHoleId = actualHoleId,
-                    ExpectedStepNo = expectedStep.StepNo,
-                    ActualStepNo = actionEvent.StepNo,
-                    NextStepNo = CurrentStepNo,
-                    ActionEvent = actionEvent,
-                    Message = completed
-                        ? "全部SOP孔位已按顺序完成。"
-                        : string.Format("孔位 {0} 完成，进入下一步 {1}。", actualHoleId, GetHoleId(CurrentStep))
-                };
+                return CreateResult(SopSequenceResultType.WrongSequence, actionEvent, laneId, null,
+                    string.Format("通路{0}已经完成，孔位 {1} 不应再次执行。", laneId, actualHoleId));
             }
 
+            if (!string.Equals(actualHoleId, expectedHoleId, StringComparison.OrdinalIgnoreCase))
+            {
+                return CreateResult(SopSequenceResultType.WrongSequence, actionEvent, laneId, expectedStep,
+                    string.Format("通路{0}孔位顺序错误：当前应拉 {1}，实际检测到 {2}。", laneId, expectedHoleId, actualHoleId));
+            }
+
+            _completedHoleIds.Add(actualHoleId);
+            _laneIndices[laneId]++;
+            var nextStep = GetCurrentStep(laneId);
+            var completed = IsCompleted;
+            var result = CreateResult(completed ? SopSequenceResultType.Completed : SopSequenceResultType.StepOk,
+                actionEvent, laneId, expectedStep,
+                completed
+                    ? "两条SOP通路的全部孔位均已按各自顺序完成。"
+                    : nextStep == null
+                        ? string.Format("通路{0}已完成，等待另一通路完成。", laneId)
+                        : string.Format("通路{0}孔位 {1} 完成，下一孔位为 {2}。", laneId, actualHoleId, GetHoleId(nextStep)));
+            result.NextStepNo = nextStep == null ? 0 : nextStep.StepNo;
+            return result;
+        }
+
+        /// <summary>
+        /// 创建统一的顺序判断结果并填充通路、期望步骤和实际事件信息。
+        /// </summary>
+        private static SopSequenceJudgeResult CreateResult(
+            SopSequenceResultType resultType,
+            RivetingActionEvent actionEvent,
+            int laneId,
+            SopActionItem expectedStep,
+            string message)
+        {
             return new SopSequenceJudgeResult
             {
-                ResultType = SopSequenceResultType.WrongSequence,
-                ExpectedHoleId = expectedHoleId,
-                ActualHoleId = actualHoleId,
-                ExpectedStepNo = expectedStep.StepNo,
-                ActualStepNo = actionEvent.StepNo,
-                NextStepNo = expectedStep.StepNo,
+                ResultType = resultType,
+                LaneId = laneId,
+                ExpectedHoleId = GetHoleId(expectedStep),
+                ActualHoleId = actionEvent == null ? string.Empty : actionEvent.HoleId,
+                ExpectedStepNo = expectedStep == null ? 0 : expectedStep.StepNo,
+                ActualStepNo = actionEvent == null ? 0 : actionEvent.StepNo,
+                NextStepNo = expectedStep == null ? 0 : expectedStep.StepNo,
                 ActionEvent = actionEvent,
-                Message = string.Format("孔位顺序错误：当前应拉 {0}，实际检测到 {1}。", expectedHoleId, actualHoleId)
+                Message = message
             };
+        }
+
+        /// <summary>
+        /// 按孔位编号查找其所属步骤，用于确定本次动作应推进哪条通路。
+        /// </summary>
+        private SopActionItem FindStep(string holeId)
+        {
+            if (string.IsNullOrWhiteSpace(holeId))
+            {
+                return null;
+            }
+
+            return _laneSteps.Values.SelectMany(items => items)
+                .FirstOrDefault(step => string.Equals(GetHoleId(step), holeId, StringComparison.OrdinalIgnoreCase));
+        }
+
+        /// <summary>
+        /// 将未定义或超出范围的通路编号兼容为通路1。
+        /// </summary>
+        private static int NormalizeLaneId(int laneId)
+        {
+            return laneId == 2 ? 2 : 1;
         }
 
         /// <summary>
         /// 从SOP步骤中取得用于顺序比对的孔位编号。
         /// </summary>
-        private string GetHoleId(SopActionItem step)
+        private static string GetHoleId(SopActionItem step)
         {
             if (step == null)
             {
@@ -174,12 +255,7 @@ namespace SOPMistakeProofing.Core.Detection.Services
                     && item.Enabled
                     && item.Roi != null
                     && !string.IsNullOrWhiteSpace(item.Roi.HoleId));
-            if (observation != null)
-            {
-                return observation.Roi.HoleId;
-            }
-
-            return step.ActionName ?? string.Empty;
+            return observation == null ? step.ActionName ?? string.Empty : observation.Roi.HoleId;
         }
 
         /// <summary>
@@ -187,21 +263,13 @@ namespace SOPMistakeProofing.Core.Detection.Services
         /// </summary>
         private static bool HasConfiguredObservation(SopActionItem step)
         {
-            if (step == null)
-            {
-                return false;
-            }
-
-            if (step.Roi != null && step.Roi.IsConfigured)
-            {
-                return true;
-            }
-
-            return step.CameraObservations != null
-                   && step.CameraObservations.Any(item => item != null
-                       && item.Enabled
-                       && item.Roi != null
-                       && item.Roi.IsConfigured);
+            return step != null
+                   && ((step.Roi != null && step.Roi.IsConfigured)
+                       || (step.CameraObservations != null
+                           && step.CameraObservations.Any(item => item != null
+                               && item.Enabled
+                               && item.Roi != null
+                               && item.Roi.IsConfigured)));
         }
     }
 }

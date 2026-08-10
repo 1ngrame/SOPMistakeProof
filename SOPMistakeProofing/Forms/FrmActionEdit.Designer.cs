@@ -13,6 +13,8 @@ namespace SOPMistakeProofing.Forms
         private System.Windows.Forms.GroupBox groupBoxList;
         private System.Windows.Forms.DataGridView dgvActions;
         private System.Windows.Forms.DataGridViewTextBoxColumn colStepNo;
+        private System.Windows.Forms.DataGridViewTextBoxColumn colLaneId;
+        private System.Windows.Forms.DataGridViewTextBoxColumn colLaneOrder;
         private System.Windows.Forms.DataGridViewTextBoxColumn colActionName;
         private System.Windows.Forms.DataGridViewTextBoxColumn colActionType;
         private System.Windows.Forms.DataGridViewTextBoxColumn colDevice;
@@ -47,6 +49,8 @@ namespace SOPMistakeProofing.Forms
         private System.Windows.Forms.Button btnClearRoi;
         private System.Windows.Forms.Label lblRoiCamera;
         private System.Windows.Forms.ComboBox cmbRoiCamera;
+        private System.Windows.Forms.Label lblLane;
+        private System.Windows.Forms.ComboBox cmbLane;
         private System.Windows.Forms.Label lblHoleName;
         private System.Windows.Forms.TextBox txtHoleName;
         private System.Windows.Forms.Label lblAngleMin;
@@ -89,6 +93,8 @@ namespace SOPMistakeProofing.Forms
             groupBoxList = new System.Windows.Forms.GroupBox();
             dgvActions = new System.Windows.Forms.DataGridView();
             colStepNo = new System.Windows.Forms.DataGridViewTextBoxColumn();
+            colLaneId = new System.Windows.Forms.DataGridViewTextBoxColumn();
+            colLaneOrder = new System.Windows.Forms.DataGridViewTextBoxColumn();
             colActionName = new System.Windows.Forms.DataGridViewTextBoxColumn();
             colActionType = new System.Windows.Forms.DataGridViewTextBoxColumn();
             colDevice = new System.Windows.Forms.DataGridViewTextBoxColumn();
@@ -102,6 +108,8 @@ namespace SOPMistakeProofing.Forms
             btnClearRoi = new System.Windows.Forms.Button();
             lblRoiCamera = new System.Windows.Forms.Label();
             cmbRoiCamera = new System.Windows.Forms.ComboBox();
+            lblLane = new System.Windows.Forms.Label();
+            cmbLane = new System.Windows.Forms.ComboBox();
             lblHoleName = new System.Windows.Forms.Label();
             txtHoleName = new System.Windows.Forms.TextBox();
             lblAngleMin = new System.Windows.Forms.Label();
@@ -286,7 +294,7 @@ namespace SOPMistakeProofing.Forms
             dataGridViewCellStyle1.ForeColor = System.Drawing.Color.FromArgb(225, 235, 242);
             dgvActions.ColumnHeadersDefaultCellStyle = dataGridViewCellStyle1;
             dgvActions.ColumnHeadersHeightSizeMode = System.Windows.Forms.DataGridViewColumnHeadersHeightSizeMode.AutoSize;
-            dgvActions.Columns.AddRange(new System.Windows.Forms.DataGridViewColumn[] { colStepNo, colActionName, colActionType, colDevice, colTriggerCondition, colEnabled, colRoiStatus });
+            dgvActions.Columns.AddRange(new System.Windows.Forms.DataGridViewColumn[] { colStepNo, colLaneId, colLaneOrder, colActionName, colActionType, colDevice, colTriggerCondition, colEnabled, colRoiStatus });
             dataGridViewCellStyle2.Alignment = System.Windows.Forms.DataGridViewContentAlignment.MiddleLeft;
             dataGridViewCellStyle2.BackColor = System.Drawing.Color.FromArgb(18, 32, 43);
             dataGridViewCellStyle2.Font = new System.Drawing.Font("Microsoft YaHei UI", 9F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, 134);
@@ -316,6 +324,22 @@ namespace SOPMistakeProofing.Forms
             colStepNo.HeaderText = "序号";
             colStepNo.Name = "colStepNo";
             colStepNo.ReadOnly = true;
+            //
+            // colLaneId
+            //
+            colLaneId.DataPropertyName = "LaneId";
+            colLaneId.FillWeight = 55F;
+            colLaneId.HeaderText = "通路";
+            colLaneId.Name = "colLaneId";
+            colLaneId.ReadOnly = true;
+            //
+            // colLaneOrder
+            //
+            colLaneOrder.DataPropertyName = "LaneOrder";
+            colLaneOrder.FillWeight = 65F;
+            colLaneOrder.HeaderText = "路内顺序";
+            colLaneOrder.Name = "colLaneOrder";
+            colLaneOrder.ReadOnly = true;
             // 
             // colActionName
             // 
@@ -400,6 +424,8 @@ namespace SOPMistakeProofing.Forms
             roiToolbar.Controls.Add(btnClearRoi);
             roiToolbar.Controls.Add(lblRoiCamera);
             roiToolbar.Controls.Add(cmbRoiCamera);
+            roiToolbar.Controls.Add(lblLane);
+            roiToolbar.Controls.Add(cmbLane);
             roiToolbar.Controls.Add(lblHoleName);
             roiToolbar.Controls.Add(txtHoleName);
             roiToolbar.Controls.Add(lblAngleMin);
@@ -467,6 +493,29 @@ namespace SOPMistakeProofing.Forms
             cmbRoiCamera.Size = new System.Drawing.Size(96, 25);
             cmbRoiCamera.TabIndex = 3;
             cmbRoiCamera.SelectedIndexChanged += CmbRoiCamera_SelectedIndexChanged;
+            //
+            // lblLane
+            //
+            lblLane.AutoSize = true;
+            lblLane.Location = new System.Drawing.Point(382, 11);
+            lblLane.Margin = new System.Windows.Forms.Padding(3, 8, 3, 0);
+            lblLane.Name = "lblLane";
+            lblLane.Size = new System.Drawing.Size(32, 17);
+            lblLane.TabIndex = 4;
+            lblLane.Text = "通路";
+            //
+            // cmbLane
+            //
+            cmbLane.BackColor = System.Drawing.Color.FromArgb(12, 24, 33);
+            cmbLane.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
+            cmbLane.ForeColor = System.Drawing.Color.FromArgb(225, 235, 242);
+            cmbLane.FormattingEnabled = true;
+            cmbLane.Items.AddRange(new object[] { "通路1", "通路2" });
+            cmbLane.Location = new System.Drawing.Point(6, 42);
+            cmbLane.Margin = new System.Windows.Forms.Padding(3, 5, 3, 3);
+            cmbLane.Name = "cmbLane";
+            cmbLane.Size = new System.Drawing.Size(82, 25);
+            cmbLane.TabIndex = 5;
             //
             // lblHoleName
             // 

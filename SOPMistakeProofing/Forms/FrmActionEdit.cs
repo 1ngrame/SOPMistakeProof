@@ -220,6 +220,7 @@ namespace SOPMistakeProofing.Forms
             else
             {
                 var action = _actions[selectedIndex];
+                action.LaneId = editorItem.LaneId;
                 action.ActionName = editorItem.ActionName;
                 action.ActionType = editorItem.ActionType;
                 action.Device = editorItem.Device;
@@ -229,6 +230,7 @@ namespace SOPMistakeProofing.Forms
                 action.Description = editorItem.Description;
                 action.Roi = editorItem.Roi.Clone();
                 action.CameraObservations = editorItem.CameraObservations.ConvertAll(item => item.Clone());
+                NormalizeStepNo();
                 _suspendSelectionChanged = true;
                 try
                 {
@@ -266,6 +268,7 @@ namespace SOPMistakeProofing.Forms
 
             item = new SopActionItem
             {
+                LaneId = cmbLane.SelectedIndex == 1 ? 2 : 1,
                 ActionName = holeName,
                 ActionType = "拉铆",
                 Device = "拉铆枪",
@@ -318,7 +321,14 @@ namespace SOPMistakeProofing.Forms
                 return;
             }
 
+            var selectedLaneId = _actions[selectedIndex].LaneId;
             var targetIndex = selectedIndex + offset;
+            while (targetIndex >= 0
+                   && targetIndex < _actions.Count
+                   && _actions[targetIndex].LaneId != selectedLaneId)
+            {
+                targetIndex += offset;
+            }
             if (targetIndex < 0 || targetIndex >= _actions.Count)
             {
                 return;
@@ -334,15 +344,25 @@ namespace SOPMistakeProofing.Forms
 
         private void NormalizeStepNo()
         {
+            var laneOrders = new Dictionary<int, int>();
             for (var i = 0; i < _actions.Count; i++)
             {
-                _actions[i].StepNo = i + 1;
+                var action = _actions[i];
+                action.StepNo = i + 1;
+                action.LaneId = action.LaneId == 2 ? 2 : 1;
+                int laneOrder;
+                laneOrders.TryGetValue(action.LaneId, out laneOrder);
+                action.LaneOrder = laneOrder + 1;
+                laneOrders[action.LaneId] = action.LaneOrder;
             }
         }
 
         private void RefreshSummary()
         {
-            lblSummary.Text = string.Format("共 {0} 个拉铆孔位，已配置多相机ROI {1} 个", _actions.Count,
+            lblSummary.Text = string.Format("共 {0} 个拉铆孔位（通路1：{1}，通路2：{2}），已配置多相机ROI {3} 个",
+                _actions.Count,
+                _actions.Count(item => item.LaneId == 1),
+                _actions.Count(item => item.LaneId == 2),
                 _actions.Sum(item => item.CameraObservations == null
                     ? 0
                     : item.CameraObservations.Count(observation => observation != null
@@ -396,6 +416,7 @@ namespace SOPMistakeProofing.Forms
         private void LoadEditor(SopActionItem action)
         {
             txtStepNo.Text = action.StepNo.ToString();
+            cmbLane.SelectedIndex = action.LaneId == 2 ? 1 : 0;
             _editingHoleId = action.HoleId;
             _editingCameraObservations = action.CameraObservations == null
                 ? new List<CameraObservationDefinition>()
@@ -423,6 +444,7 @@ namespace SOPMistakeProofing.Forms
             dgvActions.ClearSelection();
             dgvActions.CurrentCell = null;
             txtStepNo.Text = (_actions.Count + 1).ToString();
+            cmbLane.SelectedIndex = 0;
             _editingHoleId = GetNextHoleId();
             _editingCameraObservations = new List<CameraObservationDefinition>();
             SelectCamera("CAM1");
@@ -469,8 +491,11 @@ namespace SOPMistakeProofing.Forms
             var selectedIndex = GetSelectedIndex();
             var hasSelection = selectedIndex >= 0;
             btnDelete.Enabled = hasSelection;
-            btnMoveUp.Enabled = hasSelection && selectedIndex > 0;
-            btnMoveDown.Enabled = hasSelection && selectedIndex < _actions.Count - 1;
+            var selectedLaneId = hasSelection ? _actions[selectedIndex].LaneId : 0;
+            btnMoveUp.Enabled = hasSelection
+                                && _actions.Take(selectedIndex).Any(action => action.LaneId == selectedLaneId);
+            btnMoveDown.Enabled = hasSelection
+                                  && _actions.Skip(selectedIndex + 1).Any(action => action.LaneId == selectedLaneId);
         }
 
         private bool IsEditorEmpty()

@@ -1038,28 +1038,44 @@ namespace SOPMistakeProofing
                 };
             }
 
-            SopActionItem currentStep = null;
+            IReadOnlyList<SopActionItem> currentSteps = Array.Empty<SopActionItem>();
             lock (_sopSequenceSync)
             {
                 SopSequenceStateMachine machine;
                 if (_workpieceStateMachines.TryGetValue(camera.WorkpieceSlotId ?? string.Empty, out machine))
                 {
-                    currentStep = machine.CurrentStep;
+                    currentSteps = machine.CurrentSteps;
                 }
             }
-            if (currentStep == null)
+            if (currentSteps.Count == 0)
             {
                 return new FrameVisibilityResult { IsValid = true, Reason = "当前工件没有待执行步骤。" };
             }
 
-            var observation = currentStep.GetCameraObservation(camera.CameraId, false);
-            if (observation == null || !observation.Enabled || observation.Roi == null || !observation.Roi.IsConfigured)
+            var observations = currentSteps
+                .Select(step => step.GetCameraObservation(camera.CameraId, false))
+                .Where(observation => observation != null
+                    && observation.Enabled
+                    && observation.Roi != null
+                    && observation.Roi.IsConfigured)
+                .ToList();
+            if (observations.Count == 0)
             {
-                return new FrameVisibilityResult { IsValid = false, Reason = "当前步骤未配置该相机ROI。" };
+                return new FrameVisibilityResult { IsValid = false, Reason = "两条通路的当前步骤均未配置该相机ROI。" };
             }
 
-            var dynamicRoi = DynamicRoiTransformer.Translate(observation.Roi, localization.OffsetX, localization.OffsetY);
-            return _frameVisibilityEvaluator.Evaluate(frame, dynamicRoi);
+            FrameVisibilityResult firstInvalid = null;
+            foreach (var observation in observations)
+            {
+                var dynamicRoi = DynamicRoiTransformer.Translate(observation.Roi, localization.OffsetX, localization.OffsetY);
+                var result = _frameVisibilityEvaluator.Evaluate(frame, dynamicRoi);
+                if (result.IsValid)
+                {
+                    return result;
+                }
+                firstInvalid = firstInvalid ?? result;
+            }
+            return firstInvalid ?? new FrameVisibilityResult { IsValid = false, Reason = "当前相机未获得有效画面。" };
         }
 
         /// <summary>
@@ -1373,7 +1389,7 @@ namespace SOPMistakeProofing
                 }
 
                 machine.Reset();
-                if (machine.CurrentStep == null)
+                if (machine.CurrentSteps.Count == 0)
                 {
                     AppendLogThreadSafe(string.Format("工件{0}开始信号被拒绝：没有可执行的SOP步骤。", slotId));
                     return false;
@@ -1428,7 +1444,7 @@ namespace SOPMistakeProofing
                 var machine = GetWorkpieceStateMachine(slotId);
                 cycle.IsActive = false;
                 sequenceCompleted = machine.IsCompleted;
-                pendingHoleId = machine.CurrentStep == null ? string.Empty : machine.CurrentStep.HoleId;
+                pendingHoleId = string.Join(",", machine.GetPendingHoleIds());
             }
 
             var endTimestamp = NormalizeUtcTimestamp(timestamp);
@@ -1668,14 +1684,21 @@ namespace SOPMistakeProofing
                 throw new InvalidOperationException(string.Format("工件{0}当前没有活动周期，视觉证据已拒绝。", startSignal.WorkpieceSlotId));
             }
 
-            SopActionItem currentStep;
+            List<SopActionItem> currentSteps;
             lock (_sopSequenceSync)
             {
                 var machine = GetWorkpieceStateMachine(startSignal.WorkpieceSlotId);
-                currentStep = machine.CurrentStep == null ? null : machine.CurrentStep.Clone();
+                currentSteps = machine.CurrentSteps.Select(step => step.Clone()).ToList();
             }
-            var expectedHoleId = currentStep == null ? string.Empty : currentStep.HoleId;
             var evidenceItems = (evidence ?? Enumerable.Empty<CameraStepEvidence>()).Where(item => item != null).ToList();
+            var evidenceHoleId = evidenceItems
+                .Where(item => item.Status == Core.Detection.Models.CameraEvidenceStatus.Pass)
+                .OrderByDescending(item => item.Confidence)
+                .Select(item => item.HoleId)
+                .FirstOrDefault(holeId => !string.IsNullOrWhiteSpace(holeId));
+            var expectedHoleId = !string.IsNullOrWhiteSpace(evidenceHoleId)
+                ? evidenceHoleId
+                : currentSteps.Count == 1 ? currentSteps[0].HoleId : string.Empty;
             var parameters = _runtimeContext == null ? new ProjectParameters() : _runtimeContext.CurrentProjectParameters;
             foreach (var camera in parameters.Cameras.Where(item => item != null
                 && item.Enabled
@@ -1725,7 +1748,10 @@ namespace SOPMistakeProofing
             var actionEvent = new RivetingActionEvent
             {
                 HoleId = fusion.HoleId,
-                StepNo = currentStep == null ? 0 : currentStep.StepNo,
+                StepNo = currentSteps
+                    .Where(step => string.Equals(step.HoleId, fusion.HoleId, StringComparison.OrdinalIgnoreCase))
+                    .Select(step => step.StepNo)
+                    .FirstOrDefault(),
                 StartTime = startSignal.Timestamp,
                 GunStartTime = startSignal.Timestamp,
                 GunStopTime = endTime,
@@ -1909,8 +1935,8 @@ namespace SOPMistakeProofing
         /// </summary>
         private void HighlightCurrentWorkpieceSteps()
         {
-            int currentA;
-            int currentB;
+            HashSet<int> currentA;
+            HashSet<int> currentB;
             bool activeA;
             bool activeB;
             lock (_sopSequenceSync)
@@ -1919,8 +1945,12 @@ namespace SOPMistakeProofing
                 SopSequenceStateMachine machineB;
                 WorkpieceCycleRuntimeState cycleA;
                 WorkpieceCycleRuntimeState cycleB;
-                currentA = _workpieceStateMachines.TryGetValue("A", out machineA) ? machineA.CurrentStepNo : 0;
-                currentB = _workpieceStateMachines.TryGetValue("B", out machineB) ? machineB.CurrentStepNo : 0;
+                currentA = _workpieceStateMachines.TryGetValue("A", out machineA)
+                    ? new HashSet<int>(machineA.CurrentSteps.Select(step => step.StepNo))
+                    : new HashSet<int>();
+                currentB = _workpieceStateMachines.TryGetValue("B", out machineB)
+                    ? new HashSet<int>(machineB.CurrentSteps.Select(step => step.StepNo))
+                    : new HashSet<int>();
                 activeA = _workpieceCycles.TryGetValue("A", out cycleA) && cycleA.IsActive;
                 activeB = _workpieceCycles.TryGetValue("B", out cycleB) && cycleB.IsActive;
             }
@@ -1949,7 +1979,7 @@ namespace SOPMistakeProofing
             ListViewItem item,
             int columnIndex,
             SopActionItem action,
-            int currentStepNo,
+            ISet<int> currentStepNumbers,
             string slotId,
             bool cycleActive)
         {
@@ -1972,7 +2002,7 @@ namespace SOPMistakeProofing
             }
             else
             {
-                item.SubItems[columnIndex].Text = action.StepNo == currentStepNo ? "当前步骤" : "待检测";
+                item.SubItems[columnIndex].Text = currentStepNumbers.Contains(action.StepNo) ? "当前步骤" : "待检测";
             }
         }
 
@@ -2343,6 +2373,8 @@ namespace SOPMistakeProofing
                            return string.Join(
                                ",",
                                item.StepNo,
+                               item.LaneId,
+                               item.LaneOrder,
                                item.ActionName ?? string.Empty,
                                item.ActionType ?? string.Empty,
                                item.Enabled,
@@ -2371,7 +2403,7 @@ namespace SOPMistakeProofing
                              .OrderBy(item => item.StepNo))
                 {
                     var roi = action.Roi ?? new HoleRoiDefinition();
-                    var item = new ListViewItem(action.StepNo.ToString())
+                    var item = new ListViewItem(string.Format("{0}-{1}", action.LaneId, action.LaneOrder))
                     {
                         Tag = action.Clone()
                     };
@@ -2385,7 +2417,7 @@ namespace SOPMistakeProofing
                     {
                         item.ForeColor = Color.Gray;
                     }
-                    else if (!roi.IsConfigured)
+                    else if (!HasAnyConfiguredObservation(action))
                     {
                         item.ForeColor = Color.Goldenrod;
                     }
@@ -2411,7 +2443,21 @@ namespace SOPMistakeProofing
                 return "已停用";
             }
 
-            return action.Roi != null && action.Roi.IsConfigured ? "待检测" : "ROI未配置";
+            return HasAnyConfiguredObservation(action) ? "待检测" : "ROI未配置";
+        }
+
+        /// <summary>
+        /// 判断步骤是否至少具有一路启用且已配置的相机ROI。
+        /// </summary>
+        private static bool HasAnyConfiguredObservation(SopActionItem action)
+        {
+            return action != null
+                   && ((action.Roi != null && action.Roi.IsConfigured)
+                       || (action.CameraObservations != null
+                           && action.CameraObservations.Any(observation => observation != null
+                               && observation.Enabled
+                               && observation.Roi != null
+                               && observation.Roi.IsConfigured)));
         }
 
         /// <summary>
@@ -2488,10 +2534,12 @@ namespace SOPMistakeProofing
         /// </summary>
         private void HighlightCurrentSopStep()
         {
-            int currentStepNo;
+            HashSet<int> currentStepNumbers;
             lock (_sopSequenceSync)
             {
-                currentStepNo = _sopSequenceStateMachine == null ? 0 : _sopSequenceStateMachine.CurrentStepNo;
+                currentStepNumbers = _sopSequenceStateMachine == null
+                    ? new HashSet<int>()
+                    : new HashSet<int>(_sopSequenceStateMachine.CurrentSteps.Select(step => step.StepNo));
             }
 
             foreach (ListViewItem item in listView1.Items)
@@ -2508,12 +2556,12 @@ namespace SOPMistakeProofing
                     item.ForeColor = Color.Gray;
                     item.SubItems[4].Text = "已停用";
                 }
-                else if (action.Roi == null || !action.Roi.IsConfigured)
+                else if (!HasAnyConfiguredObservation(action))
                 {
                     item.ForeColor = Color.Goldenrod;
                     item.SubItems[4].Text = "ROI未配置";
                 }
-                else if (action.StepNo == currentStepNo)
+                else if (currentStepNumbers.Contains(action.StepNo))
                 {
                     item.ForeColor = Color.LightSkyBlue;
                     item.BackColor = Color.FromArgb(24, 50, 66);

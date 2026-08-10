@@ -156,6 +156,60 @@ namespace SOPMistakeProofing
                 throw new InvalidOperationException("双工件独立SOP状态机验证失败。");
             }
 
+            var dualLaneSteps = new[]
+            {
+                new SopActionItem
+                {
+                    StepNo = 1, LaneId = 1, LaneOrder = 1, ActionName = "H01", Enabled = true,
+                    Roi = new SOPMistakeProofing.Common.Models.HoleRoiDefinition { HoleId = "H01", X = 10, Y = 10, Width = 20, Height = 20 }
+                },
+                new SopActionItem
+                {
+                    StepNo = 2, LaneId = 2, LaneOrder = 1, ActionName = "H31", Enabled = true,
+                    Roi = new SOPMistakeProofing.Common.Models.HoleRoiDefinition { HoleId = "H31", X = 10, Y = 40, Width = 20, Height = 20 }
+                },
+                new SopActionItem
+                {
+                    StepNo = 3, LaneId = 1, LaneOrder = 2, ActionName = "H02", Enabled = true,
+                    Roi = new SOPMistakeProofing.Common.Models.HoleRoiDefinition { HoleId = "H02", X = 40, Y = 10, Width = 20, Height = 20 }
+                },
+                new SopActionItem
+                {
+                    StepNo = 4, LaneId = 2, LaneOrder = 2, ActionName = "H32", Enabled = true,
+                    Roi = new SOPMistakeProofing.Common.Models.HoleRoiDefinition { HoleId = "H32", X = 40, Y = 40, Width = 20, Height = 20 }
+                }
+            };
+            var dualLaneMachine = new SopSequenceStateMachine(dualLaneSteps);
+            var wrongLaneOrder = dualLaneMachine.ProcessAction(
+                new RivetingActionEvent { HoleId = "H02", StepNo = 3, IsValid = true });
+            var lane2First = dualLaneMachine.ProcessAction(
+                new RivetingActionEvent { HoleId = "H31", StepNo = 2, IsValid = true });
+            var lane1First = dualLaneMachine.ProcessAction(
+                new RivetingActionEvent { HoleId = "H01", StepNo = 1, IsValid = true });
+            var lane1Second = dualLaneMachine.ProcessAction(
+                new RivetingActionEvent { HoleId = "H02", StepNo = 3, IsValid = true });
+            var lane2Second = dualLaneMachine.ProcessAction(
+                new RivetingActionEvent { HoleId = "H32", StepNo = 4, IsValid = true });
+            if (wrongLaneOrder.ResultType != SopSequenceResultType.WrongSequence
+                || lane2First.LaneId != 2
+                || lane1First.LaneId != 1
+                || lane1Second.ResultType != SopSequenceResultType.StepOk
+                || lane2Second.ResultType != SopSequenceResultType.Completed
+                || !dualLaneMachine.IsCompleted)
+            {
+                throw new InvalidOperationException("单工件双通路独立顺序验证失败。");
+            }
+            var singleWorkerMachine = new SopSequenceStateMachine(dualLaneSteps);
+            singleWorkerMachine.ProcessAction(new RivetingActionEvent { HoleId = "H01", IsValid = true });
+            singleWorkerMachine.ProcessAction(new RivetingActionEvent { HoleId = "H02", IsValid = true });
+            singleWorkerMachine.ProcessAction(new RivetingActionEvent { HoleId = "H31", IsValid = true });
+            var singleWorkerCompleted = singleWorkerMachine.ProcessAction(
+                new RivetingActionEvent { HoleId = "H32", IsValid = true });
+            if (singleWorkerCompleted.ResultType != SopSequenceResultType.Completed)
+            {
+                throw new InvalidOperationException("单工人依次完成两条通路验证失败。");
+            }
+
             var cycleEvaluator = new WorkpieceCycleEvaluationService();
             var okCycle = cycleEvaluator.Evaluate("A", DateTime.UtcNow, DateTime.UtcNow, true, true, true, string.Empty);
             var ngCycle = cycleEvaluator.Evaluate("A", DateTime.UtcNow, DateTime.UtcNow, false, true, true, "H02");
@@ -230,7 +284,7 @@ namespace SOPMistakeProofing
                     throw new InvalidOperationException("两相机模式未保持固定四宫格布局。");
                 }
             }
-            Console.WriteLine("SMOKE_TEST_OK;CAMERA_SLOTS=4;TOPOLOGY_2_4=PASS;FUSION=PASS;LOCALIZATION=PASS;DUAL_SOP=PASS;PART_CYCLE=PASS;GRID_FALLBACK=PASS");
+            Console.WriteLine("SMOKE_TEST_OK;CAMERA_SLOTS=4;TOPOLOGY_2_4=PASS;FUSION=PASS;LOCALIZATION=PASS;DUAL_WORKPIECE=PASS;DUAL_LANE=PASS;PART_CYCLE=PASS;GRID_FALLBACK=PASS");
         }
 
         /// <summary>

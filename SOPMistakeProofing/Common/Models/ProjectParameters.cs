@@ -489,6 +489,16 @@ namespace SOPMistakeProofing.Common.Models
         public int StepNo { get; set; }
 
         /// <summary>
+        /// 孔位所属并行通路；旧项目默认归入通路1。
+        /// </summary>
+        public int LaneId { get; set; } = 1;
+
+        /// <summary>
+        /// 孔位在所属通路内的执行顺序。
+        /// </summary>
+        public int LaneOrder { get; set; }
+
+        /// <summary>
         /// 动作名称。
         /// </summary>
         public string ActionName { get; set; }
@@ -580,6 +590,8 @@ namespace SOPMistakeProofing.Common.Models
             return new SopActionItem
             {
                 StepNo = StepNo,
+                LaneId = LaneId,
+                LaneOrder = LaneOrder,
                 ActionName = ActionName,
                 ActionType = ActionType,
                 Device = Device,

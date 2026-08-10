@@ -39,6 +39,11 @@ namespace SOPMistakeProofing.Core.Detection.Models
 
         public int NextStepNo { get; set; }
 
+        /// <summary>
+        /// 本次动作归属的并行通路编号。
+        /// </summary>
+        public int LaneId { get; set; }
+
         public string Message { get; set; }
 
         public RivetingActionEvent ActionEvent { get; set; }

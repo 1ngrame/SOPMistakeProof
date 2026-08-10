@@ -61,7 +61,27 @@ namespace SOPMistakeProofing.Common.Services
                 }
             }
 
+            NormalizeSopLanes(parameters.SopActions);
+
             SynchronizeLegacyFields(parameters);
+        }
+
+        /// <summary>
+        /// 将旧项目步骤归入通路1，并补齐两条通路各自连续的执行顺序。
+        /// </summary>
+        private static void NormalizeSopLanes(IEnumerable<SopActionItem> actions)
+        {
+            var laneOrders = new Dictionary<int, int>();
+            foreach (var action in (actions ?? Enumerable.Empty<SopActionItem>())
+                         .Where(item => item != null)
+                         .OrderBy(item => item.StepNo))
+            {
+                action.LaneId = action.LaneId == 2 ? 2 : 1;
+                int currentOrder;
+                laneOrders.TryGetValue(action.LaneId, out currentOrder);
+                action.LaneOrder = currentOrder + 1;
+                laneOrders[action.LaneId] = action.LaneOrder;
+            }
         }
 
         /// <summary>

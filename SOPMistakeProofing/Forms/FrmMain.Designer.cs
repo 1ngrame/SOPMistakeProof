@@ -690,7 +690,7 @@
             // 
             // columnSopStepNo
             // 
-            columnSopStepNo.Text = "序号";
+            columnSopStepNo.Text = "通路-顺序";
             columnSopStepNo.Width = 70;
             // 
             // columnSopActionName
