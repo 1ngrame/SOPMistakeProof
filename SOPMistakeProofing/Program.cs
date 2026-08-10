@@ -1,13 +1,14 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Threading.Tasks;
-using System.Windows.Forms;
-using SOPMistakeProofing.Common.Models;
+﻿using SOPMistakeProofing.Common.Models;
 using SOPMistakeProofing.Common.Services;
 using SOPMistakeProofing.Core.Camera.Models;
 using SOPMistakeProofing.Core.Detection.Models;
 using SOPMistakeProofing.Core.Detection.Services;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using SOPMistakeProofing.DAL;
 
 namespace SOPMistakeProofing
 {
@@ -32,6 +33,12 @@ namespace SOPMistakeProofing
                 return;
             }
 
+            if (!HslCommunication.Authorization.SetAuthorizationCode("ed1415f8-e06a-43ad-95f7-c04f7ae93b41"))
+            {
+                MessageBox.Show("通讯hsl库初始化失败");
+                LogHelper.Error("通讯hsl库初始化失败", null);
+            }
+
             using (var login = new FrmLogin())
             {
                 if (login.ShowDialog() == DialogResult.OK)
@@ -48,6 +55,14 @@ namespace SOPMistakeProofing
         {
             var parameters = new ProjectParameters();
             ProjectConfigurationNormalizer.Normalize(parameters);
+            var plcVariables = new PlcVariables();
+            if (plcVariables.Enabled
+                || plcVariables.Port != 502
+                || plcVariables.Station != 1
+                || plcVariables.PollIntervalMilliseconds < 50)
+            {
+                throw new InvalidOperationException("PLC预留配置的安全默认值验证失败。");
+            }
             if (parameters.Cameras.Count != 4 || parameters.Cameras.Count(item => item.Enabled) != 2)
             {
                 throw new InvalidOperationException("多相机默认配置迁移失败。");

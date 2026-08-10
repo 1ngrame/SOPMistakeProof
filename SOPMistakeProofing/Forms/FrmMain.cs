@@ -24,66 +24,78 @@ using WorkpieceLocalizationResult = SOPMistakeProofing.Core.Detection.Models.Wor
 using FrameVisibilityResult = SOPMistakeProofing.Core.Detection.Models.FrameVisibilityResult;
 using WorkpieceCycleResult = SOPMistakeProofing.Core.Detection.Models.WorkpieceCycleResult;
 using WorkpieceCycleStatus = SOPMistakeProofing.Core.Detection.Models.WorkpieceCycleStatus;
+using HslCommunication.ModBus;
 
 namespace SOPMistakeProofing
 {
     public partial class FrmMain : Form
     {
-        private string _currentProjectName;
-        private AppRuntimeContext _runtimeContext;
-        private readonly HikvisionPreviewService _camera1Preview = new HikvisionPreviewService();
-        private readonly HikvisionPreviewService _camera2Preview = new HikvisionPreviewService();
-        private AidtDetectionClient _aidtDetectionClient;
-        private Task _inferenceTask = Task.CompletedTask;
-        private readonly object _inferenceQueueSync = new object();
-        private DecodedVideoFrameEventArgs _latestCamera1Frame;
-        private DecodedVideoFrameEventArgs _latestCamera2Frame;
-        private int _latestCamera1Generation;
-        private int _latestCamera2Generation;
-        private int _detectionGeneration;
-        private bool _inferenceWorkerRunning;
-        private int _nextInferenceCameraIndex = 1;
-        private int _camera1PersonCount = -1;
-        private int _camera2PersonCount = -1;
-        private int _lastCamera1PersonCount = -1;
-        private int _lastCamera2PersonCount = -1;
-        private bool _camera1Connected;
-        private bool _camera2Connected;
-        private double _latestInferenceMilliseconds;
-        private double _currentDetectionFps;
-        private readonly object _fpsSync = new object();
-        private readonly Queue<long> _completedInferenceTicks = new Queue<long>();
-        private readonly object _sopSequenceSync = new object();
-        private SopSequenceStateMachine _sopSequenceStateMachine;
-        private string _sopSequenceProjectName = string.Empty;
-        private string _sopDefinitionKey = string.Empty;
-        private int _sopSequenceVersion;
-        private double _peakDetectionFps;
-        private volatile bool _frameDetectionEnabled;
-        private readonly Dictionary<int, HikvisionPreviewService> _multiCameraPreviews = new Dictionary<int, HikvisionPreviewService>();
-        private readonly Dictionary<HikvisionPreviewService, int> _multiCameraIndexes = new Dictionary<HikvisionPreviewService, int>();
-        private readonly Dictionary<int, CameraFrameRingBuffer> _cameraFrameBuffers = new Dictionary<int, CameraFrameRingBuffer>();
-        private readonly Dictionary<int, DecodedVideoFrameEventArgs> _multiLatestFrames = new Dictionary<int, DecodedVideoFrameEventArgs>();
-        private readonly Dictionary<int, int> _multiLatestFrameGenerations = new Dictionary<int, int>();
-        private readonly Dictionary<int, bool> _multiCameraConnected = new Dictionary<int, bool>();
-        private readonly Dictionary<int, int> _multiCameraPersonCounts = new Dictionary<int, int>();
-        private readonly Dictionary<int, int> _multiLastPersonCounts = new Dictionary<int, int>();
-        private readonly Dictionary<int, DateTime> _lastCameraFrameTimestamps = new Dictionary<int, DateTime>();
-        private readonly Dictionary<int, WorkpieceLocalizationResult> _latestLocalizationResults = new Dictionary<int, WorkpieceLocalizationResult>();
-        private readonly Dictionary<int, WorkpieceLocalizationResult> _frozenLocalizationResults = new Dictionary<int, WorkpieceLocalizationResult>();
-        private readonly Dictionary<int, FrameVisibilityResult> _latestVisibilityResults = new Dictionary<int, FrameVisibilityResult>();
-        private readonly Dictionary<string, SopSequenceStateMachine> _workpieceStateMachines = new Dictionary<string, SopSequenceStateMachine>(StringComparer.OrdinalIgnoreCase);
-        private readonly Dictionary<string, MultiCameraFusionResult> _pendingFusionResults = new Dictionary<string, MultiCameraFusionResult>(StringComparer.OrdinalIgnoreCase);
-        private readonly Dictionary<string, WorkpieceCycleRuntimeState> _workpieceCycles = new Dictionary<string, WorkpieceCycleRuntimeState>(StringComparer.OrdinalIgnoreCase);
-        private readonly WorkpieceTranslationLocator _workpieceLocator = new WorkpieceTranslationLocator();
-        private readonly FrameVisibilityEvaluator _frameVisibilityEvaluator = new FrameVisibilityEvaluator();
-        private readonly MultiCameraEvidenceFusionService _evidenceFusionService = new MultiCameraEvidenceFusionService();
-        private readonly WorkpieceCycleEvaluationService _cycleEvaluationService = new WorkpieceCycleEvaluationService();
-        private PictureBox[] _cameraPictureBoxes;
-        private Task _multiInferenceTask = Task.CompletedTask;
-        private bool _multiInferenceWorkerRunning;
-        private int _nextMultiInferenceCameraIndex = 1;
-        private readonly Timer _cameraWatchdogTimer = new Timer();
+        private string _currentProjectName; // 当前加载的项目名称。
+        private AppRuntimeContext _runtimeContext; // 当前项目、相机、检测和统计运行上下文。
+        private readonly HikvisionPreviewService _camera1Preview = new HikvisionPreviewService(); // 兼容旧双相机流程的相机1预览服务。
+        private readonly HikvisionPreviewService _camera2Preview = new HikvisionPreviewService(); // 兼容旧双相机流程的相机2预览服务。
+        private AidtDetectionClient _aidtDetectionClient; // AIDT同步检测客户端。
+        private Task _inferenceTask = Task.CompletedTask; // 兼容旧双相机流程的后台推理任务。
+        private readonly object _inferenceQueueSync = new object(); // 最新帧队列和推理状态的同步锁。
+        private DecodedVideoFrameEventArgs _latestCamera1Frame; // 相机1等待检测的最新帧。
+        private DecodedVideoFrameEventArgs _latestCamera2Frame; // 相机2等待检测的最新帧。
+        private int _latestCamera1Generation; // 相机1最新帧所属的检测代次。
+        private int _latestCamera2Generation; // 相机2最新帧所属的检测代次。
+        private int _detectionGeneration; // 用于丢弃停止或重启前旧结果的检测代次。
+        private bool _inferenceWorkerRunning; // 兼容旧双相机推理消费者是否运行。
+        private int _nextInferenceCameraIndex = 1; // 旧双相机流程下一台轮询相机编号。
+        private int _camera1PersonCount = -1; // 相机1当前检测目标数量。
+        private int _camera2PersonCount = -1; // 相机2当前检测目标数量。
+        private int _lastCamera1PersonCount = -1; // 相机1上一次已记录的目标数量。
+        private int _lastCamera2PersonCount = -1; // 相机2上一次已记录的目标数量。
+        private bool _camera1Connected; // 兼容旧流程的相机1连接状态。
+        private bool _camera2Connected; // 兼容旧流程的相机2连接状态。
+        private double _latestInferenceMilliseconds; // 最近一帧完整检测耗时。
+        private double _currentDetectionFps; // 最近一秒完成的总检测帧率。
+        private readonly object _fpsSync = new object(); // FPS时间戳队列同步锁。
+        private readonly Queue<long> _completedInferenceTicks = new Queue<long>(); // 最近一秒完成推理的时间戳。
+        private readonly object _sopSequenceSync = new object(); // SOP状态机和工件周期状态同步锁。
+        private SopSequenceStateMachine _sopSequenceStateMachine; // 兼容单工件流程的SOP状态机。
+        private string _sopSequenceProjectName = string.Empty; // SOP状态机对应的项目名称。
+        private string _sopDefinitionKey = string.Empty; // 当前SOP定义内容的变化标识。
+        private int _sopSequenceVersion; // SOP状态机版本号。
+        private double _peakDetectionFps; // 本次运行记录到的峰值总检测帧率。
+        private volatile bool _frameDetectionEnabled; // 是否允许接收新帧进入检测队列。
+        private readonly Dictionary<int, HikvisionPreviewService> _multiCameraPreviews = new Dictionary<int, HikvisionPreviewService>(); // 相机编号到预览服务的映射。
+        private readonly Dictionary<HikvisionPreviewService, int> _multiCameraIndexes = new Dictionary<HikvisionPreviewService, int>(); // 预览服务到相机编号的反向映射。
+        private readonly Dictionary<int, CameraFrameRingBuffer> _cameraFrameBuffers = new Dictionary<int, CameraFrameRingBuffer>(); // 各相机触发窗口所需的短时帧缓存。
+        private readonly Dictionary<int, DecodedVideoFrameEventArgs> _multiLatestFrames = new Dictionary<int, DecodedVideoFrameEventArgs>(); // 各相机等待推理的最新帧槽位。
+        private readonly Dictionary<int, int> _multiLatestFrameGenerations = new Dictionary<int, int>(); // 各最新帧对应的检测代次。
+        private readonly Dictionary<int, bool> _multiCameraConnected = new Dictionary<int, bool>(); // 各相机当前连接状态。
+        private readonly Dictionary<int, int> _multiCameraPersonCounts = new Dictionary<int, int>(); // 各相机当前检测目标数量。
+        private readonly Dictionary<int, int> _multiLastPersonCounts = new Dictionary<int, int>(); // 各相机上一次已记录的目标数量。
+        private readonly Dictionary<int, DateTime> _lastCameraFrameTimestamps = new Dictionary<int, DateTime>(); // 各相机最后收到解码帧的时间。
+        private readonly Dictionary<int, WorkpieceLocalizationResult> _latestLocalizationResults = new Dictionary<int, WorkpieceLocalizationResult>(); // 各相机最新工件定位结果。
+        private readonly Dictionary<int, WorkpieceLocalizationResult> _frozenLocalizationResults = new Dictionary<int, WorkpieceLocalizationResult>(); // 周期开始后冻结使用的工件定位结果。
+        private readonly Dictionary<int, FrameVisibilityResult> _latestVisibilityResults = new Dictionary<int, FrameVisibilityResult>(); // 各相机最新视野有效性结果。
+        private readonly Dictionary<string, SopSequenceStateMachine> _workpieceStateMachines = new Dictionary<string, SopSequenceStateMachine>(StringComparer.OrdinalIgnoreCase); // 工件位到独立SOP状态机的映射。
+        private readonly Dictionary<string, MultiCameraFusionResult> _pendingFusionResults = new Dictionary<string, MultiCameraFusionResult>(StringComparer.OrdinalIgnoreCase); // 等待工具事件确认的多相机融合结果。
+        private readonly Dictionary<string, WorkpieceCycleRuntimeState> _workpieceCycles = new Dictionary<string, WorkpieceCycleRuntimeState>(StringComparer.OrdinalIgnoreCase); // 各工件位整件周期运行状态。
+        private readonly WorkpieceTranslationLocator _workpieceLocator = new WorkpieceTranslationLocator(); // 基于边缘角点计算工件平移的定位器。
+        private readonly FrameVisibilityEvaluator _frameVisibilityEvaluator = new FrameVisibilityEvaluator(); // 桁架遮挡和画面有效性评估器。
+        private readonly MultiCameraEvidenceFusionService _evidenceFusionService = new MultiCameraEvidenceFusionService(); // 双相机任意一路确认的证据融合服务。
+        private readonly WorkpieceCycleEvaluationService _cycleEvaluationService = new WorkpieceCycleEvaluationService(); // 整件结束时的OK、NG、Invalid结算服务。
+        private PictureBox[] _cameraPictureBoxes; // 相机编号顺序对应的四个画面控件。
+        private Task _multiInferenceTask = Task.CompletedTask; // 四相机共享的后台推理任务。
+        private bool _multiInferenceWorkerRunning; // 四相机共享推理消费者是否运行。
+        private int _nextMultiInferenceCameraIndex = 1; // 四相机轮询的下一候选相机编号。
+        private readonly Timer _cameraWatchdogTimer = new Timer(); // 检测相机断流的界面定时器。
+
+        private readonly PlcVariables _plcVariables = new PlcVariables(); // PLC通讯参数和工件周期信号地址。
+        private ModbusTcpNet _plcClient; // HSLCommunication Modbus TCP通讯客户端。
+        private System.Threading.Timer _plcPollingTimer; // 在线程池中执行PLC读取的周期定时器。
+        private int _plcPollingBusy; // 防止上一次PLC读取未结束时重复进入。
+        private bool _plcConnected; // PLC客户端当前连接状态。
+        private string _lastPlcError = string.Empty; // 最近一次已记录的PLC错误，避免重复刷屏。
+        private bool? _lastWorkpieceAStartSignal; // 工件A开始地址的上一次读值。
+        private bool? _lastWorkpieceAEndSignal; // 工件A结束地址的上一次读值。
+        private bool? _lastWorkpieceBStartSignal; // 工件B开始地址的上一次读值。
+        private bool? _lastWorkpieceBEndSignal; // 工件B结束地址的上一次读值。
 
         /// <summary>
         /// 保存一个工件从整件开始信号到结束信号之间的运行信息。
@@ -112,8 +124,18 @@ namespace SOPMistakeProofing
             UpdateWorkRateChart();
         }
 
+        /// <summary>
+        /// 主界面首次显示后按配置初始化PLC通讯，确保日志控件已经创建。
+        /// </summary>
+        protected override void OnShown(EventArgs e)
+        {
+            base.OnShown(e);
+            InitializePlcCommunication();
+        }
+
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
+            StopPlcCommunication();
             RuntimeContextService.CurrentProjectChanged -= RuntimeContextService_CurrentProjectChanged;
             RuntimeContextService.RuntimeContextChanged -= RuntimeContextService_RuntimeContextChanged;
             _camera1Preview.FrameSampled -= Camera1Preview_FrameSampled;
@@ -135,6 +157,181 @@ namespace SOPMistakeProofing
                 _aidtDetectionClient = null;
             }
             base.OnFormClosed(e);
+        }
+
+        /// <summary>
+        /// 校验PLC配置并创建HSLCommunication客户端；配置未完成时仅保留框架，不建立连接。
+        /// </summary>
+        private void InitializePlcCommunication()
+        {
+            if (!_plcVariables.Enabled)
+            {
+                AppendLog("PLC轮询框架已就绪，当前未启用通讯。");
+                return;
+            }
+            if (string.IsNullOrWhiteSpace(_plcVariables.IpAddress) || !HasConfiguredPlcSignal())
+            {
+                AppendLog("PLC通讯未启动：请先配置IP地址和至少一个工件周期信号地址。");
+                return;
+            }
+
+            _plcClient = new ModbusTcpNet(_plcVariables.IpAddress, _plcVariables.Port, _plcVariables.Station);
+            var interval = Math.Max(50, _plcVariables.PollIntervalMilliseconds);
+            _plcPollingTimer = new System.Threading.Timer(PollPlcSignals, null, 0, interval);
+            AppendLog(string.Format("PLC轮询已启动：{0}:{1}，周期{2}ms。", _plcVariables.IpAddress, _plcVariables.Port, interval));
+        }
+
+        /// <summary>
+        /// 判断是否至少配置了一个可读取的工件开始或结束信号地址。
+        /// </summary>
+        private bool HasConfiguredPlcSignal()
+        {
+            return !string.IsNullOrWhiteSpace(_plcVariables.WorkpieceAStartAddress)
+                   || !string.IsNullOrWhiteSpace(_plcVariables.WorkpieceAEndAddress)
+                   || !string.IsNullOrWhiteSpace(_plcVariables.WorkpieceBStartAddress)
+                   || !string.IsNullOrWhiteSpace(_plcVariables.WorkpieceBEndAddress);
+        }
+
+        /// <summary>
+        /// 在线程池中串行连接PLC并读取四个整件周期信号，避免阻塞界面线程。
+        /// </summary>
+        private void PollPlcSignals(object state)
+        {
+            if (System.Threading.Interlocked.Exchange(ref _plcPollingBusy, 1) != 0)
+            {
+                return;
+            }
+
+            try
+            {
+                if (!EnsurePlcConnected())
+                {
+                    return;
+                }
+
+                PollPlcSignal(
+                    _plcVariables.WorkpieceAStartAddress,
+                    "工件A开始",
+                    ref _lastWorkpieceAStartSignal,
+                    () => RegisterWorkpieceStartSignal("A", DateTime.UtcNow));
+                PollPlcSignal(
+                    _plcVariables.WorkpieceAEndAddress,
+                    "工件A结束",
+                    ref _lastWorkpieceAEndSignal,
+                    () => RegisterWorkpieceEndSignal("A", DateTime.UtcNow));
+                PollPlcSignal(
+                    _plcVariables.WorkpieceBStartAddress,
+                    "工件B开始",
+                    ref _lastWorkpieceBStartSignal,
+                    () => RegisterWorkpieceStartSignal("B", DateTime.UtcNow));
+                PollPlcSignal(
+                    _plcVariables.WorkpieceBEndAddress,
+                    "工件B结束",
+                    ref _lastWorkpieceBEndSignal,
+                    () => RegisterWorkpieceEndSignal("B", DateTime.UtcNow));
+            }
+            catch (Exception exception)
+            {
+                _plcConnected = false;
+                ReportPlcError("PLC轮询异常：" + exception.Message);
+            }
+            finally
+            {
+                System.Threading.Interlocked.Exchange(ref _plcPollingBusy, 0);
+            }
+        }
+
+        /// <summary>
+        /// 在需要时连接PLC，并把重复的连接错误合并为一条日志。
+        /// </summary>
+        private bool EnsurePlcConnected()
+        {
+            if (_plcConnected)
+            {
+                return true;
+            }
+
+            var result = _plcClient.ConnectServer();
+            if (!result.IsSuccess)
+            {
+                ReportPlcError("PLC连接失败：" + result.Message);
+                return false;
+            }
+
+            _plcConnected = true;
+            _lastPlcError = string.Empty;
+            AppendLogThreadSafe("PLC连接成功。");
+            return true;
+        }
+
+        /// <summary>
+        /// 读取一个布尔地址，仅在读值发生变化且进入有效电平时触发对应周期动作。
+        /// </summary>
+        private void PollPlcSignal(string address, string signalName, ref bool? previousValue, Action activeAction)
+        {
+            if (string.IsNullOrWhiteSpace(address))
+            {
+                return;
+            }
+
+            var result = _plcClient.ReadBool(address.Trim());
+            if (!result.IsSuccess)
+            {
+                ReportPlcError(string.Format("读取{0}信号失败：{1}", signalName, result.Message));
+                return;
+            }
+
+            var currentValue = result.Content;
+            if (!previousValue.HasValue)
+            {
+                previousValue = currentValue;
+                AppendLogThreadSafe(string.Format("{0}信号初始值：{1}。", signalName, currentValue));
+                return;
+            }
+            if (previousValue.Value == currentValue)
+            {
+                return;
+            }
+
+            previousValue = currentValue;
+            AppendLogThreadSafe(string.Format("{0}信号变化为：{1}。", signalName, currentValue));
+            if (currentValue == _plcVariables.ActiveValue)
+            {
+                activeAction();
+            }
+        }
+
+        /// <summary>
+        /// 仅在PLC错误内容变化时写入日志，防止高频轮询重复输出相同错误。
+        /// </summary>
+        private void ReportPlcError(string message)
+        {
+            if (string.Equals(_lastPlcError, message, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            _lastPlcError = message;
+            AppendLogThreadSafe(message);
+        }
+
+        /// <summary>
+        /// 停止PLC轮询并关闭HSLCommunication连接，供窗体退出时安全释放资源。
+        /// </summary>
+        private void StopPlcCommunication()
+        {
+            if (_plcPollingTimer != null)
+            {
+                _plcPollingTimer.Dispose();
+                _plcPollingTimer = null;
+            }
+            if (_plcClient != null)
+            {
+                _plcClient.ConnectClose();
+                _plcClient = null;
+            }
+
+            _plcConnected = false;
         }
 
         private void RuntimeContextService_CurrentProjectChanged(AppRuntimeContext context)

@@ -26,6 +26,9 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Reference Include="HslCommunication">
+      <HintPath>bin\Debug\net8.0-windows7.0\HslCommunication.dll</HintPath>
+    </Reference>
     <Reference Include="MvCameraControl.Net">
       <HintPath>ThirdParty\Mvs\MvCameraControl.Net.dll</HintPath>
       <Private>true</Private>
