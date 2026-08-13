@@ -28,7 +28,7 @@ namespace SOPMistakeProofing.Forms
         private string _selectedCameraId = "CAM1";
         private string _editingHoleId = string.Empty;
         private bool _switchingCameraObservation;
-        private int _defaultRoiRadiusPixels = 30; // 新增孔位沿用的ROI扩散像素，减少批量标注时重复设置。
+        private int _globalRoiRadiusPixels = 30; // 当前项目全部孔位共用的ROI扩散像素。
 
         public FrmActionEdit() : this(RuntimeContextService.CurrentProjectName)
         {
@@ -64,6 +64,15 @@ namespace SOPMistakeProofing.Forms
 
         private void InitializeActionEditor()
         {
+            var parameters = string.Equals(_projectName, RuntimeContextService.CurrentProjectName, StringComparison.OrdinalIgnoreCase)
+                ? RuntimeContextService.CurrentProjectParameters
+                : ProjectManagerService.LoadProjectParameters(_projectName);
+            ProjectConfigurationNormalizer.Normalize(parameters);
+            _globalRoiRadiusPixels = parameters.ProductionConfig.HoleRoiRadiusPixels;
+            _loadingRoiValues = true;
+            numRoiRadius.Value = ClampDecimal(_globalRoiRadiusPixels, numRoiRadius.Minimum, numRoiRadius.Maximum);
+            _loadingRoiValues = false;
+
             _bindingSource.DataSource = _actions;
             dgvActions.AutoGenerateColumns = false;
             dgvActions.DataSource = _bindingSource;
@@ -437,6 +446,8 @@ namespace SOPMistakeProofing.Forms
                 {
                     var items = ActionItems.Select(item => item.Clone()).ToList();
                     parameters.SopActions = items;
+                    parameters.ProductionConfig = parameters.ProductionConfig ?? new ProductionConfig();
+                    parameters.ProductionConfig.HoleRoiRadiusPixels = _globalRoiRadiusPixels;
                 });
 
                 return true;
@@ -683,17 +694,18 @@ namespace SOPMistakeProofing.Forms
             numMinStay.Value = ClampDecimal(_editingRoi.MinStayMs <= 0 ? 800 : _editingRoi.MinStayMs, numMinStay.Minimum, numMinStay.Maximum);
             _sharedReferenceImagePath = _editingRoi.ReferenceImagePath;
             LoadReferenceImage(_editingRoi.ReferenceImagePath, false);
-            _loadingRoiValues = true;
-            try
+            if (_editingRoi.IsConfigured)
             {
-                var radius = _editingRoi.IsConfigured
-                    ? Math.Max(_editingRoi.Width, _editingRoi.Height) / 2
-                    : _defaultRoiRadiusPixels;
-                numRoiRadius.Value = ClampDecimal(Math.Max(1, radius), numRoiRadius.Minimum, numRoiRadius.Maximum);
-            }
-            finally
-            {
-                _loadingRoiValues = false;
+                var roiRectangle = GetRoiRectangle();
+                var center = new Point(roiRectangle.Left + roiRectangle.Width / 2, roiRectangle.Top + roiRectangle.Height / 2);
+                if (_referenceImage == null)
+                {
+                    ResizeRoiDefinition(_editingRoi, _globalRoiRadiusPixels);
+                }
+                else
+                {
+                    SetRoiRectangle(CreateRoiFromCenter(center, _globalRoiRadiusPixels));
+                }
             }
             UpdateRoiNumericControls();
             UpdateRoiStatus();
@@ -902,7 +914,7 @@ namespace SOPMistakeProofing.Forms
         }
 
         /// <summary>
-        /// 修改扩散像素后保持标记中心不变，并立即重建当前孔位ROI。
+        /// 修改项目级扩散像素后保持各标记中心不变，并统一重建全部孔位ROI。
         /// </summary>
         private void NumRoiRadius_ValueChanged(object sender, EventArgs e)
         {
@@ -911,7 +923,8 @@ namespace SOPMistakeProofing.Forms
                 return;
             }
 
-            _defaultRoiRadiusPixels = Convert.ToInt32(numRoiRadius.Value);
+            _globalRoiRadiusPixels = Convert.ToInt32(numRoiRadius.Value);
+            ApplyGlobalRoiRadiusToAllActions(_globalRoiRadiusPixels);
             if (!_editingRoi.IsConfigured)
             {
                 return;
@@ -922,6 +935,43 @@ namespace SOPMistakeProofing.Forms
             SetRoiRectangle(CreateRoiFromCenter(center, Convert.ToInt32(numRoiRadius.Value)));
             UpdateRoiStatus();
             picRoiImage.Invalidate();
+        }
+
+        /// <summary>
+        /// 将项目中的主ROI和全部相机观察ROI统一调整为相同扩散半径。
+        /// </summary>
+        private void ApplyGlobalRoiRadiusToAllActions(int radius)
+        {
+            foreach (var action in _actions.Where(item => item != null))
+            {
+                ResizeRoiDefinition(action.Roi, radius);
+                if (action.CameraObservations == null)
+                {
+                    continue;
+                }
+                foreach (var observation in action.CameraObservations.Where(item => item != null))
+                {
+                    ResizeRoiDefinition(observation.Roi, radius);
+                }
+            }
+            _bindingSource.ResetBindings(false);
+        }
+
+        /// <summary>
+        /// 保持一个已配置ROI的中心不变，并按统一半径更新其正方形范围。
+        /// </summary>
+        private static void ResizeRoiDefinition(HoleRoiDefinition roi, int radius)
+        {
+            if (roi == null || !roi.IsConfigured)
+            {
+                return;
+            }
+            var centerX = roi.X + roi.Width / 2;
+            var centerY = roi.Y + roi.Height / 2;
+            roi.X = Math.Max(0, centerX - radius);
+            roi.Y = Math.Max(0, centerY - radius);
+            roi.Width = radius * 2;
+            roi.Height = radius * 2;
         }
 
         private bool TryDisplayToImage(Point displayPoint, out Point imagePoint, bool clamp = false)

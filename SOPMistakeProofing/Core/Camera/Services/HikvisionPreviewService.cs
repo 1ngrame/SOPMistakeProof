@@ -38,6 +38,7 @@ namespace SOPMistakeProofing.Core.Camera.Services
         private int _realHandle = -1;
         private int _playPort = -1;
         private int _channel;
+        private HikCameraParameterInfo _connectedConfiguration;
         private string _recordingFilePath = string.Empty;
         private byte[] _latestDecodedFrame;
         private long _lastSampleTicks;
@@ -65,6 +66,8 @@ namespace SOPMistakeProofing.Core.Camera.Services
 
         public bool IsPreviewing { get { return _realHandle >= 0 && _playPort >= 0; } }
 
+        public bool IsConnected { get { return _userId >= 0; } }
+
         public bool IsRecording { get { return !string.IsNullOrWhiteSpace(_recordingFilePath); } }
 
         public string RecordingFilePath { get { return _recordingFilePath; } }
@@ -74,14 +77,43 @@ namespace SOPMistakeProofing.Core.Camera.Services
         public int LastFrameHeight { get; private set; }
 
         /// <summary>
-        /// 初始化SDK、登录设备、启动码流回调，并等待PlayCtrl成功渲染到目标窗口。
+        /// 仅初始化SDK并登录相机，不申请实时码流或创建预览窗口。
+        /// </summary>
+        public void Connect(HikCameraParameterInfo configuration)
+        {
+            ThrowIfDisposed();
+            ValidateDeviceConfiguration(configuration);
+            if (IsConnected && IsSameConnectedDevice(configuration))
+            {
+                return;
+            }
+
+            StopPreview();
+            EnsureSdkInitialized();
+            var deviceInfo = CreateDeviceInfo();
+            _userId = HikvisionNetSdkNative.NET_DVR_Login_V30(
+                configuration.DeviceAddress,
+                configuration.DevicePort,
+                configuration.UserName,
+                configuration.Password,
+                ref deviceInfo);
+            if (_userId < 0)
+            {
+                throw CreateSdkException("登录相机失败");
+            }
+
+            _connectedConfiguration = configuration.Clone();
+        }
+
+        /// <summary>
+        /// 使用已有登录会话启动码流回调，并等待PlayCtrl成功渲染到目标窗口。
         /// </summary>
         public void StartPreview(HikCameraParameterInfo configuration, IntPtr playWindowHandle)
         {
             ThrowIfDisposed();
             ValidateConfiguration(configuration, playWindowHandle);
-            StopPreview();
-            EnsureSdkInitialized();
+            StopStreaming();
+            Connect(configuration);
 
             _playWindowHandle = playWindowHandle;
             _channel = configuration.Channel;
@@ -96,19 +128,6 @@ namespace SOPMistakeProofing.Core.Camera.Services
                 LastFrameHeight = 0;
             }
 
-            var deviceInfo = CreateDeviceInfo();
-            _userId = HikvisionNetSdkNative.NET_DVR_Login_V30(
-                configuration.DeviceAddress,
-                configuration.DevicePort,
-                configuration.UserName,
-                configuration.Password,
-                ref deviceInfo);
-            if (_userId < 0)
-            {
-                DestroyRenderWindow();
-                throw CreateSdkException("登录相机失败");
-            }
-
             var previewInfo = CreatePreviewInfo(configuration);
             _realHandle = HikvisionNetSdkNative.NET_DVR_RealPlay_V40(
                 _userId,
@@ -118,22 +137,20 @@ namespace SOPMistakeProofing.Core.Camera.Services
             if (_realHandle < 0)
             {
                 var exception = CreateSdkException("启动实时码流失败");
-                HikvisionNetSdkNative.NET_DVR_Logout(_userId);
-                _userId = -1;
                 DestroyRenderWindow();
                 throw exception;
             }
 
             if (!_playerReady.Wait(5000))
             {
-                StopPreview();
+                StopStreaming();
                 throw new InvalidOperationException("已连接相机，但5秒内未收到可解码视频系统头。");
             }
 
             if (_playerStartupException != null)
             {
                 var exception = _playerStartupException;
-                StopPreview();
+                StopStreaming();
                 throw exception;
             }
         }
@@ -227,9 +244,9 @@ namespace SOPMistakeProofing.Core.Camera.Services
         }
 
         /// <summary>
-        /// 停止码流并注销设备；按需保留PlayCtrl渲染窗口中的最后一帧。
+        /// 停止实时码流但保留设备登录；按需保留PlayCtrl窗口中的最后一帧。
         /// </summary>
-        public void StopPreview(bool preserveLastFrame = false)
+        public void StopStreaming(bool preserveLastFrame = false)
         {
             StopRecordingCore(false);
             if (_realHandle >= 0)
@@ -244,20 +261,25 @@ namespace SOPMistakeProofing.Core.Camera.Services
                 {
                     CleanupPlayerCore();
                 }
+                _playWindowHandle = IntPtr.Zero;
+                DestroyRenderWindow();
             }
+            ClearDetectionOverlay();
+        }
+
+        /// <summary>
+        /// 停止码流并注销设备；用于配置切换、故障隔离和资源释放。
+        /// </summary>
+        public void StopPreview(bool preserveLastFrame = false)
+        {
+            StopStreaming(preserveLastFrame);
 
             if (_userId >= 0)
             {
                 HikvisionNetSdkNative.NET_DVR_Logout(_userId);
                 _userId = -1;
             }
-
-            if (!preserveLastFrame)
-            {
-                _playWindowHandle = IntPtr.Zero;
-                DestroyRenderWindow();
-            }
-            ClearDetectionOverlay();
+            _connectedConfiguration = null;
         }
 
         /// <summary>
@@ -832,20 +854,7 @@ namespace SOPMistakeProofing.Core.Camera.Services
         /// </summary>
         private static void ValidateConfiguration(HikCameraParameterInfo configuration, IntPtr playWindowHandle)
         {
-            if (configuration == null)
-            {
-                throw new ArgumentNullException("configuration");
-            }
-
-            if (string.IsNullOrWhiteSpace(configuration.DeviceAddress))
-            {
-                throw new InvalidOperationException("请先在参数配置中填写相机设备地址。");
-            }
-
-            if (configuration.DevicePort == 0 || string.IsNullOrWhiteSpace(configuration.UserName))
-            {
-                throw new InvalidOperationException("相机SDK端口和用户名不能为空。");
-            }
+            ValidateDeviceConfiguration(configuration);
 
             if (configuration.Channel <= 0 || !Enum.IsDefined(typeof(HikStreamType), configuration.StreamType))
             {
@@ -856,6 +865,37 @@ namespace SOPMistakeProofing.Core.Camera.Services
             {
                 throw new InvalidOperationException("视频显示窗口尚未创建。");
             }
+        }
+
+        /// <summary>
+        /// 校验设备登录所需的网络参数，不依赖尚未创建的预览窗口。
+        /// </summary>
+        private static void ValidateDeviceConfiguration(HikCameraParameterInfo configuration)
+        {
+            if (configuration == null)
+            {
+                throw new ArgumentNullException("configuration");
+            }
+            if (string.IsNullOrWhiteSpace(configuration.DeviceAddress))
+            {
+                throw new InvalidOperationException("请先在参数配置中填写相机设备地址。");
+            }
+            if (configuration.DevicePort == 0 || string.IsNullOrWhiteSpace(configuration.UserName))
+            {
+                throw new InvalidOperationException("相机SDK端口和用户名不能为空。");
+            }
+        }
+
+        /// <summary>
+        /// 判断现有登录会话是否仍对应相同设备和账号，避免重复登录。
+        /// </summary>
+        private bool IsSameConnectedDevice(HikCameraParameterInfo configuration)
+        {
+            return _connectedConfiguration != null
+                   && string.Equals(_connectedConfiguration.DeviceAddress, configuration.DeviceAddress, StringComparison.OrdinalIgnoreCase)
+                   && _connectedConfiguration.DevicePort == configuration.DevicePort
+                   && string.Equals(_connectedConfiguration.UserName, configuration.UserName, StringComparison.Ordinal)
+                   && string.Equals(_connectedConfiguration.Password, configuration.Password, StringComparison.Ordinal);
         }
 
         /// <summary>

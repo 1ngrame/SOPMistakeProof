@@ -27,6 +27,9 @@ namespace SOPMistakeProofing.Common.Services
                 parameters.ProductionConfig.DetectionSampleIntervalMilliseconds <= 0
                     ? 200
                     : Math.Max(50, Math.Min(2000, parameters.ProductionConfig.DetectionSampleIntervalMilliseconds));
+            parameters.ProductionConfig.HoleRoiRadiusPixels = parameters.ProductionConfig.HoleRoiRadiusPixels <= 0
+                ? 30
+                : Math.Max(1, Math.Min(2000, parameters.ProductionConfig.HoleRoiRadiusPixels));
             parameters.CameraConfig = parameters.CameraConfig ?? new HikCameraParameterInfo();
             parameters.Camera2DeviceConfig = parameters.Camera2DeviceConfig ?? parameters.CameraConfig.Clone();
             parameters.Camera1Config = parameters.Camera1Config ?? new CameraTuningParameters();
@@ -65,6 +68,11 @@ namespace SOPMistakeProofing.Common.Services
                 if (!camera1Observation.Roi.IsConfigured && action.Roi.IsConfigured)
                 {
                     camera1Observation.Roi = action.Roi.Clone();
+                }
+                ResizeConfiguredRoi(action.Roi, parameters.ProductionConfig.HoleRoiRadiusPixels);
+                foreach (var observation in action.CameraObservations.Where(item => item != null))
+                {
+                    ResizeConfiguredRoi(observation.Roi, parameters.ProductionConfig.HoleRoiRadiusPixels);
                 }
             }
 
@@ -248,6 +256,24 @@ namespace SOPMistakeProofing.Common.Services
                 StreamType = HikStreamType.MainStream,
                 TriggerMode = HikTriggerMode.Continuous
             };
+        }
+
+        /// <summary>
+        /// 保持孔位中心不变，并按项目级扩散像素统一重建正方形ROI。
+        /// </summary>
+        private static void ResizeConfiguredRoi(HoleRoiDefinition roi, int radius)
+        {
+            if (roi == null || !roi.IsConfigured)
+            {
+                return;
+            }
+
+            var centerX = roi.X + roi.Width / 2;
+            var centerY = roi.Y + roi.Height / 2;
+            roi.X = Math.Max(0, centerX - radius);
+            roi.Y = Math.Max(0, centerY - radius);
+            roi.Width = radius * 2;
+            roi.Height = radius * 2;
         }
 
         /// <summary>

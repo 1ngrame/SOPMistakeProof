@@ -695,7 +695,7 @@ namespace SOPMistakeProofing.Forms
             lblRoiRadius.Name = "lblRoiRadius";
             lblRoiRadius.Size = new System.Drawing.Size(105, 17);
             lblRoiRadius.TabIndex = 20;
-            lblRoiRadius.Text = "ROI扩散像素(N)";
+            lblRoiRadius.Text = "全局ROI扩散像素(N)";
             //
             // numRoiRadius
             //

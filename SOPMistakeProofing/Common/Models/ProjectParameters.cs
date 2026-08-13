@@ -349,12 +349,18 @@ namespace SOPMistakeProofing.Common.Models
             SaveImageRetentionDays = 30;
             SaveImagePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Images");
             DetectionSampleIntervalMilliseconds = 200;
+            HoleRoiRadiusPixels = 30;
         }
 
         [Category("检测参数")]
         [DisplayName("在线抽帧间隔(ms)")]
         [Description("在线模式下每台相机进入推理队列的最小时间间隔，建议使用200ms。")]
         public int DetectionSampleIntervalMilliseconds { get; set; }
+
+        [Category("检测参数")]
+        [DisplayName("孔位ROI扩散像素")]
+        [Description("所有孔位以标记中心向四周扩散的统一像素值，修改后对本项目全部孔位生效。")]
+        public int HoleRoiRadiusPixels { get; set; }
 
         [Category("图像保存")]
         [DisplayName("是否保存")]
@@ -378,7 +384,8 @@ namespace SOPMistakeProofing.Common.Models
                 SaveImageEnabled = SaveImageEnabled,
                 SaveImagePath = SaveImagePath,
                 SaveImageRetentionDays = SaveImageRetentionDays,
-                DetectionSampleIntervalMilliseconds = DetectionSampleIntervalMilliseconds
+                DetectionSampleIntervalMilliseconds = DetectionSampleIntervalMilliseconds,
+                HoleRoiRadiusPixels = HoleRoiRadiusPixels
             };
         }
     }

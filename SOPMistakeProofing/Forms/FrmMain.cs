@@ -179,7 +179,7 @@ namespace SOPMistakeProofing
         }
 
         /// <summary>
-        /// 主界面首次显示后自动连接已启用相机，并按在线模式初始化PLC通讯。
+        /// 主界面首次显示后只登录已启用相机，并按在线模式初始化PLC通讯。
         /// </summary>
         protected override void OnShown(EventArgs e)
         {
@@ -464,12 +464,20 @@ namespace SOPMistakeProofing
             _runtimeIntegrationKey = string.Empty;
             StopOfflineVideoTest(false);
             StopMultiCameraRuntime(false);
+            foreach (var preview in _multiCameraPreviews.Values)
+            {
+                preview.StopPreview();
+            }
             StopFrameDetection(false);
             _camera1Preview.StopPreview();
             _camera2Preview.StopPreview();
             _camera1Connected = false;
             _camera2Connected = false;
             ApplyRuntimeContext(context, true);
+            if (_mainFormShown && !IsDisposed)
+            {
+                BeginInvoke(new Action(InitializeCameraPreviewsOnStartup));
+            }
         }
 
         private void RuntimeContextService_RuntimeContextChanged(AppRuntimeContext context)
@@ -673,7 +681,7 @@ namespace SOPMistakeProofing
         }
 
         /// <summary>
-        /// 窗体显示后自动连接项目中已启用的相机，只启动预览而不启动检测。
+        /// 窗体显示后只登录项目中已启用的相机，不申请码流、不显示预览也不启动检测。
         /// </summary>
         private void InitializeCameraPreviewsOnStartup()
         {
@@ -686,24 +694,49 @@ namespace SOPMistakeProofing
                 ? new ProjectParameters()
                 : _runtimeContext.CurrentProjectParameters.Clone();
             ProjectConfigurationNormalizer.Normalize(parameters);
-            var connectionErrors = EnsureConfiguredCameraPreviews(parameters, "初始化");
+            var connectionErrors = EnsureConfiguredCameraConnections(parameters, "初始化");
             var connectedCount = parameters.Cameras.Count(camera => camera != null
                 && camera.Enabled
-                && IsCameraOnline(GetCameraIndex(camera.CameraId)));
+                && IsCameraConnected(GetCameraIndex(camera.CameraId)));
             RuntimeContextService.UpdateCurrentCameraState(state =>
             {
                 state.IsConnected = connectedCount > 0;
-                state.CameraName = connectedCount > 0 ? string.Format("{0}台相机预览在线", connectedCount) : "相机未连接";
+                state.CameraName = connectedCount > 0 ? string.Format("{0}台相机已登录，等待开始取流", connectedCount) : "相机未连接";
             });
             UpdateCameraConnectionStatus(parameters);
-            if (connectedCount > 0)
-            {
-                _cameraWatchdogTimer.Start();
-            }
             if (connectionErrors.Count > 0)
             {
                 AppendLog(string.Format("相机初始化完成：成功{0}台，失败{1}台。", connectedCount, connectionErrors.Count));
             }
+        }
+
+        /// <summary>
+        /// 登录所有已启用相机但不启动实时码流，返回登录失败的相机编号和原因。
+        /// </summary>
+        private Dictionary<int, string> EnsureConfiguredCameraConnections(ProjectParameters parameters, string operationName)
+        {
+            var errors = new Dictionary<int, string>();
+            var enabledCameras = parameters.Cameras
+                .Where(item => item != null && item.Enabled)
+                .OrderBy(item => GetCameraIndex(item.CameraId))
+                .ToList();
+            ConfigureCameraGrid(enabledCameras.Select(item => GetCameraIndex(item.CameraId)));
+            foreach (var camera in enabledCameras)
+            {
+                var cameraIndex = GetCameraIndex(camera.CameraId);
+                try
+                {
+                    _multiCameraPreviews[cameraIndex].Connect(camera.Device);
+                    AppendLog(string.Format("{0}：{1}登录成功，等待开始取流。", operationName, camera.DisplayName));
+                }
+                catch (Exception exception)
+                {
+                    errors[cameraIndex] = exception.Message;
+                    AppendLog(string.Format("{0}：{1}登录失败：{2}", operationName, camera.DisplayName, exception.Message));
+                }
+                UpdateCameraConnectionStatus(parameters);
+            }
+            return errors;
         }
 
         /// <summary>
@@ -732,7 +765,7 @@ namespace SOPMistakeProofing
                     _multiCameraPreviews[cameraIndex].StartPreview(camera.Device, _cameraPictureBoxes[cameraIndex - 1].Handle);
                     _multiCameraConnected[cameraIndex] = true;
                     _lastCameraFrameTimestamps[cameraIndex] = DateTime.UtcNow;
-                    AppendLog(string.Format("{0}：{1}已连接并显示在pictureBox{2}。", operationName, camera.DisplayName, cameraIndex));
+                    AppendLog(string.Format("{0}：{1}已开始取流并显示在pictureBox{2}。", operationName, camera.DisplayName, cameraIndex));
                 }
                 catch (Exception exception)
                 {
@@ -746,7 +779,7 @@ namespace SOPMistakeProofing
         }
 
         /// <summary>
-        /// 在底部状态栏显示每个启用相机的独立连接标记和总体连接颜色。
+        /// 在底部状态栏区分相机未连接、已登录等待取流和正在取流三种状态。
         /// </summary>
         private void UpdateCameraConnectionStatus(ProjectParameters parameters)
         {
@@ -760,8 +793,8 @@ namespace SOPMistakeProofing
                 : string.Join(" | ", enabledIndexes.Select(index => string.Format(
                     "CAM{0} {1}",
                     index,
-                    IsCameraOnline(index) ? "● 已连接" : "× 未连接")));
-            var connectedCount = enabledIndexes.Count(IsCameraOnline);
+                    IsCameraOnline(index) ? "▶ 取流中" : IsCameraConnected(index) ? "● 已连接" : "× 未连接")));
+            var connectedCount = enabledIndexes.Count(IsCameraConnected);
             Ts_Camera.BackColor = connectedCount == enabledIndexes.Count && connectedCount > 0
                 ? Color.LightGreen
                 : connectedCount > 0 ? Color.Khaki : Color.Red;
@@ -917,7 +950,7 @@ namespace SOPMistakeProofing
                 return;
             }
             StopMultiCameraRuntime(false, true);
-            RuntimeContextService.UpdateCurrentCameraState(state => state.IsConnected = false);
+            UpdateRuntimeCameraConnectionState();
             RuntimeContextService.StopDetection();
             AppendLog(_runMode == SoftwareRunMode.Offline
                 ? "离线相机预览已停止。"
@@ -1350,6 +1383,34 @@ namespace SOPMistakeProofing
         }
 
         /// <summary>
+        /// 判断指定相机是否已完成SDK登录，不要求实时码流已经启动。
+        /// </summary>
+        private bool IsCameraConnected(int cameraIndex)
+        {
+            HikvisionPreviewService preview;
+            return _multiCameraPreviews.TryGetValue(cameraIndex, out preview) && preview.IsConnected;
+        }
+
+        /// <summary>
+        /// 将当前SDK登录数量同步到运行时状态，停止取流后仍保留相机已连接标记。
+        /// </summary>
+        private void UpdateRuntimeCameraConnectionState()
+        {
+            var connectedIndexes = _multiCameraPreviews
+                .Where(pair => pair.Value.IsConnected)
+                .Select(pair => pair.Key)
+                .OrderBy(index => index)
+                .ToList();
+            RuntimeContextService.UpdateCurrentCameraState(state =>
+            {
+                state.IsConnected = connectedIndexes.Count > 0;
+                state.CameraName = connectedIndexes.Count == 0
+                    ? "相机未连接"
+                    : string.Format("{0}台相机已登录，等待开始取流", connectedIndexes.Count);
+            });
+        }
+
+        /// <summary>
         /// 根据四路相机状态设置抓拍和录像子项的可用性、灰色状态与录像勾选标记。
         /// </summary>
         private void UpdateCameraOperationMenuItems()
@@ -1766,7 +1827,7 @@ namespace SOPMistakeProofing
             foreach (var pair in _multiCameraPreviews)
             {
                 pair.Value.ClearDetectionOverlay();
-                pair.Value.StopPreview(preserveLastFrame);
+                pair.Value.StopStreaming(preserveLastFrame);
                 _multiCameraConnected[pair.Key] = false;
                 _multiCameraPersonCounts[pair.Key] = -1;
                 _multiLastPersonCounts[pair.Key] = -1;
@@ -1797,6 +1858,9 @@ namespace SOPMistakeProofing
                 }
             }
             UpdateMediaButtonState();
+            var parameters = _runtimeContext == null ? new ProjectParameters() : _runtimeContext.CurrentProjectParameters.Clone();
+            ProjectConfigurationNormalizer.Normalize(parameters);
+            UpdateCameraConnectionStatus(parameters);
         }
 
         /// <summary>
@@ -1953,11 +2017,21 @@ namespace SOPMistakeProofing
         /// </summary>
         public bool RegisterWorkpieceStartSignal(string workpieceSlotId, DateTime timestamp)
         {
+            if (InvokeRequired)
+            {
+                return (bool)Invoke(new Func<bool>(() => RegisterWorkpieceStartSignal(workpieceSlotId, timestamp)));
+            }
+
             var slotId = NormalizeWorkpieceSlotId(workpieceSlotId);
             if (!RuntimeContextService.CurrentDetectionState.IsRunning)
             {
-                AppendLogThreadSafe(string.Format("工件{0}开始信号被拒绝：相机检测尚未启动。", slotId));
-                return false;
+                AppendLog(string.Format("收到工件{0}开始信号，正在启动相机取流和在线检测。", slotId));
+                Btn_StartMultiCamera_Click(this, EventArgs.Empty);
+                if (!RuntimeContextService.CurrentDetectionState.IsRunning)
+                {
+                    AppendLog(string.Format("工件{0}开始信号被拒绝：相机取流或检测启动失败。", slotId));
+                    return false;
+                }
             }
 
             var parameters = _runtimeContext == null ? new ProjectParameters() : _runtimeContext.CurrentProjectParameters.Clone();
@@ -2108,8 +2182,6 @@ namespace SOPMistakeProofing
             var detectionRunning = RuntimeContextService.CurrentDetectionState.IsRunning;
             var cycleActive = IsWorkpieceCycleActive("A");
             Btn_TestWorkpieceAStart.Enabled = _runMode == SoftwareRunMode.Online
-                                              && _frameDetectionEnabled
-                                              && detectionRunning
                                               && !cycleActive;
             Btn_TestWorkpieceAEnd.Enabled = _runMode == SoftwareRunMode.Online
                                             && _frameDetectionEnabled

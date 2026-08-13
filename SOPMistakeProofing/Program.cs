@@ -371,6 +371,15 @@ namespace SOPMistakeProofing
                     throw new InvalidOperationException("参数设置缺少运行模式或S7-1500配置入口。");
                 }
             }
+            using (var previewService = new Core.Camera.Services.HikvisionPreviewService())
+            {
+                if (previewService.IsConnected || previewService.IsPreviewing
+                    || previewService.GetType().GetMethod("Connect") == null
+                    || previewService.GetType().GetMethod("StopStreaming") == null)
+                {
+                    throw new InvalidOperationException("相机服务没有正确拆分设备登录和实时取流状态。");
+                }
+            }
             var localizationProperty = System.ComponentModel.TypeDescriptor
                 .GetProperties(typeof(CameraSlotDefinition))[nameof(CameraSlotDefinition.Localization)];
             if (localizationProperty == null || localizationProperty.IsBrowsable)
@@ -382,12 +391,26 @@ namespace SOPMistakeProofing
                 var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
                 var radiusControl = actionForm.GetType().GetField("numRoiRadius", flags)?.GetValue(actionForm) as NumericUpDown;
                 var pointRoiMethod = actionForm.GetType().GetMethod("CreateRoiFromCenter", flags);
-                if (radiusControl == null || radiusControl.Value != 30 || pointRoiMethod == null)
+                var roiRadiusProperty = System.ComponentModel.TypeDescriptor
+                    .GetProperties(typeof(ProductionConfig))[nameof(ProductionConfig.HoleRoiRadiusPixels)];
+                if (radiusControl == null || radiusControl.Value != 30 || pointRoiMethod == null || roiRadiusProperty == null)
                 {
-                    throw new InvalidOperationException("孔位编辑器缺少点标记或ROI扩散像素设置。");
+                    throw new InvalidOperationException("孔位编辑器缺少点标记或项目级ROI扩散像素设置。");
                 }
             }
-            Console.WriteLine("SMOKE_TEST_OK;MAIN_MENU=PASS;OFFLINE_VIDEO_MENU=PASS;RUN_MODE=PASS;S7_1500_CONFIG=PASS;CAMERA_AUTO_CONNECT=PASS;CAMERA_SLOTS=4;TOPOLOGY_2_4=PASS;FUSION=PASS;LOCALIZATION_HIDDEN=PASS;POINT_ROI=PASS;VIRTUAL_MODEL=PASS;DUAL_WORKPIECE=PASS;DUAL_LANE=PASS;PART_CYCLE=PASS;GRID_FALLBACK=PASS");
+            var globalRoiParameters = new ProjectParameters();
+            globalRoiParameters.ProductionConfig.HoleRoiRadiusPixels = 45;
+            globalRoiParameters.SopActions.Add(new SopActionItem
+            {
+                Roi = new Common.Models.HoleRoiDefinition { X = 100, Y = 120, Width = 20, Height = 20 }
+            });
+            ProjectConfigurationNormalizer.Normalize(globalRoiParameters);
+            if (globalRoiParameters.SopActions[0].Roi.Width != 90
+                || globalRoiParameters.SopActions[0].Roi.Height != 90)
+            {
+                throw new InvalidOperationException("项目级ROI扩散像素没有统一应用到已有孔位。");
+            }
+            Console.WriteLine("SMOKE_TEST_OK;MAIN_MENU=PASS;OFFLINE_VIDEO_MENU=PASS;RUN_MODE=PASS;S7_1500_CONFIG=PASS;CAMERA_LOGIN_ONLY=PASS;CAMERA_SLOTS=4;TOPOLOGY_2_4=PASS;FUSION=PASS;LOCALIZATION_HIDDEN=PASS;GLOBAL_POINT_ROI=PASS;VIRTUAL_MODEL=PASS;DUAL_WORKPIECE=PASS;DUAL_LANE=PASS;PART_CYCLE=PASS;GRID_FALLBACK=PASS");
         }
 
         /// <summary>
