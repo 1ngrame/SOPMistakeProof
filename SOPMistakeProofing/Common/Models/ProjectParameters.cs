@@ -348,7 +348,13 @@ namespace SOPMistakeProofing.Common.Models
             SaveImageEnabled = true;
             SaveImageRetentionDays = 30;
             SaveImagePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Images");
+            DetectionSampleIntervalMilliseconds = 200;
         }
+
+        [Category("检测参数")]
+        [DisplayName("在线抽帧间隔(ms)")]
+        [Description("在线模式下每台相机进入推理队列的最小时间间隔，建议使用200ms。")]
+        public int DetectionSampleIntervalMilliseconds { get; set; }
 
         [Category("图像保存")]
         [DisplayName("是否保存")]
@@ -371,7 +377,8 @@ namespace SOPMistakeProofing.Common.Models
             {
                 SaveImageEnabled = SaveImageEnabled,
                 SaveImagePath = SaveImagePath,
-                SaveImageRetentionDays = SaveImageRetentionDays
+                SaveImageRetentionDays = SaveImageRetentionDays,
+                DetectionSampleIntervalMilliseconds = DetectionSampleIntervalMilliseconds
             };
         }
     }

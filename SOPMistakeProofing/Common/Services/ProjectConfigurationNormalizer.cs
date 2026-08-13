@@ -22,6 +22,11 @@ namespace SOPMistakeProofing.Common.Services
 
             parameters.RuntimeMode = parameters.RuntimeMode ?? new RuntimeModeConfig();
             parameters.PlcVariables = parameters.PlcVariables ?? new PlcVariables();
+            parameters.ProductionConfig = parameters.ProductionConfig ?? new ProductionConfig();
+            parameters.ProductionConfig.DetectionSampleIntervalMilliseconds =
+                parameters.ProductionConfig.DetectionSampleIntervalMilliseconds <= 0
+                    ? 200
+                    : Math.Max(50, Math.Min(2000, parameters.ProductionConfig.DetectionSampleIntervalMilliseconds));
             parameters.CameraConfig = parameters.CameraConfig ?? new HikCameraParameterInfo();
             parameters.Camera2DeviceConfig = parameters.Camera2DeviceConfig ?? parameters.CameraConfig.Clone();
             parameters.Camera1Config = parameters.Camera1Config ?? new CameraTuningParameters();

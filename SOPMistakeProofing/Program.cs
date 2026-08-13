@@ -61,10 +61,24 @@ namespace SOPMistakeProofing
                 || plcVariables.Port != 102
                 || plcVariables.Rack != 0
                 || plcVariables.Slot != 1
-                || plcVariables.PollIntervalMilliseconds < 50)
+                || plcVariables.PollIntervalMilliseconds < 50
+                || parameters.ProductionConfig.DetectionSampleIntervalMilliseconds != 200)
             {
-                throw new InvalidOperationException("在线模式与S7-1500配置的安全默认值验证失败。");
+                throw new InvalidOperationException("在线模式、S7-1500与抽帧间隔的安全默认值验证失败。");
             }
+            parameters.ProductionConfig.DetectionSampleIntervalMilliseconds = 0;
+            ProjectConfigurationNormalizer.Normalize(parameters);
+            if (parameters.ProductionConfig.DetectionSampleIntervalMilliseconds != 200)
+            {
+                throw new InvalidOperationException("旧项目缺失抽帧间隔时没有迁移到200ms。");
+            }
+            parameters.ProductionConfig.DetectionSampleIntervalMilliseconds = 5000;
+            ProjectConfigurationNormalizer.Normalize(parameters);
+            if (parameters.ProductionConfig.DetectionSampleIntervalMilliseconds != 2000)
+            {
+                throw new InvalidOperationException("在线抽帧间隔没有限制在50到2000ms范围内。");
+            }
+            parameters.ProductionConfig.DetectionSampleIntervalMilliseconds = 200;
             parameters.RuntimeMode.Mode = SoftwareRunMode.Offline;
             parameters.PlcVariables.IpAddress = "192.168.1.10";
             var integrationClone = parameters.Clone();
