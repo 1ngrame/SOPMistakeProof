@@ -155,6 +155,16 @@ namespace SOPMistakeProofing.DAL
         private MouseButtons _translateBtn = MouseButtons.Left;
 
         /// <summary>
+        /// 附加的图像平移按键。
+        /// </summary>
+        private MouseButtons _secondaryTranslateBtn = MouseButtons.None;
+
+        /// <summary>
+        /// 记录当前平移手势是否已经产生有效位移。
+        /// </summary>
+        private bool _translateMoved;
+
+        /// <summary>
         /// 还原按键
         /// </summary>
         private MouseButtons _ResizeBtn = MouseButtons.Right;
@@ -217,6 +227,13 @@ namespace SOPMistakeProofing.DAL
         {
             get { return _translateBtn; }
             set { _translateBtn = value; }
+        }
+
+        /// <summary>获取或设置附加的图像平移按键；设置为 None 时禁用。</summary>
+        public MouseButtons SecondaryTranslateButton
+        {
+            get { return _secondaryTranslateBtn; }
+            set { _secondaryTranslateBtn = value; }
         }
 
         /// <summary>将PictureBox客户区坐标转换为原始图像坐标。</summary>
@@ -392,24 +409,36 @@ namespace SOPMistakeProofing.DAL
 
             }
 
-            NormalMatrix();
+            _mEnable = true;
+            FitImageToViewport();
+        }
 
-            float _zoomScale = Math.Min((float)_rect.Width / _imgWidth, (float)_rect.Height / _imgHeight);
-            if (_zoomScale < _minZoom)
+        /// <summary>
+        /// 按当前 PictureBox 客户区重新等比例适配并居中显示图像。
+        /// </summary>
+        public void FitImageToViewport()
+        {
+            if (_ctrl == null || _zoomMatrix == null)
             {
-                _zoomScale = _minZoom;
+                return;
             }
-            else if (_zoomScale > _maxZoom)
+
+            _rect = new Rectangle(Point.Empty, _ctrl.ClientSize);
+            if (_rect.Width <= 0 || _rect.Height <= 0 || _tBrush == null)
             {
-                _zoomScale = _maxZoom;
+                _ctrl.Invalidate();
+                return;
             }
-            _zoom = _zoomScale;
+
+            var zoomScale = Math.Min((float)_rect.Width / _imgWidth, (float)_rect.Height / _imgHeight);
+            _zoom = Math.Max(_minZoom, Math.Min(_maxZoom, zoomScale));
+            _imgX = (_rect.Width / _zoom - _imgWidth) / 2F;
+            _imgY = (_rect.Height / _zoom - _imgHeight) / 2F;
 
             _zoomMatrix.Reset();
             _zoomMatrix.Scale(_zoom, _zoom);
             _zoomMatrix.Translate(_imgX, _imgY);
-
-            _mEnable = true;
+            _ctrl.Invalidate();
         }
 
         /// <summary>
@@ -491,9 +520,14 @@ namespace SOPMistakeProofing.DAL
         {
             if (_mEnable)
             {
-                if (e.Button == _translateBtn)
+                if (e.Button == _translateBtn || e.Button == _secondaryTranslateBtn)
                 {
+                    var shouldReset = !_translateMoved && e.Button == _ResizeBtn;
                     InTranslate = false;
+                    if (shouldReset)
+                    {
+                        FitImageToViewport();
+                    }
                 }
             }
         }
@@ -506,6 +540,10 @@ namespace SOPMistakeProofing.DAL
                 {
                     float deltaX = e.X - _mouseDownX;
                     float deltaY = e.Y - _mouseDownY;
+                    if (Math.Abs(deltaX) >= 3F || Math.Abs(deltaY) >= 3F)
+                    {
+                        _translateMoved = true;
+                    }
                     _imgX = _imgStartX + (deltaX / _zoom);
                     _imgY = _imgStartY + (deltaY / _zoom);
                     _zoomMatrix.Reset();
@@ -520,30 +558,18 @@ namespace SOPMistakeProofing.DAL
         {
             if (_mEnable)
             {
-                if (e.Button == _translateBtn)
+                if (e.Button == _translateBtn || e.Button == _secondaryTranslateBtn)
                 {
                     _mouseDownX = e.X;
                     _mouseDownY = e.Y;
                     _imgStartX = _imgX;
                     _imgStartY = _imgY;
+                    _translateMoved = false;
                     InTranslate = true;
                 }
                 else if (e.Button == _ResizeBtn)
                 {
-                    NormalMatrix();
-
-                    float zoomScale = (float)_rect.Height / _imgHeight;
-                    if (zoomScale > _maxZoom)
-                        zoomScale = _maxZoom;
-                    else if (zoomScale < _minZoom)
-                        zoomScale = _minZoom;
-
-                    _zoom = zoomScale;
-
-                    _zoomMatrix.Reset();
-                    _zoomMatrix.Scale(zoomScale, zoomScale);
-                    _zoomMatrix.Translate(_imgX, _imgY);
-                    _ctrl.Refresh();
+                    FitImageToViewport();
                 }
             }
         }

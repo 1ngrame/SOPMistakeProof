@@ -24,7 +24,7 @@ using WorkpieceLocalizationResult = SOPMistakeProofing.Core.Detection.Models.Wor
 using FrameVisibilityResult = SOPMistakeProofing.Core.Detection.Models.FrameVisibilityResult;
 using WorkpieceCycleResult = SOPMistakeProofing.Core.Detection.Models.WorkpieceCycleResult;
 using WorkpieceCycleStatus = SOPMistakeProofing.Core.Detection.Models.WorkpieceCycleStatus;
-using HslCommunication.ModBus;
+using HslCommunication.Profinet.Siemens;
 
 namespace SOPMistakeProofing
 {
@@ -86,8 +86,9 @@ namespace SOPMistakeProofing
         private int _nextMultiInferenceCameraIndex = 1; // 四相机轮询的下一候选相机编号。
         private readonly Timer _cameraWatchdogTimer = new Timer(); // 检测相机断流的界面定时器。
 
-        private readonly PlcVariables _plcVariables = new PlcVariables(); // PLC通讯参数和工件周期信号地址。
-        private ModbusTcpNet _plcClient; // HSLCommunication Modbus TCP通讯客户端。
+        private PlcVariables _plcVariables = new PlcVariables(); // 当前项目的S7-1500通讯参数和工件周期信号地址。
+        private SiemensS7Net _plcClient; // HSLCommunication Siemens S7-1500通讯客户端。
+        private readonly object _plcSync = new object(); // 串行化PLC轮询、重连和关闭操作。
         private System.Threading.Timer _plcPollingTimer; // 在线程池中执行PLC读取的周期定时器。
         private int _plcPollingBusy; // 防止上一次PLC读取未结束时重复进入。
         private bool _plcConnected; // PLC客户端当前连接状态。
@@ -96,6 +97,20 @@ namespace SOPMistakeProofing
         private bool? _lastWorkpieceAEndSignal; // 工件A结束地址的上一次读值。
         private bool? _lastWorkpieceBStartSignal; // 工件B开始地址的上一次读值。
         private bool? _lastWorkpieceBEndSignal; // 工件B结束地址的上一次读值。
+        private SoftwareRunMode _runMode = SoftwareRunMode.Online; // 当前项目正在使用的在线或离线运行模式。
+        private string _runtimeIntegrationKey = string.Empty; // 用于识别运行模式或PLC配置是否发生变化。
+        private bool _mainFormShown; // 标记窗体已显示，可安全启动后台PLC轮询。
+        private readonly OfflineVideoPlaybackService _offlineVideoPlayer = new OfflineVideoPlaybackService(); // 本地录像播放和抽帧服务。
+        private readonly object _offlineVideoSync = new object(); // 离线最新帧槽和虚拟模型的同步锁。
+        private DecodedVideoFrameEventArgs _offlineLatestFrame; // 等待虚拟检测的最新离线视频帧。
+        private VirtualRivetingModel _virtualRivetingModel; // 无真实枪模型时使用的确定性虚拟检测模型。
+        private YoloDotNetPersonDetector _offlineYoloDetector; // 离线视频使用的本地YOLOv8 person检测器。
+        private Task _offlineDetectionTask = Task.CompletedTask; // 离线视频后台检测任务。
+        private bool _offlineDetectionWorkerRunning; // 离线最新帧消费者是否正在运行。
+        private bool _offlineVideoTestRunning; // 当前是否处于离线虚拟检测模式。
+        private bool _offlineUseYoloInference; // 当前离线视频是否调用本地YoloDotNet真实模型。
+        private int _offlineLastDetectionCount = -1; // 最近一次离线YOLO目标数量，用于减少重复日志。
+        private int _offlineVideoGeneration; // 隔离停止或重启前仍在退出的旧检测任务。
 
         /// <summary>
         /// 保存一个工件从整件开始信号到结束信号之间的运行信息。
@@ -111,12 +126,51 @@ namespace SOPMistakeProofing
             public bool HasActionEvaluation { get; set; }
         }
 
+        /// <summary>
+        /// 为主菜单和下拉菜单提供一致的工业深色背景，避免选中项变为白底。
+        /// </summary>
+        private sealed class IndustrialMenuColorTable : ProfessionalColorTable
+        {
+            public override Color ToolStripDropDownBackground => Color.FromArgb(18, 35, 47);
+
+            public override Color MenuItemSelected => Color.FromArgb(35, 106, 140);
+
+            public override Color MenuItemSelectedGradientBegin => Color.FromArgb(35, 106, 140);
+
+            public override Color MenuItemSelectedGradientEnd => Color.FromArgb(35, 106, 140);
+
+            public override Color MenuItemBorder => Color.FromArgb(92, 199, 214);
+
+            public override Color MenuItemPressedGradientBegin => Color.FromArgb(35, 106, 140);
+
+            public override Color MenuItemPressedGradientMiddle => Color.FromArgb(35, 106, 140);
+
+            public override Color MenuItemPressedGradientEnd => Color.FromArgb(35, 106, 140);
+
+            public override Color ImageMarginGradientBegin => Color.FromArgb(18, 35, 47);
+
+            public override Color ImageMarginGradientMiddle => Color.FromArgb(18, 35, 47);
+
+            public override Color ImageMarginGradientEnd => Color.FromArgb(18, 35, 47);
+
+            public override Color SeparatorDark => Color.FromArgb(45, 64, 77);
+
+            public override Color SeparatorLight => Color.FromArgb(45, 64, 77);
+
+            public override Color MenuStripGradientBegin => Color.FromArgb(14, 37, 51);
+
+            public override Color MenuStripGradientEnd => Color.FromArgb(14, 37, 51);
+        }
+
         public FrmMain()
         {
             InitializeComponent();
+            menuStrip1.Renderer = new ToolStripProfessionalRenderer(new IndustrialMenuColorTable());
             InitializeMultiCameraRuntime();
             _camera1Preview.FrameSampled += Camera1Preview_FrameSampled;
             _camera2Preview.FrameSampled += Camera2Preview_FrameSampled;
+            _offlineVideoPlayer.FrameSampled += OfflineVideoPlayer_FrameSampled;
+            _offlineVideoPlayer.PlaybackEnded += OfflineVideoPlayer_PlaybackEnded;
             RuntimeContextService.CurrentProjectChanged += RuntimeContextService_CurrentProjectChanged;
             RuntimeContextService.RuntimeContextChanged += RuntimeContextService_RuntimeContextChanged;
             LoadCurrentProjectContext();
@@ -130,12 +184,38 @@ namespace SOPMistakeProofing
         protected override void OnShown(EventArgs e)
         {
             base.OnShown(e);
-            InitializePlcCommunication();
+            _mainFormShown = true;
+            UpdateRunModeButtonState();
+            if (_runMode == SoftwareRunMode.Online)
+            {
+                InitializePlcCommunication();
+            }
         }
 
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
             StopPlcCommunication();
+            StopOfflineVideoTest(true);
+            var canDisposeOfflineDetector = _offlineDetectionTask == null || _offlineDetectionTask.IsCompleted;
+            if (!canDisposeOfflineDetector)
+            {
+                try
+                {
+                    canDisposeOfflineDetector = _offlineDetectionTask.Wait(2000);
+                }
+                catch (AggregateException)
+                {
+                    canDisposeOfflineDetector = true;
+                }
+            }
+            if (canDisposeOfflineDetector)
+            {
+                _offlineYoloDetector?.Dispose();
+                _offlineYoloDetector = null;
+            }
+            _offlineVideoPlayer.FrameSampled -= OfflineVideoPlayer_FrameSampled;
+            _offlineVideoPlayer.PlaybackEnded -= OfflineVideoPlayer_PlaybackEnded;
+            _offlineVideoPlayer.Dispose();
             RuntimeContextService.CurrentProjectChanged -= RuntimeContextService_CurrentProjectChanged;
             RuntimeContextService.RuntimeContextChanged -= RuntimeContextService_RuntimeContextChanged;
             _camera1Preview.FrameSampled -= Camera1Preview_FrameSampled;
@@ -164,6 +244,12 @@ namespace SOPMistakeProofing
         /// </summary>
         private void InitializePlcCommunication()
         {
+            StopPlcCommunication();
+            if (_runMode != SoftwareRunMode.Online)
+            {
+                AppendLog("当前为离线模式，不连接PLC。");
+                return;
+            }
             if (!_plcVariables.Enabled)
             {
                 AppendLog("PLC轮询框架已就绪，当前未启用通讯。");
@@ -175,10 +261,21 @@ namespace SOPMistakeProofing
                 return;
             }
 
-            _plcClient = new ModbusTcpNet(_plcVariables.IpAddress, _plcVariables.Port, _plcVariables.Station);
+            _plcClient = new SiemensS7Net(SiemensPLCS.S1500, _plcVariables.IpAddress)
+            {
+                Port = _plcVariables.Port <= 0 ? 102 : _plcVariables.Port,
+                Rack = _plcVariables.Rack,
+                Slot = _plcVariables.Slot,
+                ConnectTimeOut = Math.Max(500, _plcVariables.ConnectTimeoutMilliseconds)
+            };
             var interval = Math.Max(50, _plcVariables.PollIntervalMilliseconds);
             _plcPollingTimer = new System.Threading.Timer(PollPlcSignals, null, 0, interval);
-            AppendLog(string.Format("PLC轮询已启动：{0}:{1}，周期{2}ms。", _plcVariables.IpAddress, _plcVariables.Port, interval));
+            AppendLog(string.Format("S7-1500轮询已启动：{0}:{1}，Rack={2}，Slot={3}，周期{4}ms。",
+                _plcVariables.IpAddress,
+                _plcVariables.Port,
+                _plcVariables.Rack,
+                _plcVariables.Slot,
+                interval));
         }
 
         /// <summary>
@@ -204,31 +301,52 @@ namespace SOPMistakeProofing
 
             try
             {
-                if (!EnsurePlcConnected())
+                var startWorkpieceA = false;
+                var endWorkpieceA = false;
+                var startWorkpieceB = false;
+                var endWorkpieceB = false;
+                lock (_plcSync)
                 {
-                    return;
+                    if (_runMode != SoftwareRunMode.Online || _plcClient == null || !EnsurePlcConnected())
+                    {
+                        return;
+                    }
+
+                    startWorkpieceA = PollPlcSignal(
+                        _plcVariables.WorkpieceAStartAddress,
+                        "工件A开始",
+                        ref _lastWorkpieceAStartSignal);
+                    endWorkpieceA = PollPlcSignal(
+                        _plcVariables.WorkpieceAEndAddress,
+                        "工件A结束",
+                        ref _lastWorkpieceAEndSignal);
+                    startWorkpieceB = PollPlcSignal(
+                        _plcVariables.WorkpieceBStartAddress,
+                        "工件B开始",
+                        ref _lastWorkpieceBStartSignal);
+                    endWorkpieceB = PollPlcSignal(
+                        _plcVariables.WorkpieceBEndAddress,
+                        "工件B结束",
+                        ref _lastWorkpieceBEndSignal);
                 }
 
-                PollPlcSignal(
-                    _plcVariables.WorkpieceAStartAddress,
-                    "工件A开始",
-                    ref _lastWorkpieceAStartSignal,
-                    () => RegisterWorkpieceStartSignal("A", DateTime.UtcNow));
-                PollPlcSignal(
-                    _plcVariables.WorkpieceAEndAddress,
-                    "工件A结束",
-                    ref _lastWorkpieceAEndSignal,
-                    () => RegisterWorkpieceEndSignal("A", DateTime.UtcNow));
-                PollPlcSignal(
-                    _plcVariables.WorkpieceBStartAddress,
-                    "工件B开始",
-                    ref _lastWorkpieceBStartSignal,
-                    () => RegisterWorkpieceStartSignal("B", DateTime.UtcNow));
-                PollPlcSignal(
-                    _plcVariables.WorkpieceBEndAddress,
-                    "工件B结束",
-                    ref _lastWorkpieceBEndSignal,
-                    () => RegisterWorkpieceEndSignal("B", DateTime.UtcNow));
+                var timestamp = DateTime.UtcNow;
+                if (startWorkpieceA)
+                {
+                    RegisterWorkpieceStartSignal("A", timestamp);
+                }
+                if (endWorkpieceA)
+                {
+                    RegisterWorkpieceEndSignal("A", timestamp);
+                }
+                if (startWorkpieceB)
+                {
+                    RegisterWorkpieceStartSignal("B", timestamp);
+                }
+                if (endWorkpieceB)
+                {
+                    RegisterWorkpieceEndSignal("B", timestamp);
+                }
             }
             catch (Exception exception)
             {
@@ -265,20 +383,21 @@ namespace SOPMistakeProofing
         }
 
         /// <summary>
-        /// 读取一个布尔地址，仅在读值发生变化且进入有效电平时触发对应周期动作。
+        /// 读取一个布尔地址，并在读值变化且进入有效电平时返回true。
         /// </summary>
-        private void PollPlcSignal(string address, string signalName, ref bool? previousValue, Action activeAction)
+        private bool PollPlcSignal(string address, string signalName, ref bool? previousValue)
         {
             if (string.IsNullOrWhiteSpace(address))
             {
-                return;
+                return false;
             }
 
             var result = _plcClient.ReadBool(address.Trim());
             if (!result.IsSuccess)
             {
-                ReportPlcError(string.Format("读取{0}信号失败：{1}", signalName, result.Message));
-                return;
+                _plcConnected = false;
+                _plcClient.ConnectClose();
+                throw new InvalidOperationException(string.Format("读取{0}信号失败：{1}", signalName, result.Message));
             }
 
             var currentValue = result.Content;
@@ -286,19 +405,16 @@ namespace SOPMistakeProofing
             {
                 previousValue = currentValue;
                 AppendLogThreadSafe(string.Format("{0}信号初始值：{1}。", signalName, currentValue));
-                return;
+                return false;
             }
             if (previousValue.Value == currentValue)
             {
-                return;
+                return false;
             }
 
             previousValue = currentValue;
             AppendLogThreadSafe(string.Format("{0}信号变化为：{1}。", signalName, currentValue));
-            if (currentValue == _plcVariables.ActiveValue)
-            {
-                activeAction();
-            }
+            return currentValue == _plcVariables.ActiveValue;
         }
 
         /// <summary>
@@ -325,17 +441,27 @@ namespace SOPMistakeProofing
                 _plcPollingTimer.Dispose();
                 _plcPollingTimer = null;
             }
-            if (_plcClient != null)
+            lock (_plcSync)
             {
-                _plcClient.ConnectClose();
-                _plcClient = null;
-            }
+                if (_plcClient != null)
+                {
+                    _plcClient.ConnectClose();
+                    _plcClient = null;
+                }
 
-            _plcConnected = false;
+                _plcConnected = false;
+                _lastWorkpieceAStartSignal = null;
+                _lastWorkpieceAEndSignal = null;
+                _lastWorkpieceBStartSignal = null;
+                _lastWorkpieceBEndSignal = null;
+            }
         }
 
         private void RuntimeContextService_CurrentProjectChanged(AppRuntimeContext context)
         {
+            StopPlcCommunication();
+            _runtimeIntegrationKey = string.Empty;
+            StopOfflineVideoTest(false);
             StopMultiCameraRuntime(false);
             StopFrameDetection(false);
             _camera1Preview.StopPreview();
@@ -550,6 +676,13 @@ namespace SOPMistakeProofing
         /// </summary>
         private void Btn_StartMultiCamera_Click(object sender, EventArgs e)
         {
+            if (_runMode == SoftwareRunMode.Offline)
+            {
+                StartOfflineVideoTest();
+                return;
+            }
+
+            StopOfflineVideoTest(false);
             var parameters = _runtimeContext == null
                 ? new ProjectParameters()
                 : _runtimeContext.CurrentProjectParameters.Clone();
@@ -634,6 +767,11 @@ namespace SOPMistakeProofing
         /// </summary>
         private void Btn_StopMultiCamera_Click(object sender, EventArgs e)
         {
+            if (_offlineVideoTestRunning)
+            {
+                StopOfflineVideoTest(false, true);
+                return;
+            }
             StopMultiCameraRuntime(false, true);
             RuntimeContextService.UpdateCurrentCameraState(state => state.IsConnected = false);
             RuntimeContextService.StopDetection();
@@ -641,116 +779,481 @@ namespace SOPMistakeProofing
         }
 
         /// <summary>
-        /// 将所有已连接相机的当前原始画面分别抓拍为 BMP 文件。
+        /// 在停止当前运行任务后切换在线/离线模式，并将选择保存到当前项目。
         /// </summary>
-        private void Btn_CaptureSnapshot_Click(object sender, EventArgs e)
+        private void Btn_OfflineVideoTest_Click(object sender, EventArgs e)
         {
-            var connectedIndexes = GetConnectedCameraIndexes();
-            if (connectedIndexes.Count == 0)
+            StopOfflineVideoTest(false);
+            StopMultiCameraRuntime(false, true);
+            RuntimeContextService.UpdateCurrentCameraState(state => state.IsConnected = false);
+            RuntimeContextService.StopDetection();
+            var nextMode = _runMode == SoftwareRunMode.Online
+                ? SoftwareRunMode.Offline
+                : SoftwareRunMode.Online;
+            RuntimeContextService.UpdateCurrentProjectParameters(parameters =>
             {
-                MessageBox.Show(this, "当前没有正在预览的相机。", "抓拍", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                parameters.RuntimeMode = parameters.RuntimeMode ?? new RuntimeModeConfig();
+                parameters.RuntimeMode.Mode = nextMode;
+            });
+            AppendLog(nextMode == SoftwareRunMode.Online
+                ? "已切换到在线模式：启动时连接真实相机和S7-1500。"
+                : "已切换到离线模式：启动时选择本地视频，PLC保持断开。");
+        }
+
+        /// <summary>
+        /// 从相机操作菜单启动或停止使用本地YoloDotNet模型的离线视频抽帧推理。
+        /// </summary>
+        private void OfflineVideoInferenceToolStripMenuItem_Click(object sender, EventArgs e)
+        {
+            if (_offlineVideoTestRunning)
+            {
+                StopOfflineVideoTest(false, true);
+                return;
+            }
+
+            StartOfflineYoloVideoInference();
+        }
+
+        /// <summary>
+        /// 选择本地视频，每200毫秒抽取最新帧并发送到本地YoloDotNet检测器。
+        /// </summary>
+        private void StartOfflineYoloVideoInference()
+        {
+            using (var dialog = new OpenFileDialog
+            {
+                Title = "选择需要抽帧推理的视频",
+                Filter = "视频文件|*.mp4;*.avi;*.dav;*.mkv;*.mov|所有文件|*.*",
+                CheckFileExists = true,
+                Multiselect = false
+            })
+            {
+                if (dialog.ShowDialog(this) != DialogResult.OK)
+                {
+                    return;
+                }
+
+                try
+                {
+                    StopPlcCommunication();
+                    StopMultiCameraRuntime(false, true);
+                    RuntimeContextService.UpdateCurrentCameraState(state => state.IsConnected = false);
+                    RuntimeContextService.StopDetection();
+                    EnsureOfflineYoloDetectorInitialized();
+                    lock (_offlineVideoSync)
+                    {
+                        _offlineVideoGeneration++;
+                        _virtualRivetingModel = null;
+                        _offlineLatestFrame = null;
+                        _offlineVideoTestRunning = true;
+                        _offlineUseYoloInference = true;
+                        _offlineLastDetectionCount = -1;
+                    }
+                    _offlineVideoPlayer.Start(dialog.FileName, pictureBox1.Handle);
+                    RuntimeContextService.StartDetection("离线视频抽帧推理");
+                    UpdateRunModeButtonState();
+                    UpdateCameraOperationMenuItems();
+                    Ts_Camera.Text = "离线视频 / YOLO抽帧推理中";
+                    AppendLog("离线视频抽帧推理已启动：" + dialog.FileName);
+                    AppendLog(string.Format("抽帧周期：200ms；YoloDotNet执行后端：{0}；不使用VIRTUAL虚拟轨迹。", _offlineYoloDetector.ExecutionProvider));
+                }
+                catch (Exception exception)
+                {
+                    StopOfflineVideoTest(false, true);
+                    AppendLog("启动离线视频抽帧推理失败：" + exception.Message);
+                    MessageBox.Show(this, exception.Message, "离线推理失败", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
+            }
+        }
+
+        /// <summary>
+        /// 选择本地SOP视频并启动离线虚拟检测。
+        /// </summary>
+        private void StartOfflineVideoTest()
+        {
+            if (_runMode != SoftwareRunMode.Offline || _offlineVideoTestRunning)
+            {
+                return;
+            }
+
+            var parameters = _runtimeContext == null
+                ? new ProjectParameters()
+                : _runtimeContext.CurrentProjectParameters.Clone();
+            ProjectConfigurationNormalizer.Normalize(parameters);
+            var virtualModel = new VirtualRivetingModel(parameters.SopActions);
+            if (!virtualModel.HasConfiguredHoles)
+            {
+                MessageBox.Show(this, "当前项目没有已启用并配置ROI的孔位，无法执行离线流程测试。", "离线测试", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            using (var dialog = new OpenFileDialog
+            {
+                Title = "选择SOP过程视频",
+                Filter = "视频文件|*.mp4;*.avi;*.dav;*.mkv;*.mov|所有文件|*.*",
+                CheckFileExists = true,
+                Multiselect = false
+            })
+            {
+                if (dialog.ShowDialog(this) != DialogResult.OK)
+                {
+                    return;
+                }
+
+                try
+                {
+                    StopMultiCameraRuntime(false, true);
+                    RuntimeContextService.UpdateCurrentCameraState(state => state.IsConnected = false);
+                    RuntimeContextService.StopDetection();
+                    ResetSopSequenceForOfflineTest(parameters.SopActions);
+                    virtualModel.Reset();
+                    lock (_offlineVideoSync)
+                    {
+                        _offlineVideoGeneration++;
+                        _virtualRivetingModel = virtualModel;
+                        _offlineLatestFrame = null;
+                        _offlineVideoTestRunning = true;
+                        _offlineUseYoloInference = false;
+                        _offlineLastDetectionCount = -1;
+                    }
+                    _offlineVideoPlayer.Start(dialog.FileName, pictureBox1.Handle);
+                    RuntimeContextService.StartDetection("离线虚拟检测");
+                    UpdateRunModeButtonState();
+                    Ts_Camera.Text = "离线视频 / 虚拟模型检测中";
+                    AppendLog("离线虚拟检测已启动：" + dialog.FileName);
+                    AppendLog("注意：VIRTUAL结果仅验证视频解码、ROI动作判定和SOP顺序流程，不代表真实拉铆质量。");
+                }
+                catch (Exception exception)
+                {
+                    StopOfflineVideoTest(false);
+                    AppendLog("启动离线虚拟检测失败：" + exception.Message);
+                    MessageBox.Show(this, exception.Message, "离线测试失败", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
+            }
+        }
+
+        /// <summary>将离线解码帧写入容量为1的最新帧槽，并唤醒后台抽帧推理任务。</summary>
+        private void OfflineVideoPlayer_FrameSampled(object sender, DecodedVideoFrameEventArgs frame)
+        {
+            lock (_offlineVideoSync)
+            {
+                if (!_offlineVideoTestRunning)
+                {
+                    return;
+                }
+                _offlineLatestFrame = frame;
+                if (_offlineDetectionWorkerRunning)
+                {
+                    return;
+                }
+                _offlineDetectionWorkerRunning = true;
+                var generation = _offlineVideoGeneration;
+                _offlineDetectionTask = Task.Run(() => ProcessOfflineVideoFrames(generation));
+            }
+        }
+
+        /// <summary>持续消费最新离线帧，丢弃来不及处理的旧帧以避免检测积压。</summary>
+        private void ProcessOfflineVideoFrames(int generation)
+        {
+            while (true)
+            {
+                DecodedVideoFrameEventArgs frame;
+                VirtualRivetingModel model;
+                bool useYoloInference;
+                lock (_offlineVideoSync)
+                {
+                    if (generation != _offlineVideoGeneration)
+                    {
+                        return;
+                    }
+                    if (!_offlineVideoTestRunning || _offlineLatestFrame == null)
+                    {
+                        _offlineDetectionWorkerRunning = false;
+                        return;
+                    }
+                    frame = _offlineLatestFrame;
+                    _offlineLatestFrame = null;
+                    model = _virtualRivetingModel;
+                    useYoloInference = _offlineUseYoloInference;
+                }
+
+                if (useYoloInference)
+                {
+                    ProcessOfflineYoloFrame(frame, generation);
+                    continue;
+                }
+                if (model == null)
+                {
+                    lock (_offlineVideoSync)
+                    {
+                        _offlineDetectionWorkerRunning = false;
+                    }
+                    return;
+                }
+
+                var result = model.ProcessFrame(frame.Timestamp);
+                var detections = result.Detection == null
+                    ? Enumerable.Empty<SOPMistakeProofing.Core.Detection.Models.YoloDetectionBox>()
+                    : new[] { result.Detection };
+                _offlineVideoPlayer.UpdateDetectionOverlay(detections, frame.Width, frame.Height);
+                if (result.JudgeResult != null && result.JudgeResult.CompletedEvent != null)
+                {
+                    var sequenceResult = ProcessCompletedRivetingAction(result.JudgeResult.CompletedEvent);
+                    AppendLogThreadSafe(string.Format(
+                        "VIRTUAL孔位完成：{0}，SOP判定：{1}。",
+                        result.JudgeResult.CompletedEvent.HoleId,
+                        sequenceResult.Message));
+                }
+            }
+        }
+
+        /// <summary>
+        /// 将一帧离线视频发送到YoloDotNet，并把真实返回框、耗时和完成帧率更新到界面。
+        /// </summary>
+        private void ProcessOfflineYoloFrame(DecodedVideoFrameEventArgs frame, int generation)
+        {
+            try
+            {
+                var stopwatch = Stopwatch.StartNew();
+                var detections = _offlineYoloDetector.DetectPerson(frame);
+                stopwatch.Stop();
+                lock (_offlineVideoSync)
+                {
+                    if (!_offlineVideoTestRunning
+                        || !_offlineUseYoloInference
+                        || generation != _offlineVideoGeneration)
+                    {
+                        return;
+                    }
+                }
+                _offlineVideoPlayer.UpdateDetectionOverlay(detections, frame.Width, frame.Height);
+                var currentFps = RecordCompletedInference();
+                ReportOfflineYoloDetectionStatus(detections.Count, stopwatch.Elapsed.TotalMilliseconds, currentFps);
+            }
+            catch (Exception exception)
+            {
+                ReportDetectionError("离线视频：" + exception.Message);
+            }
+        }
+
+        /// <summary>
+        /// 在UI线程显示离线抽帧推理的目标数量、单帧耗时和当前处理帧率。
+        /// </summary>
+        private void ReportOfflineYoloDetectionStatus(int detectionCount, double elapsedMilliseconds, double currentFps)
+        {
+            if (IsDisposed || !IsHandleCreated)
+            {
+                return;
+            }
+
+            BeginInvoke(new Action(() =>
+            {
+                if (!_offlineVideoTestRunning || !_offlineUseYoloInference)
+                {
+                    return;
+                }
+
+                _latestInferenceMilliseconds = elapsedMilliseconds;
+                _currentDetectionFps = currentFps;
+                Ts_Camera.Text = string.Format(
+                    "离线YOLO | person:{0} | {1:0.0}ms | {2:0.0} FPS",
+                    detectionCount,
+                    elapsedMilliseconds,
+                    currentFps);
+                if (_offlineLastDetectionCount != detectionCount)
+                {
+                    _offlineLastDetectionCount = detectionCount;
+                    AppendLog(string.Format("离线YOLO返回person：{0}个。", detectionCount));
+                }
+            }));
+        }
+
+        /// <summary>接收PlayCtrl文件结束通知，并切回未运行状态。</summary>
+        private void OfflineVideoPlayer_PlaybackEnded(object sender, EventArgs e)
+        {
+            if (IsDisposed || !IsHandleCreated)
+            {
+                return;
+            }
+            BeginInvoke(new Action(HandleOfflineVideoPlaybackEnded));
+        }
+
+        /// <summary>在UI线程停止已经播放完毕的离线测试并记录结果。</summary>
+        private void HandleOfflineVideoPlaybackEnded()
+        {
+            if (!_offlineVideoTestRunning)
+            {
+                return;
+            }
+            var wasYoloInference = _offlineUseYoloInference;
+            StopOfflineVideoTest(false, true);
+            AppendLog(wasYoloInference
+                ? "离线视频播放完成，抽帧推理已停止。"
+                : "离线视频播放完成，虚拟检测测试已停止。");
+        }
+
+        /// <summary>停止离线播放、清空最新帧并恢复主界面运行状态。</summary>
+        private void StopOfflineVideoTest(bool formClosing, bool restartOnlinePlc = false)
+        {
+            var wasRunning = _offlineVideoTestRunning;
+            var wasYoloInference = _offlineUseYoloInference;
+            lock (_offlineVideoSync)
+            {
+                _offlineVideoGeneration++;
+                _offlineVideoTestRunning = false;
+                _offlineDetectionWorkerRunning = false;
+                _offlineUseYoloInference = false;
+                _offlineLastDetectionCount = -1;
+                _offlineLatestFrame = null;
+                _virtualRivetingModel = null;
+            }
+            _offlineVideoPlayer.Stop();
+            if (formClosing || IsDisposed)
+            {
+                return;
+            }
+            if (wasRunning)
+            {
+                RuntimeContextService.StopDetection();
+                Ts_Camera.Text = "离线测试已停止";
+                AppendLog(wasYoloInference ? "离线视频抽帧推理已停止。" : "离线虚拟检测已停止。");
+            }
+            UpdateRunModeButtonState();
+            UpdateCameraOperationMenuItems();
+            if (restartOnlinePlc && wasYoloInference && _runMode == SoftwareRunMode.Online)
+            {
+                InitializePlcCommunication();
+            }
+        }
+
+        /// <summary>为新一轮离线测试重建SOP状态机并清空列表完成标记。</summary>
+        private void ResetSopSequenceForOfflineTest(IEnumerable<SopActionItem> actions)
+        {
+            var safeActions = actions == null ? new List<SopActionItem>() : actions.ToList();
+            lock (_sopSequenceSync)
+            {
+                _sopSequenceStateMachine = new SopSequenceStateMachine(safeActions);
+                _sopSequenceStateMachine.Reset();
+                _sopSequenceVersion++;
+            }
+            PopulateSopSequenceList(safeActions);
+            HighlightCurrentSopStep();
+        }
+
+        /// <summary>根据当前模式和运行状态刷新模式切换按钮及启动按钮。</summary>
+        private void UpdateRunModeButtonState()
+        {
+            Btn_OfflineVideoTest.Text = _runMode == SoftwareRunMode.Online ? "模式:在线" : "模式:离线";
+            Btn_OfflineVideoTest.BackColor = _runMode == SoftwareRunMode.Online
+                ? Color.FromArgb(31, 122, 89)
+                : Color.FromArgb(176, 125, 42);
+            Btn_Start.Enabled = !_offlineVideoTestRunning
+                                && (_runtimeContext == null
+                                    || _runtimeContext.CurrentDetectionState == null
+                                    || !_runtimeContext.CurrentDetectionState.IsRunning);
+        }
+
+        /// <summary>
+        /// 打开相机操作菜单前，按照四路相机的实时连接和录像状态刷新子菜单。
+        /// </summary>
+        private void CameraOperationToolStripMenuItem_DropDownOpening(object sender, EventArgs e)
+        {
+            UpdateCameraOperationMenuItems();
+        }
+
+        /// <summary>
+        /// 从抓拍子菜单读取相机编号，并只保存该相机的当前原始画面。
+        /// </summary>
+        private void CaptureCameraToolStripMenuItem_Click(object sender, EventArgs e)
+        {
+            var menuItem = sender as ToolStripMenuItem;
+            if (menuItem == null || !(menuItem.Tag is int cameraIndex))
+            {
+                return;
+            }
+
+            CaptureCameraSnapshot(cameraIndex);
+        }
+
+        /// <summary>
+        /// 将指定在线相机的当前原始画面保存为BMP文件。
+        /// </summary>
+        private void CaptureCameraSnapshot(int cameraIndex)
+        {
+            if (!IsCameraOnline(cameraIndex))
+            {
+                UpdateCameraOperationMenuItems();
                 return;
             }
 
             var directory = CreateMediaDirectory("Snapshots");
-            var timestamp = DateTime.Now.ToString("yyyyMMdd_HHmmss_fff");
-            var savedFiles = new List<string>();
-            var errors = new List<string>();
-            foreach (var cameraIndex in connectedIndexes)
-            {
-                var filePath = Path.Combine(directory, string.Format("{0}_CAM{1}.bmp", timestamp, cameraIndex));
-                try
-                {
-                    savedFiles.Add(_multiCameraPreviews[cameraIndex].CaptureSnapshot(filePath));
-                }
-                catch (Exception exception)
-                {
-                    errors.Add(string.Format("CAM{0}: {1}", cameraIndex, exception.Message));
-                }
-            }
-
-            if (savedFiles.Count > 0)
-            {
-                AppendLog(string.Format("抓拍完成：{0} 张，目录：{1}", savedFiles.Count, directory));
-            }
-            if (errors.Count > 0)
-            {
-                AppendLog("部分相机抓拍失败：" + string.Join("；", errors));
-            }
-
-            var message = savedFiles.Count > 0
-                ? string.Format("已保存 {0} 张图像到：{1}", savedFiles.Count, directory)
-                : "抓拍失败：" + string.Join(Environment.NewLine, errors);
-            MessageBox.Show(this, message, "抓拍", MessageBoxButtons.OK,
-                savedFiles.Count > 0 ? MessageBoxIcon.Information : MessageBoxIcon.Error);
-        }
-
-        /// <summary>
-        /// 在所有已连接相机之间统一切换开始录像和停止录像状态。
-        /// </summary>
-        private void Btn_RecordVideo_Click(object sender, EventArgs e)
-        {
-            if (_multiCameraPreviews.Values.Any(preview => preview.IsRecording))
-            {
-                StopAllCameraRecordings(true);
-                UpdateMediaButtonState();
-                return;
-            }
-
-            var connectedIndexes = GetConnectedCameraIndexes();
-            if (connectedIndexes.Count == 0)
-            {
-                MessageBox.Show(this, "当前没有正在预览的相机。", "录像", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                return;
-            }
-
-            var directory = CreateMediaDirectory("Recordings");
-            var timestamp = DateTime.Now.ToString("yyyyMMdd_HHmmss");
-            var startedIndexes = new List<int>();
+            var filePath = Path.Combine(directory, string.Format("{0}_CAM{1}.bmp", DateTime.Now.ToString("yyyyMMdd_HHmmss_fff"), cameraIndex));
             try
             {
-                foreach (var cameraIndex in connectedIndexes)
-                {
-                    var filePath = Path.Combine(directory, string.Format("{0}_CAM{1}.mp4", timestamp, cameraIndex));
-                    _multiCameraPreviews[cameraIndex].StartRecording(filePath);
-                    startedIndexes.Add(cameraIndex);
-                }
-
-                AppendLog(string.Format("录像已开始：{0} 路相机，目录：{1}", startedIndexes.Count, directory));
+                var savedFile = _multiCameraPreviews[cameraIndex].CaptureSnapshot(filePath);
+                AppendLog(string.Format("CAM{0}抓拍完成：{1}", cameraIndex, savedFile));
+                MessageBox.Show(this, "图像已保存到：" + savedFile, "抓拍", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
             catch (Exception exception)
             {
-                foreach (var cameraIndex in startedIndexes)
-                {
-                    try
-                    {
-                        _multiCameraPreviews[cameraIndex].StopRecording();
-                    }
-                    catch (Exception rollbackException)
-                    {
-                        AppendLog(string.Format("CAM{0} 回滚录像失败：{1}", cameraIndex, rollbackException.Message));
-                    }
-                }
+                AppendLog(string.Format("CAM{0}抓拍失败：{1}", cameraIndex, exception.Message));
+                MessageBox.Show(this, exception.Message, "抓拍失败", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
 
-                AppendLog("开始录像失败：" + exception.Message);
+        /// <summary>
+        /// 从录像子菜单读取相机编号，并切换该相机的开始或停止录像状态。
+        /// </summary>
+        private void RecordCameraToolStripMenuItem_Click(object sender, EventArgs e)
+        {
+            var menuItem = sender as ToolStripMenuItem;
+            if (menuItem == null || !(menuItem.Tag is int cameraIndex))
+            {
+                return;
+            }
+
+            ToggleCameraRecording(cameraIndex);
+        }
+
+        /// <summary>
+        /// 单独开始或停止指定相机录像，不影响其他相机的录像状态。
+        /// </summary>
+        private void ToggleCameraRecording(int cameraIndex)
+        {
+            HikvisionPreviewService preview;
+            if (!_multiCameraPreviews.TryGetValue(cameraIndex, out preview))
+            {
+                return;
+            }
+
+            try
+            {
+                if (preview.IsRecording)
+                {
+                    var savedFile = preview.StopRecording();
+                    AppendLog(string.Format("CAM{0}录像已保存：{1}", cameraIndex, savedFile));
+                }
+                else
+                {
+                    if (!IsCameraOnline(cameraIndex))
+                    {
+                        return;
+                    }
+
+                    var directory = CreateMediaDirectory("Recordings");
+                    var filePath = Path.Combine(directory, string.Format("{0}_CAM{1}.mp4", DateTime.Now.ToString("yyyyMMdd_HHmmss"), cameraIndex));
+                    preview.StartRecording(filePath);
+                    AppendLog(string.Format("CAM{0}录像已开始：{1}", cameraIndex, filePath));
+                }
+            }
+            catch (Exception exception)
+            {
+                AppendLog(string.Format("CAM{0}录像操作失败：{1}", cameraIndex, exception.Message));
                 MessageBox.Show(this, exception.Message, "录像失败", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
             finally
             {
                 UpdateMediaButtonState();
             }
-        }
-
-        /// <summary>
-        /// 返回当前处于实时预览状态的相机编号，并保持编号升序。
-        /// </summary>
-        private List<int> GetConnectedCameraIndexes()
-        {
-            return _multiCameraConnected
-                .Where(pair => pair.Value && _multiCameraPreviews[pair.Key].IsPreviewing)
-                .Select(pair => pair.Key)
-                .OrderBy(index => index)
-                .ToList();
         }
 
         /// <summary>
@@ -795,11 +1298,68 @@ namespace SOPMistakeProofing
         /// </summary>
         private void UpdateMediaButtonState()
         {
-            var anyConnected = _multiCameraConnected.Values.Any(value => value);
-            var anyRecording = _multiCameraPreviews.Values.Any(preview => preview.IsRecording);
-            Btn_CaptureSnapshot.Enabled = anyConnected;
-            Btn_RecordVideo.Enabled = anyConnected || anyRecording;
-            Btn_RecordVideo.Text = anyRecording ? "停止录像" : "开始录像";
+            Btn_CaptureSnapshot.Enabled = true;
+            Btn_CaptureSnapshot.ForeColor = Color.White;
+            Btn_RecordVideo.Enabled = true;
+            Btn_RecordVideo.ForeColor = Color.White;
+            Btn_RecordVideo.Text = "开始录像";
+            UpdateCameraOperationMenuItems();
+        }
+
+        /// <summary>
+        /// 判断指定相机是否已连接且仍处于实时预览状态。
+        /// </summary>
+        private bool IsCameraOnline(int cameraIndex)
+        {
+            bool connected;
+            HikvisionPreviewService preview;
+            return _multiCameraConnected.TryGetValue(cameraIndex, out connected)
+                   && connected
+                   && _multiCameraPreviews.TryGetValue(cameraIndex, out preview)
+                   && preview.IsPreviewing;
+        }
+
+        /// <summary>
+        /// 根据四路相机状态设置抓拍和录像子项的可用性、灰色状态与录像勾选标记。
+        /// </summary>
+        private void UpdateCameraOperationMenuItems()
+        {
+            var captureItems = new[]
+            {
+                CaptureCamera1ToolStripMenuItem,
+                CaptureCamera2ToolStripMenuItem,
+                CaptureCamera3ToolStripMenuItem,
+                CaptureCamera4ToolStripMenuItem
+            };
+            var recordItems = new[]
+            {
+                RecordCamera1ToolStripMenuItem,
+                RecordCamera2ToolStripMenuItem,
+                RecordCamera3ToolStripMenuItem,
+                RecordCamera4ToolStripMenuItem
+            };
+
+            for (var index = 0; index < 4; index++)
+            {
+                var cameraIndex = index + 1;
+                var online = IsCameraOnline(cameraIndex);
+                captureItems[index].Enabled = online;
+                captureItems[index].ForeColor = online ? Color.White : Color.Gray;
+                recordItems[index].Enabled = online;
+                recordItems[index].ForeColor = online ? Color.White : Color.Gray;
+                var recording = online && _multiCameraPreviews[cameraIndex].IsRecording;
+                recordItems[index].Checked = recording;
+                recordItems[index].Text = string.Format(
+                    "相机{0} - {1}",
+                    cameraIndex,
+                    recording ? "停止录像" : "开始录像");
+            }
+
+            OfflineVideoInferenceToolStripMenuItem.Enabled = true;
+            OfflineVideoInferenceToolStripMenuItem.ForeColor = Color.White;
+            OfflineVideoInferenceToolStripMenuItem.Text = !_offlineVideoTestRunning
+                ? "离线视频抽帧推理"
+                : (_offlineUseYoloInference ? "停止离线视频推理" : "停止当前离线测试");
         }
 
         /// <summary>
@@ -1516,8 +2076,8 @@ namespace SOPMistakeProofing
         {
             var detectionRunning = RuntimeContextService.CurrentDetectionState.IsRunning;
             var cycleActive = IsWorkpieceCycleActive("A");
-            Btn_TestWorkpieceAStart.Enabled = detectionRunning && !cycleActive;
-            Btn_TestWorkpieceAEnd.Enabled = detectionRunning && cycleActive;
+            Btn_TestWorkpieceAStart.Enabled = _runMode == SoftwareRunMode.Offline && detectionRunning && !cycleActive;
+            Btn_TestWorkpieceAEnd.Enabled = _runMode == SoftwareRunMode.Offline && detectionRunning && cycleActive;
         }
 
         /// <summary>
@@ -2041,6 +2601,30 @@ namespace SOPMistakeProofing
         }
 
         /// <summary>
+        /// 首次离线推理时加载输出目录中的yolov8n模型，优先CUDA并在不可用时回退CPU。
+        /// </summary>
+        private void EnsureOfflineYoloDetectorInitialized()
+        {
+            if (_offlineYoloDetector != null)
+            {
+                return;
+            }
+
+            var modelPath = Path.Combine(Application.StartupPath, "Models", "yolov8n.onnx");
+            try
+            {
+                _offlineYoloDetector = new YoloDotNetPersonDetector(modelPath, true);
+            }
+            catch (Exception cudaException)
+            {
+                AppendLog("YoloDotNet CUDA初始化失败，回退CPU：" + cudaException.Message);
+                _offlineYoloDetector = new YoloDotNetPersonDetector(modelPath, false);
+            }
+
+            AppendLog(string.Format("离线YoloDotNet模型已加载：{0}。", _offlineYoloDetector.ExecutionProvider));
+        }
+
+        /// <summary>
         /// 首次开始检测时连接本机AIDT接收端，并复用一个长连接处理多路相机帧。
         /// </summary>
         private void EnsureAidtDetectionClientInitialized()
@@ -2274,6 +2858,7 @@ namespace SOPMistakeProofing
             _runtimeContext = nextContext;
             _currentProjectName = _runtimeContext.CurrentProjectName;
             ProjectConfigurationNormalizer.Normalize(_runtimeContext.CurrentProjectParameters);
+            ApplyRuntimeIntegrationSettings(_runtimeContext.CurrentProjectParameters);
             lbl_CurrentProjectName.Text = string.IsNullOrWhiteSpace(_currentProjectName) ? "未设置" : _currentProjectName;
             RefreshSopSequenceIfNeeded(_runtimeContext.CurrentProjectParameters, projectChanged);
             if (projectChanged || _workpieceStateMachines.Count == 0)
@@ -2287,6 +2872,62 @@ namespace SOPMistakeProofing
             {
                 AppendLog(string.Format("当前项目：{0}", lbl_CurrentProjectName.Text));
             }
+        }
+
+        /// <summary>
+        /// 应用项目运行模式与PLC配置；仅在配置实际变化时重启在线PLC轮询。
+        /// </summary>
+        private void ApplyRuntimeIntegrationSettings(ProjectParameters parameters)
+        {
+            var safeParameters = parameters ?? new ProjectParameters();
+            var nextMode = safeParameters.RuntimeMode == null
+                ? SoftwareRunMode.Online
+                : safeParameters.RuntimeMode.Mode;
+            var nextPlcVariables = safeParameters.PlcVariables == null
+                ? new PlcVariables()
+                : safeParameters.PlcVariables.Clone();
+            var nextKey = BuildRuntimeIntegrationKey(nextMode, nextPlcVariables);
+            var changed = !string.Equals(_runtimeIntegrationKey, nextKey, StringComparison.Ordinal);
+            _runMode = nextMode;
+            _plcVariables = nextPlcVariables;
+            _runtimeIntegrationKey = nextKey;
+            UpdateRunModeButtonState();
+
+            if (!_mainFormShown || !changed)
+            {
+                return;
+            }
+
+            if (_runMode == SoftwareRunMode.Online)
+            {
+                InitializePlcCommunication();
+            }
+            else
+            {
+                StopPlcCommunication();
+            }
+        }
+
+        /// <summary>
+        /// 生成模式和PLC参数指纹，用于避免普通界面状态刷新触发重复重连。
+        /// </summary>
+        private static string BuildRuntimeIntegrationKey(SoftwareRunMode mode, PlcVariables variables)
+        {
+            var value = variables ?? new PlcVariables();
+            return string.Join("|",
+                mode,
+                value.Enabled,
+                value.IpAddress ?? string.Empty,
+                value.Port,
+                value.Rack,
+                value.Slot,
+                value.ConnectTimeoutMilliseconds,
+                value.PollIntervalMilliseconds,
+                value.ActiveValue,
+                value.WorkpieceAStartAddress ?? string.Empty,
+                value.WorkpieceAEndAddress ?? string.Empty,
+                value.WorkpieceBStartAddress ?? string.Empty,
+                value.WorkpieceBEndAddress ?? string.Empty);
         }
 
         /// <summary>

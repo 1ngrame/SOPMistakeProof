@@ -34,6 +34,9 @@ namespace SOPMistakeProofing.Core.Camera.Services
         [UnmanagedFunctionPointer(CallingConvention.StdCall)]
         internal delegate void DrawCallback(int port, IntPtr deviceContext, int userData);
 
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+        internal delegate void FileEndCallback(int port, IntPtr userData);
+
         /// <summary>申请一个播放端口。</summary>
         [DllImport("PlayCtrl.dll", CallingConvention = CallingConvention.StdCall)]
         [return: MarshalAs(UnmanagedType.Bool)]
@@ -54,6 +57,11 @@ namespace SOPMistakeProofing.Core.Camera.Services
         [return: MarshalAs(UnmanagedType.Bool)]
         internal static extern bool PlayM4_OpenStream(int port, IntPtr headerBuffer, uint headerSize, uint bufferPoolSize);
 
+        /// <summary>打开本地录像文件并准备解码播放。</summary>
+        [DllImport("PlayCtrl.dll", CharSet = CharSet.Ansi, CallingConvention = CallingConvention.StdCall)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static extern bool PlayM4_OpenFile(int port, string fileName);
+
         /// <summary>向播放端口输入压缩码流数据。</summary>
         [DllImport("PlayCtrl.dll", CallingConvention = CallingConvention.StdCall)]
         [return: MarshalAs(UnmanagedType.Bool)]
@@ -73,6 +81,11 @@ namespace SOPMistakeProofing.Core.Camera.Services
         [return: MarshalAs(UnmanagedType.Bool)]
         internal static extern bool PlayM4_RegisterDrawFun(int port, DrawCallback callback, int userData);
 
+        /// <summary>注册本地录像播放结束回调。</summary>
+        [DllImport("PlayCtrl.dll", CallingConvention = CallingConvention.StdCall)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static extern bool PlayM4_SetFileEndCallback(int port, FileEndCallback callback, IntPtr userData);
+
         /// <summary>开始解码并把视频渲染到指定窗口。</summary>
         [DllImport("PlayCtrl.dll", CallingConvention = CallingConvention.StdCall)]
         [return: MarshalAs(UnmanagedType.Bool)]
@@ -87,6 +100,11 @@ namespace SOPMistakeProofing.Core.Camera.Services
         [DllImport("PlayCtrl.dll", CallingConvention = CallingConvention.StdCall)]
         [return: MarshalAs(UnmanagedType.Bool)]
         internal static extern bool PlayM4_CloseStream(int port);
+
+        /// <summary>关闭指定端口已经打开的本地录像文件。</summary>
+        [DllImport("PlayCtrl.dll", CallingConvention = CallingConvention.StdCall)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static extern bool PlayM4_CloseFile(int port);
 
         /// <summary>设置播放显示缓冲帧数以控制预览延迟。</summary>
         [DllImport("PlayCtrl.dll", CallingConvention = CallingConvention.StdCall)]

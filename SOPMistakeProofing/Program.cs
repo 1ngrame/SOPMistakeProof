@@ -55,14 +55,25 @@ namespace SOPMistakeProofing
         {
             var parameters = new ProjectParameters();
             ProjectConfigurationNormalizer.Normalize(parameters);
-            var plcVariables = new PlcVariables();
-            if (plcVariables.Enabled
-                || plcVariables.Port != 502
-                || plcVariables.Station != 1
+            var plcVariables = parameters.PlcVariables;
+            if (parameters.RuntimeMode.Mode != SoftwareRunMode.Online
+                || plcVariables.Enabled
+                || plcVariables.Port != 102
+                || plcVariables.Rack != 0
+                || plcVariables.Slot != 1
                 || plcVariables.PollIntervalMilliseconds < 50)
             {
-                throw new InvalidOperationException("PLC预留配置的安全默认值验证失败。");
+                throw new InvalidOperationException("在线模式与S7-1500配置的安全默认值验证失败。");
             }
+            parameters.RuntimeMode.Mode = SoftwareRunMode.Offline;
+            parameters.PlcVariables.IpAddress = "192.168.1.10";
+            var integrationClone = parameters.Clone();
+            if (integrationClone.RuntimeMode.Mode != SoftwareRunMode.Offline
+                || integrationClone.PlcVariables.IpAddress != "192.168.1.10")
+            {
+                throw new InvalidOperationException("运行模式与S7-1500项目配置克隆验证失败。");
+            }
+            parameters.RuntimeMode.Mode = SoftwareRunMode.Online;
             if (parameters.Cameras.Count != 4 || parameters.Cameras.Count(item => item.Enabled) != 2)
             {
                 throw new InvalidOperationException("多相机默认配置迁移失败。");
@@ -156,6 +167,20 @@ namespace SOPMistakeProofing
                 throw new InvalidOperationException("双工件独立SOP状态机验证失败。");
             }
 
+            steps[0].Roi.MinStayMs = 400;
+            var virtualModel = new VirtualRivetingModel(steps.Take(1));
+            RivetingActionEvent virtualCompletedEvent = null;
+            var virtualTimestamp = DateTime.UnixEpoch;
+            for (var frameIndex = 0; frameIndex < 12 && virtualCompletedEvent == null; frameIndex++)
+            {
+                var virtualResult = virtualModel.ProcessFrame(virtualTimestamp.AddMilliseconds(frameIndex * 200));
+                virtualCompletedEvent = virtualResult.JudgeResult.CompletedEvent;
+            }
+            if (virtualCompletedEvent == null || !virtualCompletedEvent.IsValid || virtualCompletedEvent.HoleId != "H01")
+            {
+                throw new InvalidOperationException("离线虚拟模型未按外圈、核心、停留、离开流程生成有效动作。");
+            }
+
             var dualLaneSteps = new[]
             {
                 new SopActionItem
@@ -232,19 +257,54 @@ namespace SOPMistakeProofing
                         throw new InvalidOperationException("主界面缺少设计器相机控件：" + controlName);
                     }
                 }
-                foreach (var controlName in new[] { "Btn_TestWorkpieceAStart", "Btn_TestWorkpieceAEnd" })
+                foreach (var controlName in new[] { "Btn_TestWorkpieceAStart", "Btn_TestWorkpieceAEnd", "Btn_OfflineVideoTest", "Btn_Start", "Btn_Stop" })
                 {
                     if (!(form.GetType().GetField(controlName, flags)?.GetValue(form) is Button))
                     {
-                        throw new InvalidOperationException("主界面缺少工件A周期测试按钮：" + controlName);
+                        throw new InvalidOperationException("主界面缺少顶部运行按钮：" + controlName);
                     }
                 }
                 foreach (var controlName in new[] { "Btn_CaptureSnapshot", "Btn_RecordVideo" })
                 {
-                    if (!(form.GetType().GetField(controlName, flags)?.GetValue(form) is Button))
+                    if (!(form.GetType().GetField(controlName, flags)?.GetValue(form) is ToolStripMenuItem))
                     {
-                        throw new InvalidOperationException("主界面缺少相机媒体按钮：" + controlName);
+                        throw new InvalidOperationException("主界面缺少相机操作菜单：" + controlName);
                     }
+                }
+                var menuStrip = form.GetType().GetField("menuStrip1", flags)?.GetValue(form) as MenuStrip;
+                var captureMenu = form.GetType().GetField("Btn_CaptureSnapshot", flags)?.GetValue(form) as ToolStripMenuItem;
+                var recordMenu = form.GetType().GetField("Btn_RecordVideo", flags)?.GetValue(form) as ToolStripMenuItem;
+                var offlineInferenceMenu = form.GetType().GetField("OfflineVideoInferenceToolStripMenuItem", flags)?.GetValue(form) as ToolStripMenuItem;
+                if (menuStrip == null
+                    || !menuStrip.Items.OfType<ToolStripMenuItem>().Any(item => item.Text == "相机操作")
+                    || captureMenu == null
+                    || recordMenu == null
+                    || offlineInferenceMenu == null
+                    || captureMenu.DropDownItems.Count != 4
+                    || recordMenu.DropDownItems.Count != 4
+                    || captureMenu.ForeColor != System.Drawing.Color.White
+                    || recordMenu.ForeColor != System.Drawing.Color.White
+                    || captureMenu.DropDownItems.Cast<ToolStripMenuItem>().Any(item => item.Enabled)
+                    || recordMenu.DropDownItems.Cast<ToolStripMenuItem>().Any(item => item.Enabled))
+                {
+                    throw new InvalidOperationException("主界面相机操作菜单缺少四路抓拍、录像或离线推理入口。");
+                }
+
+                var topPanel = form.GetType().GetField("tableLayoutPanel12", flags)?.GetValue(form) as TableLayoutPanel;
+                var startSignalButton = form.GetType().GetField("Btn_TestWorkpieceAStart", flags)?.GetValue(form) as Button;
+                var endSignalButton = form.GetType().GetField("Btn_TestWorkpieceAEnd", flags)?.GetValue(form) as Button;
+                var modeButton = form.GetType().GetField("Btn_OfflineVideoTest", flags)?.GetValue(form) as Button;
+                var startButton = form.GetType().GetField("Btn_Start", flags)?.GetValue(form) as Button;
+                var stopButton = form.GetType().GetField("Btn_Stop", flags)?.GetValue(form) as Button;
+                if (topPanel == null
+                    || topPanel.ColumnCount != 9
+                    || topPanel.GetColumn(startSignalButton) != 2
+                    || topPanel.GetColumn(endSignalButton) != 3
+                    || topPanel.GetColumn(modeButton) != 6
+                    || topPanel.GetColumn(startButton) != 7
+                    || topPanel.GetColumn(stopButton) != 8)
+                {
+                    throw new InvalidOperationException("顶部运行按钮没有保持原九列位置。");
                 }
 
                 var configureGrid = form.GetType().GetMethod("ConfigureCameraGrid", flags);
@@ -284,7 +344,18 @@ namespace SOPMistakeProofing
                     throw new InvalidOperationException("两相机模式未保持固定四宫格布局。");
                 }
             }
-            Console.WriteLine("SMOKE_TEST_OK;CAMERA_SLOTS=4;TOPOLOGY_2_4=PASS;FUSION=PASS;LOCALIZATION=PASS;DUAL_WORKPIECE=PASS;DUAL_LANE=PASS;PART_CYCLE=PASS;GRID_FALLBACK=PASS");
+            using (var configForm = new Forms.FrmConfig(parameters.Clone(), "SMOKE"))
+            {
+                var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+                var configTree = configForm.GetType().GetField("treeView1", flags)?.GetValue(configForm) as TreeView;
+                if (configTree == null
+                    || !configTree.Nodes.Cast<TreeNode>().Any(node => node.Text == "运行模式")
+                    || !configTree.Nodes.Cast<TreeNode>().Any(node => node.Text.Contains("S7-1500")))
+                {
+                    throw new InvalidOperationException("参数设置缺少运行模式或S7-1500配置入口。");
+                }
+            }
+            Console.WriteLine("SMOKE_TEST_OK;MAIN_MENU=PASS;OFFLINE_VIDEO_MENU=PASS;RUN_MODE=PASS;S7_1500_CONFIG=PASS;CAMERA_SLOTS=4;TOPOLOGY_2_4=PASS;FUSION=PASS;LOCALIZATION=PASS;VIRTUAL_MODEL=PASS;DUAL_WORKPIECE=PASS;DUAL_LANE=PASS;PART_CYCLE=PASS;GRID_FALLBACK=PASS");
         }
 
         /// <summary>

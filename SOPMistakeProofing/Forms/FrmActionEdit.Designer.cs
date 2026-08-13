@@ -8,6 +8,7 @@ namespace SOPMistakeProofing.Forms
         private System.Windows.Forms.Button btnDelete;
         private System.Windows.Forms.Button btnMoveUp;
         private System.Windows.Forms.Button btnMoveDown;
+        private System.Windows.Forms.Button btnClearAll;
         private System.Windows.Forms.Button btnSave;
         private System.Windows.Forms.SplitContainer splitContainerMain;
         private System.Windows.Forms.GroupBox groupBoxList;
@@ -85,6 +86,7 @@ namespace SOPMistakeProofing.Forms
             System.Windows.Forms.DataGridViewCellStyle dataGridViewCellStyle2 = new System.Windows.Forms.DataGridViewCellStyle();
             panelToolbar = new System.Windows.Forms.Panel();
             btnSave = new System.Windows.Forms.Button();
+            btnClearAll = new System.Windows.Forms.Button();
             btnMoveDown = new System.Windows.Forms.Button();
             btnMoveUp = new System.Windows.Forms.Button();
             btnDelete = new System.Windows.Forms.Button();
@@ -176,6 +178,7 @@ namespace SOPMistakeProofing.Forms
             // 
             panelToolbar.BackColor = System.Drawing.Color.FromArgb(14, 37, 51);
             panelToolbar.Controls.Add(btnSave);
+            panelToolbar.Controls.Add(btnClearAll);
             panelToolbar.Controls.Add(btnMoveDown);
             panelToolbar.Controls.Add(btnMoveUp);
             panelToolbar.Controls.Add(btnDelete);
@@ -184,7 +187,7 @@ namespace SOPMistakeProofing.Forms
             panelToolbar.Location = new System.Drawing.Point(0, 0);
             panelToolbar.Name = "panelToolbar";
             panelToolbar.Padding = new System.Windows.Forms.Padding(12, 10, 12, 10);
-            panelToolbar.Size = new System.Drawing.Size(1084, 56);
+            panelToolbar.Size = new System.Drawing.Size(1298, 56);
             panelToolbar.TabIndex = 0;
             // 
             // btnSave
@@ -192,13 +195,25 @@ namespace SOPMistakeProofing.Forms
             btnSave.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right;
             btnSave.BackColor = System.Drawing.Color.FromArgb(31, 122, 89);
             btnSave.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
-            btnSave.Location = new System.Drawing.Point(422, 12);
+            btnSave.Location = new System.Drawing.Point(636, 12);
             btnSave.Name = "btnSave";
             btnSave.Size = new System.Drawing.Size(95, 32);
-            btnSave.TabIndex = 4;
+            btnSave.TabIndex = 5;
             btnSave.Text = "保存";
             btnSave.UseVisualStyleBackColor = false;
             btnSave.Click += BtnSave_Click;
+            //
+            // btnClearAll
+            //
+            btnClearAll.BackColor = System.Drawing.Color.FromArgb(151, 57, 62);
+            btnClearAll.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
+            btnClearAll.Location = new System.Drawing.Point(422, 12);
+            btnClearAll.Name = "btnClearAll";
+            btnClearAll.Size = new System.Drawing.Size(120, 32);
+            btnClearAll.TabIndex = 4;
+            btnClearAll.Text = "清除所有孔位";
+            btnClearAll.UseVisualStyleBackColor = false;
+            btnClearAll.Click += BtnClearAll_Click;
             // 
             // btnMoveDown
             // 
@@ -264,8 +279,8 @@ namespace SOPMistakeProofing.Forms
             splitContainerMain.Panel2.Controls.Add(picRoiImage);
             splitContainerMain.Panel2.Controls.Add(lblRoiStatus);
             splitContainerMain.Panel2.Controls.Add(roiToolbar);
-            splitContainerMain.Size = new System.Drawing.Size(1084, 565);
-            splitContainerMain.SplitterDistance = 593;
+            splitContainerMain.Size = new System.Drawing.Size(1298, 659);
+            splitContainerMain.SplitterDistance = 710;
             splitContainerMain.TabIndex = 1;
             // 
             // groupBoxList
@@ -277,7 +292,7 @@ namespace SOPMistakeProofing.Forms
             groupBoxList.Location = new System.Drawing.Point(0, 0);
             groupBoxList.Name = "groupBoxList";
             groupBoxList.Padding = new System.Windows.Forms.Padding(10, 12, 10, 10);
-            groupBoxList.Size = new System.Drawing.Size(593, 565);
+            groupBoxList.Size = new System.Drawing.Size(710, 659);
             groupBoxList.TabIndex = 0;
             groupBoxList.TabStop = false;
             groupBoxList.Text = "拉铆孔位时序";
@@ -313,7 +328,7 @@ namespace SOPMistakeProofing.Forms
             dgvActions.RowHeadersVisible = false;
             dgvActions.RowTemplate.Height = 23;
             dgvActions.SelectionMode = System.Windows.Forms.DataGridViewSelectionMode.FullRowSelect;
-            dgvActions.Size = new System.Drawing.Size(573, 527);
+            dgvActions.Size = new System.Drawing.Size(690, 621);
             dgvActions.TabIndex = 0;
             dgvActions.SelectionChanged += DgvActions_SelectionChanged;
             // 
@@ -324,17 +339,17 @@ namespace SOPMistakeProofing.Forms
             colStepNo.HeaderText = "序号";
             colStepNo.Name = "colStepNo";
             colStepNo.ReadOnly = true;
-            //
+            // 
             // colLaneId
-            //
+            // 
             colLaneId.DataPropertyName = "LaneId";
             colLaneId.FillWeight = 55F;
             colLaneId.HeaderText = "通路";
             colLaneId.Name = "colLaneId";
             colLaneId.ReadOnly = true;
-            //
+            // 
             // colLaneOrder
-            //
+            // 
             colLaneOrder.DataPropertyName = "LaneOrder";
             colLaneOrder.FillWeight = 65F;
             colLaneOrder.HeaderText = "路内顺序";
@@ -397,7 +412,7 @@ namespace SOPMistakeProofing.Forms
             picRoiImage.Dock = System.Windows.Forms.DockStyle.Fill;
             picRoiImage.Location = new System.Drawing.Point(0, 160);
             picRoiImage.Name = "picRoiImage";
-            picRoiImage.Size = new System.Drawing.Size(487, 379);
+            picRoiImage.Size = new System.Drawing.Size(584, 473);
             picRoiImage.TabIndex = 1;
             picRoiImage.TabStop = false;
             picRoiImage.Paint += PicRoiImage_Paint;
@@ -409,11 +424,11 @@ namespace SOPMistakeProofing.Forms
             // lblRoiStatus
             // 
             lblRoiStatus.Dock = System.Windows.Forms.DockStyle.Bottom;
-            lblRoiStatus.Location = new System.Drawing.Point(0, 539);
+            lblRoiStatus.Location = new System.Drawing.Point(0, 633);
             lblRoiStatus.Name = "lblRoiStatus";
-            lblRoiStatus.Size = new System.Drawing.Size(487, 26);
+            lblRoiStatus.Size = new System.Drawing.Size(584, 26);
             lblRoiStatus.TabIndex = 2;
-            lblRoiStatus.Text = "左键框选/移动ROI，拖动右下角缩放；中键平移，滚轮缩放图像，右键复位。";
+            lblRoiStatus.Text = "左键框选/移动ROI，拖动右下角缩放；中键或右键拖动平移，滚轮缩放，单击右键复位。";
             lblRoiStatus.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
             // 
             // roiToolbar
@@ -446,7 +461,7 @@ namespace SOPMistakeProofing.Forms
             roiToolbar.Location = new System.Drawing.Point(0, 0);
             roiToolbar.Name = "roiToolbar";
             roiToolbar.Padding = new System.Windows.Forms.Padding(3);
-            roiToolbar.Size = new System.Drawing.Size(487, 160);
+            roiToolbar.Size = new System.Drawing.Size(584, 160);
             roiToolbar.TabIndex = 0;
             // 
             // btnLoadRoiImage
@@ -472,9 +487,9 @@ namespace SOPMistakeProofing.Forms
             btnClearRoi.Text = "清除ROI";
             btnClearRoi.UseVisualStyleBackColor = false;
             btnClearRoi.Click += BtnClearRoi_Click;
-            //
+            // 
             // lblRoiCamera
-            //
+            // 
             lblRoiCamera.AutoSize = true;
             lblRoiCamera.Location = new System.Drawing.Point(218, 11);
             lblRoiCamera.Margin = new System.Windows.Forms.Padding(3, 8, 3, 0);
@@ -482,9 +497,9 @@ namespace SOPMistakeProofing.Forms
             lblRoiCamera.Size = new System.Drawing.Size(56, 17);
             lblRoiCamera.TabIndex = 2;
             lblRoiCamera.Text = "相机视角";
-            //
+            // 
             // cmbRoiCamera
-            //
+            // 
             cmbRoiCamera.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
             cmbRoiCamera.FormattingEnabled = true;
             cmbRoiCamera.Location = new System.Drawing.Point(280, 8);
@@ -493,9 +508,9 @@ namespace SOPMistakeProofing.Forms
             cmbRoiCamera.Size = new System.Drawing.Size(96, 25);
             cmbRoiCamera.TabIndex = 3;
             cmbRoiCamera.SelectedIndexChanged += CmbRoiCamera_SelectedIndexChanged;
-            //
+            // 
             // lblLane
-            //
+            // 
             lblLane.AutoSize = true;
             lblLane.Location = new System.Drawing.Point(382, 11);
             lblLane.Margin = new System.Windows.Forms.Padding(3, 8, 3, 0);
@@ -503,24 +518,24 @@ namespace SOPMistakeProofing.Forms
             lblLane.Size = new System.Drawing.Size(32, 17);
             lblLane.TabIndex = 4;
             lblLane.Text = "通路";
-            //
+            // 
             // cmbLane
-            //
+            // 
             cmbLane.BackColor = System.Drawing.Color.FromArgb(12, 24, 33);
             cmbLane.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
             cmbLane.ForeColor = System.Drawing.Color.FromArgb(225, 235, 242);
             cmbLane.FormattingEnabled = true;
             cmbLane.Items.AddRange(new object[] { "通路1", "通路2" });
-            cmbLane.Location = new System.Drawing.Point(6, 42);
+            cmbLane.Location = new System.Drawing.Point(420, 8);
             cmbLane.Margin = new System.Windows.Forms.Padding(3, 5, 3, 3);
             cmbLane.Name = "cmbLane";
             cmbLane.Size = new System.Drawing.Size(82, 25);
             cmbLane.TabIndex = 5;
-            //
+            // 
             // lblHoleName
             // 
             lblHoleName.AutoSize = true;
-            lblHoleName.Location = new System.Drawing.Point(218, 11);
+            lblHoleName.Location = new System.Drawing.Point(508, 11);
             lblHoleName.Margin = new System.Windows.Forms.Padding(3, 8, 3, 0);
             lblHoleName.Name = "lblHoleName";
             lblHoleName.Size = new System.Drawing.Size(56, 17);
@@ -531,7 +546,7 @@ namespace SOPMistakeProofing.Forms
             // 
             txtHoleName.BackColor = System.Drawing.Color.FromArgb(12, 24, 33);
             txtHoleName.ForeColor = System.Drawing.Color.FromArgb(225, 235, 242);
-            txtHoleName.Location = new System.Drawing.Point(280, 8);
+            txtHoleName.Location = new System.Drawing.Point(6, 44);
             txtHoleName.Margin = new System.Windows.Forms.Padding(3, 5, 3, 3);
             txtHoleName.Name = "txtHoleName";
             txtHoleName.Size = new System.Drawing.Size(100, 23);
@@ -540,7 +555,7 @@ namespace SOPMistakeProofing.Forms
             // lblAngleMin
             // 
             lblAngleMin.AutoSize = true;
-            lblAngleMin.Location = new System.Drawing.Point(386, 11);
+            lblAngleMin.Location = new System.Drawing.Point(112, 47);
             lblAngleMin.Margin = new System.Windows.Forms.Padding(3, 8, 3, 0);
             lblAngleMin.Name = "lblAngleMin";
             lblAngleMin.Size = new System.Drawing.Size(56, 17);
@@ -550,7 +565,7 @@ namespace SOPMistakeProofing.Forms
             // numAngleMin
             // 
             numAngleMin.DecimalPlaces = 1;
-            numAngleMin.Location = new System.Drawing.Point(6, 42);
+            numAngleMin.Location = new System.Drawing.Point(174, 42);
             numAngleMin.Maximum = new decimal(new int[] { 360, 0, 0, 0 });
             numAngleMin.Minimum = new decimal(new int[] { 360, 0, 0, int.MinValue });
             numAngleMin.Name = "numAngleMin";
@@ -561,7 +576,7 @@ namespace SOPMistakeProofing.Forms
             // lblAngleMax
             // 
             lblAngleMax.AutoSize = true;
-            lblAngleMax.Location = new System.Drawing.Point(84, 47);
+            lblAngleMax.Location = new System.Drawing.Point(252, 47);
             lblAngleMax.Margin = new System.Windows.Forms.Padding(3, 8, 3, 0);
             lblAngleMax.Name = "lblAngleMax";
             lblAngleMax.Size = new System.Drawing.Size(56, 17);
@@ -571,7 +586,7 @@ namespace SOPMistakeProofing.Forms
             // numAngleMax
             // 
             numAngleMax.DecimalPlaces = 1;
-            numAngleMax.Location = new System.Drawing.Point(146, 42);
+            numAngleMax.Location = new System.Drawing.Point(314, 42);
             numAngleMax.Maximum = new decimal(new int[] { 360, 0, 0, 0 });
             numAngleMax.Minimum = new decimal(new int[] { 360, 0, 0, int.MinValue });
             numAngleMax.Name = "numAngleMax";
@@ -582,7 +597,7 @@ namespace SOPMistakeProofing.Forms
             // lblMinStay
             // 
             lblMinStay.AutoSize = true;
-            lblMinStay.Location = new System.Drawing.Point(224, 47);
+            lblMinStay.Location = new System.Drawing.Point(392, 47);
             lblMinStay.Margin = new System.Windows.Forms.Padding(3, 8, 3, 0);
             lblMinStay.Name = "lblMinStay";
             lblMinStay.Size = new System.Drawing.Size(81, 17);
@@ -592,7 +607,7 @@ namespace SOPMistakeProofing.Forms
             // numMinStay
             // 
             numMinStay.Increment = new decimal(new int[] { 100, 0, 0, 0 });
-            numMinStay.Location = new System.Drawing.Point(311, 42);
+            numMinStay.Location = new System.Drawing.Point(479, 42);
             numMinStay.Maximum = new decimal(new int[] { 60000, 0, 0, 0 });
             numMinStay.Name = "numMinStay";
             numMinStay.Size = new System.Drawing.Size(86, 23);
@@ -602,7 +617,7 @@ namespace SOPMistakeProofing.Forms
             // lblRoiX
             // 
             lblRoiX.AutoSize = true;
-            lblRoiX.Location = new System.Drawing.Point(403, 47);
+            lblRoiX.Location = new System.Drawing.Point(6, 78);
             lblRoiX.Margin = new System.Windows.Forms.Padding(3, 8, 3, 0);
             lblRoiX.Name = "lblRoiX";
             lblRoiX.Size = new System.Drawing.Size(42, 17);
@@ -611,7 +626,7 @@ namespace SOPMistakeProofing.Forms
             // 
             // numRoiX
             // 
-            numRoiX.Location = new System.Drawing.Point(6, 71);
+            numRoiX.Location = new System.Drawing.Point(54, 73);
             numRoiX.Maximum = new decimal(new int[] { 100000, 0, 0, 0 });
             numRoiX.Name = "numRoiX";
             numRoiX.Size = new System.Drawing.Size(72, 23);
@@ -621,7 +636,7 @@ namespace SOPMistakeProofing.Forms
             // lblRoiY
             // 
             lblRoiY.AutoSize = true;
-            lblRoiY.Location = new System.Drawing.Point(84, 76);
+            lblRoiY.Location = new System.Drawing.Point(132, 78);
             lblRoiY.Margin = new System.Windows.Forms.Padding(3, 8, 3, 0);
             lblRoiY.Name = "lblRoiY";
             lblRoiY.Size = new System.Drawing.Size(15, 17);
@@ -630,7 +645,7 @@ namespace SOPMistakeProofing.Forms
             // 
             // numRoiY
             // 
-            numRoiY.Location = new System.Drawing.Point(105, 71);
+            numRoiY.Location = new System.Drawing.Point(153, 73);
             numRoiY.Maximum = new decimal(new int[] { 100000, 0, 0, 0 });
             numRoiY.Name = "numRoiY";
             numRoiY.Size = new System.Drawing.Size(72, 23);
@@ -640,7 +655,7 @@ namespace SOPMistakeProofing.Forms
             // lblRoiWidth
             // 
             lblRoiWidth.AutoSize = true;
-            lblRoiWidth.Location = new System.Drawing.Point(183, 76);
+            lblRoiWidth.Location = new System.Drawing.Point(231, 78);
             lblRoiWidth.Margin = new System.Windows.Forms.Padding(3, 8, 3, 0);
             lblRoiWidth.Name = "lblRoiWidth";
             lblRoiWidth.Size = new System.Drawing.Size(20, 17);
@@ -649,7 +664,7 @@ namespace SOPMistakeProofing.Forms
             // 
             // numRoiWidth
             // 
-            numRoiWidth.Location = new System.Drawing.Point(209, 71);
+            numRoiWidth.Location = new System.Drawing.Point(257, 73);
             numRoiWidth.Maximum = new decimal(new int[] { 100000, 0, 0, 0 });
             numRoiWidth.Name = "numRoiWidth";
             numRoiWidth.Size = new System.Drawing.Size(72, 23);
@@ -659,7 +674,7 @@ namespace SOPMistakeProofing.Forms
             // lblRoiHeight
             // 
             lblRoiHeight.AutoSize = true;
-            lblRoiHeight.Location = new System.Drawing.Point(287, 76);
+            lblRoiHeight.Location = new System.Drawing.Point(335, 78);
             lblRoiHeight.Margin = new System.Windows.Forms.Padding(3, 8, 3, 0);
             lblRoiHeight.Name = "lblRoiHeight";
             lblRoiHeight.Size = new System.Drawing.Size(20, 17);
@@ -668,7 +683,7 @@ namespace SOPMistakeProofing.Forms
             // 
             // numRoiHeight
             // 
-            numRoiHeight.Location = new System.Drawing.Point(313, 71);
+            numRoiHeight.Location = new System.Drawing.Point(361, 73);
             numRoiHeight.Maximum = new decimal(new int[] { 100000, 0, 0, 0 });
             numRoiHeight.Name = "numRoiHeight";
             numRoiHeight.Size = new System.Drawing.Size(72, 23);
@@ -935,10 +950,10 @@ namespace SOPMistakeProofing.Forms
             panelFooter.BackColor = System.Drawing.Color.FromArgb(14, 27, 37);
             panelFooter.Controls.Add(lblSummary);
             panelFooter.Dock = System.Windows.Forms.DockStyle.Bottom;
-            panelFooter.Location = new System.Drawing.Point(0, 621);
+            panelFooter.Location = new System.Drawing.Point(0, 715);
             panelFooter.Name = "panelFooter";
             panelFooter.Padding = new System.Windows.Forms.Padding(12, 0, 12, 8);
-            panelFooter.Size = new System.Drawing.Size(1084, 40);
+            panelFooter.Size = new System.Drawing.Size(1298, 40);
             panelFooter.TabIndex = 2;
             // 
             // lblSummary
@@ -959,14 +974,12 @@ namespace SOPMistakeProofing.Forms
             AutoScaleDimensions = new System.Drawing.SizeF(7F, 17F);
             AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
             BackColor = System.Drawing.Color.FromArgb(10, 22, 31);
-            ClientSize = new System.Drawing.Size(1084, 661);
+            ClientSize = new System.Drawing.Size(1298, 755);
             Controls.Add(splitContainerMain);
             Controls.Add(panelFooter);
             Controls.Add(panelToolbar);
             Font = new System.Drawing.Font("Microsoft YaHei UI", 9F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, 134);
             ForeColor = System.Drawing.Color.FromArgb(225, 235, 242);
-            MaximizeBox = false;
-            MinimizeBox = false;
             MinimumSize = new System.Drawing.Size(1100, 700);
             Name = "FrmActionEdit";
             StartPosition = System.Windows.Forms.FormStartPosition.CenterParent;

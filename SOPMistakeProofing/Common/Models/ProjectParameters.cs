@@ -13,6 +13,8 @@ namespace SOPMistakeProofing.Common.Models
     {
         public ProjectParameters()
         {
+            RuntimeMode = new RuntimeModeConfig();
+            PlcVariables = new PlcVariables();
             ProductionConfig = new ProductionConfig();
             CameraConfig = new HikCameraParameterInfo();
             Camera2DeviceConfig = CameraConfig.Clone();
@@ -22,6 +24,16 @@ namespace SOPMistakeProofing.Common.Models
             WorkpieceSlots = new List<WorkpieceSlotDefinition>();
             SopActions = new List<SopActionItem>();
         }
+
+        /// <summary>
+        /// 软件在线/离线运行模式配置。
+        /// </summary>
+        public RuntimeModeConfig RuntimeMode { get; set; }
+
+        /// <summary>
+        /// Siemens S7-1500 通讯参数与工件周期变量地址。
+        /// </summary>
+        public PlcVariables PlcVariables { get; set; }
 
         /// <summary>
         /// 生产配置。
@@ -61,6 +73,8 @@ namespace SOPMistakeProofing.Common.Models
         {
             return new ProjectParameters
             {
+                RuntimeMode = RuntimeMode == null ? new RuntimeModeConfig() : RuntimeMode.Clone(),
+                PlcVariables = PlcVariables == null ? new PlcVariables() : PlcVariables.Clone(),
                 ProductionConfig = ProductionConfig == null ? new ProductionConfig() : ProductionConfig.Clone(),
                 CameraConfig = CameraConfig == null ? new HikCameraParameterInfo() : CameraConfig.Clone(),
                 Camera2DeviceConfig = Camera2DeviceConfig == null
@@ -118,6 +132,7 @@ namespace SOPMistakeProofing.Common.Models
         public HikCameraParameterInfo Device { get; set; }
 
         [Category("设备连接"), DisplayName("采集参数")]
+        [Browsable(false)]
         [TypeConverter(typeof(ExpandableObjectConverter))]
         public CameraTuningParameters Tuning { get; set; }
 
@@ -374,7 +389,7 @@ namespace SOPMistakeProofing.Common.Models
             UserName = "admin";
             Password = string.Empty;
             Channel = 1;
-            StreamType = HikStreamType.SubStream;
+            StreamType = HikStreamType.MainStream;
             TriggerMode = HikTriggerMode.Continuous;
         }
 
@@ -393,7 +408,7 @@ namespace SOPMistakeProofing.Common.Models
         [Category("预览参数"), DisplayName("通道号"), Description("摄像机直连通常使用通道 1。")]
         public int Channel { get; set; }
 
-        [Category("预览参数"), DisplayName("码流类型"), Description("实时检测预览建议先使用子码流。")]
+        [Category("预览参数"), DisplayName("码流类型"), Description("实时预览、抽帧、抓拍和录像共用此码流；主码流可获得设备配置的最高图像分辨率。")]
         public HikStreamType StreamType { get; set; }
 
         /// <summary>
@@ -435,6 +450,14 @@ namespace SOPMistakeProofing.Common.Models
                 Gain = Gain,
                 TriggerMode = TriggerMode
             };
+        }
+
+        /// <summary>
+        /// 在属性窗口的折叠行中显示连接摘要，避免暴露参数类型全名。
+        /// </summary>
+        public override string ToString()
+        {
+            return string.Format("{0}:{1}", DeviceAddress, DevicePort);
         }
     }
 

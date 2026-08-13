@@ -80,6 +80,7 @@ namespace SOPMistakeProofing.Forms
 
             _imageMouseCtrl = MouseCtrl.AttachTo(picRoiImage);
             _imageMouseCtrl.TranslateButton = MouseButtons.Middle;
+            _imageMouseCtrl.SecondaryTranslateButton = MouseButtons.Right;
             picRoiImage.Paint -= PicRoiImage_Paint;
             picRoiImage.Paint += PicRoiImage_Paint;
 
@@ -355,6 +356,50 @@ namespace SOPMistakeProofing.Forms
                 action.LaneOrder = laneOrder + 1;
                 laneOrders[action.LaneId] = action.LaneOrder;
             }
+        }
+
+        /// <summary>
+        /// 二次确认后清空当前项目的全部孔位，并在保存失败时恢复原数据。
+        /// </summary>
+        private void BtnClearAll_Click(object sender, EventArgs e)
+        {
+            if (_actions.Count == 0 && IsEditorEmpty())
+            {
+                MessageBox.Show(this, "当前没有可清除的孔位数据。", "提示", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            var result = MessageBox.Show(
+                this,
+                string.Format("确定要清除当前项目的全部孔位数据吗？\r\n当前已保存 {0} 个孔位，清除后将立即保存且无法撤销。", _actions.Count),
+                "清除所有孔位确认",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Warning,
+                MessageBoxDefaultButton.Button2);
+            if (result != DialogResult.Yes)
+            {
+                return;
+            }
+
+            var backup = _actions.Select(item => item.Clone()).ToList();
+            _actions.Clear();
+            _bindingSource.ResetBindings(false);
+
+            if (!SaveActionsToStorage())
+            {
+                foreach (var item in backup)
+                {
+                    _actions.Add(item);
+                }
+                NormalizeStepNo();
+                _bindingSource.ResetBindings(false);
+                RefreshSummary();
+                return;
+            }
+
+            RefreshSummary();
+            ResetEditorForNewItem();
+            lblRoiStatus.Text = "所有孔位数据已清除并保存。";
         }
 
         private void RefreshSummary()
@@ -852,6 +897,12 @@ namespace SOPMistakeProofing.Forms
 
         private void PicRoiImage_Resize(object sender, EventArgs e)
         {
+            if (_imageMouseCtrl != null)
+            {
+                _imageMouseCtrl.FitImageToViewport();
+                return;
+            }
+
             picRoiImage.Invalidate();
         }
 
@@ -977,9 +1028,9 @@ namespace SOPMistakeProofing.Forms
                 return;
             }
             lblRoiStatus.Text = _editingRoi.IsConfigured
-                ? string.Format("原图 {0}×{1}；ROI：X={2}, Y={3}, W={4}, H={5}", _referenceImage.Width, _referenceImage.Height,
+                ? string.Format("原图 {0}×{1}；ROI：X={2}, Y={3}, W={4}, H={5}；右键拖动平移，单击右键复位", _referenceImage.Width, _referenceImage.Height,
                     _editingRoi.X, _editingRoi.Y, _editingRoi.Width, _editingRoi.Height)
-                : string.Format("原图 {0}×{1}；请拖动鼠标框选ROI。", _referenceImage.Width, _referenceImage.Height);
+                : string.Format("原图 {0}×{1}；请拖动鼠标框选ROI；右键拖动平移，单击右键复位。", _referenceImage.Width, _referenceImage.Height);
         }
 
     }

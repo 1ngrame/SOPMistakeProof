@@ -20,6 +20,8 @@ namespace SOPMistakeProofing.Common.Services
                 return;
             }
 
+            parameters.RuntimeMode = parameters.RuntimeMode ?? new RuntimeModeConfig();
+            parameters.PlcVariables = parameters.PlcVariables ?? new PlcVariables();
             parameters.CameraConfig = parameters.CameraConfig ?? new HikCameraParameterInfo();
             parameters.Camera2DeviceConfig = parameters.Camera2DeviceConfig ?? parameters.CameraConfig.Clone();
             parameters.Camera1Config = parameters.Camera1Config ?? new CameraTuningParameters();
@@ -238,7 +240,7 @@ namespace SOPMistakeProofing.Common.Services
                 UserName = "admin",
                 Password = string.Empty,
                 Channel = 1,
-                StreamType = HikStreamType.SubStream,
+                StreamType = HikStreamType.MainStream,
                 TriggerMode = HikTriggerMode.Continuous
             };
         }
