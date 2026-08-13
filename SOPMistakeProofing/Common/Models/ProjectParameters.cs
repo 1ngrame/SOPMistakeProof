@@ -136,7 +136,7 @@ namespace SOPMistakeProofing.Common.Models
         [TypeConverter(typeof(ExpandableObjectConverter))]
         public CameraTuningParameters Tuning { get; set; }
 
-        [Category("工件定位"), DisplayName("边缘角点定位")]
+        [Browsable(false)]
         [TypeConverter(typeof(ExpandableObjectConverter))]
         public WorkpieceLocalizationDefinition Localization { get; set; }
 

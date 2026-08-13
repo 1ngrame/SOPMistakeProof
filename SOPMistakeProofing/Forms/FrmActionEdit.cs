@@ -24,21 +24,11 @@ namespace SOPMistakeProofing.Forms
         private string _loadedReferenceImagePath;
         private bool _loadingRoiValues;
         private bool _suspendSelectionChanged;
-        private Point _mouseStartImage;
-        private Rectangle _mouseStartRoi;
-        private RoiDragMode _roiDragMode;
         private List<CameraObservationDefinition> _editingCameraObservations = new List<CameraObservationDefinition>();
         private string _selectedCameraId = "CAM1";
         private string _editingHoleId = string.Empty;
         private bool _switchingCameraObservation;
-
-        private enum RoiDragMode
-        {
-            None,
-            Draw,
-            Move,
-            Resize
-        }
+        private int _defaultRoiRadiusPixels = 30; // 新增孔位沿用的ROI扩散像素，减少批量标注时重复设置。
 
         public FrmActionEdit() : this(RuntimeContextService.CurrentProjectName)
         {
@@ -693,6 +683,18 @@ namespace SOPMistakeProofing.Forms
             numMinStay.Value = ClampDecimal(_editingRoi.MinStayMs <= 0 ? 800 : _editingRoi.MinStayMs, numMinStay.Minimum, numMinStay.Maximum);
             _sharedReferenceImagePath = _editingRoi.ReferenceImagePath;
             LoadReferenceImage(_editingRoi.ReferenceImagePath, false);
+            _loadingRoiValues = true;
+            try
+            {
+                var radius = _editingRoi.IsConfigured
+                    ? Math.Max(_editingRoi.Width, _editingRoi.Height) / 2
+                    : _defaultRoiRadiusPixels;
+                numRoiRadius.Value = ClampDecimal(Math.Max(1, radius), numRoiRadius.Minimum, numRoiRadius.Maximum);
+            }
+            finally
+            {
+                _loadingRoiValues = false;
+            }
             UpdateRoiNumericControls();
             UpdateRoiStatus();
             picRoiImage.Invalidate();
@@ -825,72 +827,7 @@ namespace SOPMistakeProofing.Forms
                 return;
             }
 
-            _mouseStartImage = imagePoint;
-            _mouseStartRoi = GetRoiRectangle();
-            if (_mouseStartRoi.Width > 0 && IsNearResizeHandle(imagePoint, _mouseStartRoi))
-            {
-                _roiDragMode = RoiDragMode.Resize;
-            }
-            else if (_mouseStartRoi.Contains(imagePoint))
-            {
-                _roiDragMode = RoiDragMode.Move;
-            }
-            else
-            {
-                _roiDragMode = RoiDragMode.Draw;
-                SetRoiRectangle(new Rectangle(imagePoint, Size.Empty));
-            }
-        }
-
-        private void PicRoiImage_MouseMove(object sender, MouseEventArgs e)
-        {
-            if (_roiDragMode == RoiDragMode.None || _referenceImage == null)
-            {
-                return;
-            }
-
-            Point current;
-            if (!TryDisplayToImage(e.Location, out current, true))
-            {
-                return;
-            }
-
-            Rectangle roi;
-            if (_roiDragMode == RoiDragMode.Draw)
-            {
-                roi = Rectangle.FromLTRB(Math.Min(_mouseStartImage.X, current.X), Math.Min(_mouseStartImage.Y, current.Y),
-                    Math.Max(_mouseStartImage.X, current.X), Math.Max(_mouseStartImage.Y, current.Y));
-            }
-            else if (_roiDragMode == RoiDragMode.Move)
-            {
-                roi = _mouseStartRoi;
-                roi.Offset(current.X - _mouseStartImage.X, current.Y - _mouseStartImage.Y);
-            }
-            else
-            {
-                roi = _mouseStartRoi;
-                roi.Width = Math.Max(1, current.X - roi.X);
-                roi.Height = Math.Max(1, current.Y - roi.Y);
-            }
-
-            SetRoiRectangle(ClampRoi(roi));
-            UpdateRoiStatus();
-            picRoiImage.Invalidate();
-        }
-
-        private void PicRoiImage_MouseUp(object sender, MouseEventArgs e)
-        {
-            if (_roiDragMode == RoiDragMode.None)
-            {
-                return;
-            }
-            _roiDragMode = RoiDragMode.None;
-            var roi = ClampRoi(GetRoiRectangle());
-            if (roi.Width < 3 || roi.Height < 3)
-            {
-                roi = Rectangle.Empty;
-            }
-            SetRoiRectangle(roi);
+            SetRoiRectangle(CreateRoiFromCenter(imagePoint, Convert.ToInt32(numRoiRadius.Value)));
             UpdateRoiStatus();
             picRoiImage.Invalidate();
         }
@@ -913,19 +850,78 @@ namespace SOPMistakeProofing.Forms
                 return;
             }
 
-            var displayRoi = ImageToDisplay(GetRoiRectangle());
+            var roi = GetRoiRectangle();
+            var displayRoi = ImageToDisplay(roi);
+            var center = ImageToDisplay(new Rectangle(
+                roi.Left + roi.Width / 2,
+                roi.Top + roi.Height / 2,
+                1,
+                1)).Location;
+            var markerBounds = new RectangleF(center.X - 14F, center.Y - 14F, 28F, 28F);
             e.Graphics.ResetTransform();
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            using (var fill = new SolidBrush(Color.FromArgb(48, Color.LimeGreen)))
-            using (var pen = new Pen(Color.LimeGreen, 2F))
-            using (var handle = new SolidBrush(Color.Yellow))
+            using (var roiPen = new Pen(Color.FromArgb(210, Color.Red), 2F))
+            using (var markerBrush = new SolidBrush(Color.Red))
+            using (var numberBrush = new SolidBrush(Color.White))
+            using (var numberFont = new Font(Font.FontFamily, 10F, FontStyle.Bold))
             {
-                e.Graphics.FillRectangle(fill, displayRoi);
-                e.Graphics.DrawRectangle(pen, displayRoi.X, displayRoi.Y, displayRoi.Width, displayRoi.Height);
-                e.Graphics.FillRectangle(handle, displayRoi.Right - 6, displayRoi.Bottom - 6, 12, 12);
-                var title = string.IsNullOrWhiteSpace(txtHoleName.Text) ? "ROI" : txtHoleName.Text;
-                e.Graphics.DrawString(title, Font, Brushes.Yellow, displayRoi.Left + 3, Math.Max(0, displayRoi.Top - 20));
+                roiPen.DashStyle = DashStyle.Dash;
+                e.Graphics.DrawRectangle(roiPen, displayRoi.X, displayRoi.Y, displayRoi.Width, displayRoi.Height);
+                e.Graphics.FillEllipse(markerBrush, markerBounds);
+                var number = GetCurrentMarkerNumber().ToString();
+                var numberSize = e.Graphics.MeasureString(number, numberFont);
+                e.Graphics.DrawString(
+                    number,
+                    numberFont,
+                    numberBrush,
+                    markerBounds.Left + (markerBounds.Width - numberSize.Width) / 2F,
+                    markerBounds.Top + (markerBounds.Height - numberSize.Height) / 2F);
             }
+        }
+
+        /// <summary>
+        /// 以图像点为中心向四周扩散指定像素，并裁剪为有效图像范围内的正方形ROI。
+        /// </summary>
+        private Rectangle CreateRoiFromCenter(Point center, int radius)
+        {
+            var safeRadius = Math.Max(1, radius);
+            return ClampRoi(Rectangle.FromLTRB(
+                center.X - safeRadius,
+                center.Y - safeRadius,
+                center.X + safeRadius,
+                center.Y + safeRadius));
+        }
+
+        /// <summary>
+        /// 返回当前选中孔位的步骤号，新建孔位尚未保存时使用下一步骤号。
+        /// </summary>
+        private int GetCurrentMarkerNumber()
+        {
+            var selected = GetSelectedAction();
+            return selected == null ? _actions.Count + 1 : Math.Max(1, selected.StepNo);
+        }
+
+        /// <summary>
+        /// 修改扩散像素后保持标记中心不变，并立即重建当前孔位ROI。
+        /// </summary>
+        private void NumRoiRadius_ValueChanged(object sender, EventArgs e)
+        {
+            if (_loadingRoiValues)
+            {
+                return;
+            }
+
+            _defaultRoiRadiusPixels = Convert.ToInt32(numRoiRadius.Value);
+            if (!_editingRoi.IsConfigured)
+            {
+                return;
+            }
+
+            var roi = GetRoiRectangle();
+            var center = new Point(roi.Left + roi.Width / 2, roi.Top + roi.Height / 2);
+            SetRoiRectangle(CreateRoiFromCenter(center, Convert.ToInt32(numRoiRadius.Value)));
+            UpdateRoiStatus();
+            picRoiImage.Invalidate();
         }
 
         private bool TryDisplayToImage(Point displayPoint, out Point imagePoint, bool clamp = false)
@@ -956,12 +952,6 @@ namespace SOPMistakeProofing.Forms
         private RectangleF ImageToDisplay(Rectangle imageRectangle)
         {
             return _imageMouseCtrl.ImageToClient(imageRectangle);
-        }
-
-        private bool IsNearResizeHandle(Point imagePoint, Rectangle roi)
-        {
-            var tolerance = Math.Max(5, _referenceImage.Width / Math.Max(50, picRoiImage.ClientSize.Width));
-            return Math.Abs(imagePoint.X - roi.Right) <= tolerance && Math.Abs(imagePoint.Y - roi.Bottom) <= tolerance;
         }
 
         private Rectangle ClampRoi(Rectangle roi)
@@ -1024,13 +1014,14 @@ namespace SOPMistakeProofing.Forms
         {
             if (_referenceImage == null)
             {
-                lblRoiStatus.Text = "请加载本地参考图，然后拖动鼠标框选孔位ROI。";
+                lblRoiStatus.Text = "请加载本地参考图，然后选择孔位并在图中单击标记中心点。";
                 return;
             }
             lblRoiStatus.Text = _editingRoi.IsConfigured
-                ? string.Format("原图 {0}×{1}；ROI：X={2}, Y={3}, W={4}, H={5}；右键拖动平移，单击右键复位", _referenceImage.Width, _referenceImage.Height,
-                    _editingRoi.X, _editingRoi.Y, _editingRoi.Width, _editingRoi.Height)
-                : string.Format("原图 {0}×{1}；请拖动鼠标框选ROI；右键拖动平移，单击右键复位。", _referenceImage.Width, _referenceImage.Height);
+                ? string.Format("原图 {0}×{1}；标记{2}：中心({3},{4})；ROI向外扩散{5}px。", _referenceImage.Width, _referenceImage.Height,
+                    GetCurrentMarkerNumber(), _editingRoi.X + _editingRoi.Width / 2, _editingRoi.Y + _editingRoi.Height / 2,
+                    Convert.ToInt32(numRoiRadius.Value))
+                : string.Format("原图 {0}×{1}；选择左侧孔位后在图中单击放置顺序标记。", _referenceImage.Width, _referenceImage.Height);
         }
 
     }

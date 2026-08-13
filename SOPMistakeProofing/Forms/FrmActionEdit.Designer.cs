@@ -70,6 +70,8 @@ namespace SOPMistakeProofing.Forms
         private System.Windows.Forms.NumericUpDown numRoiWidth;
         private System.Windows.Forms.Label lblRoiHeight;
         private System.Windows.Forms.NumericUpDown numRoiHeight;
+        private System.Windows.Forms.Label lblRoiRadius;
+        private System.Windows.Forms.NumericUpDown numRoiRadius;
 
         protected override void Dispose(bool disposing)
         {
@@ -128,6 +130,8 @@ namespace SOPMistakeProofing.Forms
             numRoiWidth = new System.Windows.Forms.NumericUpDown();
             lblRoiHeight = new System.Windows.Forms.Label();
             numRoiHeight = new System.Windows.Forms.NumericUpDown();
+            lblRoiRadius = new System.Windows.Forms.Label();
+            numRoiRadius = new System.Windows.Forms.NumericUpDown();
             btnApply = new System.Windows.Forms.Button();
             groupBoxEditor = new System.Windows.Forms.GroupBox();
             editorLayout = new System.Windows.Forms.TableLayoutPanel();
@@ -167,6 +171,7 @@ namespace SOPMistakeProofing.Forms
             ((System.ComponentModel.ISupportInitialize)numRoiY).BeginInit();
             ((System.ComponentModel.ISupportInitialize)numRoiWidth).BeginInit();
             ((System.ComponentModel.ISupportInitialize)numRoiHeight).BeginInit();
+            ((System.ComponentModel.ISupportInitialize)numRoiRadius).BeginInit();
             groupBoxEditor.SuspendLayout();
             editorLayout.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)numTimeout).BeginInit();
@@ -214,7 +219,7 @@ namespace SOPMistakeProofing.Forms
             btnClearAll.Text = "清除所有孔位";
             btnClearAll.UseVisualStyleBackColor = false;
             btnClearAll.Click += BtnClearAll_Click;
-            // 
+            //
             // btnMoveDown
             // 
             btnMoveDown.BackColor = System.Drawing.Color.FromArgb(25, 47, 61);
@@ -417,8 +422,6 @@ namespace SOPMistakeProofing.Forms
             picRoiImage.TabStop = false;
             picRoiImage.Paint += PicRoiImage_Paint;
             picRoiImage.MouseDown += PicRoiImage_MouseDown;
-            picRoiImage.MouseMove += PicRoiImage_MouseMove;
-            picRoiImage.MouseUp += PicRoiImage_MouseUp;
             picRoiImage.Resize += PicRoiImage_Resize;
             // 
             // lblRoiStatus
@@ -428,7 +431,7 @@ namespace SOPMistakeProofing.Forms
             lblRoiStatus.Name = "lblRoiStatus";
             lblRoiStatus.Size = new System.Drawing.Size(584, 26);
             lblRoiStatus.TabIndex = 2;
-            lblRoiStatus.Text = "左键框选/移动ROI，拖动右下角缩放；中键或右键拖动平移，滚轮缩放，单击右键复位。";
+            lblRoiStatus.Text = "选择左侧孔位后，在图中单击放置红色顺序标记；ROI按标记点向外扩散指定像素。";
             lblRoiStatus.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
             // 
             // roiToolbar
@@ -449,14 +452,8 @@ namespace SOPMistakeProofing.Forms
             roiToolbar.Controls.Add(numAngleMax);
             roiToolbar.Controls.Add(lblMinStay);
             roiToolbar.Controls.Add(numMinStay);
-            roiToolbar.Controls.Add(lblRoiX);
-            roiToolbar.Controls.Add(numRoiX);
-            roiToolbar.Controls.Add(lblRoiY);
-            roiToolbar.Controls.Add(numRoiY);
-            roiToolbar.Controls.Add(lblRoiWidth);
-            roiToolbar.Controls.Add(numRoiWidth);
-            roiToolbar.Controls.Add(lblRoiHeight);
-            roiToolbar.Controls.Add(numRoiHeight);
+            roiToolbar.Controls.Add(lblRoiRadius);
+            roiToolbar.Controls.Add(numRoiRadius);
             roiToolbar.Dock = System.Windows.Forms.DockStyle.Top;
             roiToolbar.Location = new System.Drawing.Point(0, 0);
             roiToolbar.Name = "roiToolbar";
@@ -689,6 +686,28 @@ namespace SOPMistakeProofing.Forms
             numRoiHeight.Size = new System.Drawing.Size(72, 23);
             numRoiHeight.TabIndex = 19;
             numRoiHeight.ValueChanged += RoiNumeric_ValueChanged;
+            //
+            // lblRoiRadius
+            //
+            lblRoiRadius.AutoSize = true;
+            lblRoiRadius.Location = new System.Drawing.Point(6, 78);
+            lblRoiRadius.Margin = new System.Windows.Forms.Padding(3, 8, 3, 0);
+            lblRoiRadius.Name = "lblRoiRadius";
+            lblRoiRadius.Size = new System.Drawing.Size(105, 17);
+            lblRoiRadius.TabIndex = 20;
+            lblRoiRadius.Text = "ROI扩散像素(N)";
+            //
+            // numRoiRadius
+            //
+            numRoiRadius.Increment = new decimal(new int[] { 5, 0, 0, 0 });
+            numRoiRadius.Location = new System.Drawing.Point(117, 73);
+            numRoiRadius.Maximum = new decimal(new int[] { 2000, 0, 0, 0 });
+            numRoiRadius.Minimum = new decimal(new int[] { 1, 0, 0, 0 });
+            numRoiRadius.Name = "numRoiRadius";
+            numRoiRadius.Size = new System.Drawing.Size(86, 23);
+            numRoiRadius.TabIndex = 21;
+            numRoiRadius.Value = new decimal(new int[] { 30, 0, 0, 0 });
+            numRoiRadius.ValueChanged += NumRoiRadius_ValueChanged;
             // 
             // btnApply
             // 
@@ -1001,6 +1020,7 @@ namespace SOPMistakeProofing.Forms
             ((System.ComponentModel.ISupportInitialize)numRoiY).EndInit();
             ((System.ComponentModel.ISupportInitialize)numRoiWidth).EndInit();
             ((System.ComponentModel.ISupportInitialize)numRoiHeight).EndInit();
+            ((System.ComponentModel.ISupportInitialize)numRoiRadius).EndInit();
             groupBoxEditor.ResumeLayout(false);
             editorLayout.ResumeLayout(false);
             editorLayout.PerformLayout();

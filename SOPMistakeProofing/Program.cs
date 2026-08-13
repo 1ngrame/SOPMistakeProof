@@ -322,12 +322,14 @@ namespace SOPMistakeProofing
                 }
 
                 var configureGrid = form.GetType().GetMethod("ConfigureCameraGrid", flags);
+                var initializeCameraPreviews = form.GetType().GetMethod("InitializeCameraPreviewsOnStartup", flags);
                 var cameraGridField = form.GetType().GetField("tableLayoutPanel3", flags);
                 var camera1Field = form.GetType().GetField("pictureBox1", flags);
                 var camera2Field = form.GetType().GetField("pictureBox2", flags);
                 var camera3Field = form.GetType().GetField("pictureBox3", flags);
                 var camera4Field = form.GetType().GetField("pictureBox4", flags);
                 if (configureGrid == null
+                    || initializeCameraPreviews == null
                     || cameraGridField == null
                     || camera1Field == null
                     || camera2Field == null
@@ -369,7 +371,23 @@ namespace SOPMistakeProofing
                     throw new InvalidOperationException("参数设置缺少运行模式或S7-1500配置入口。");
                 }
             }
-            Console.WriteLine("SMOKE_TEST_OK;MAIN_MENU=PASS;OFFLINE_VIDEO_MENU=PASS;RUN_MODE=PASS;S7_1500_CONFIG=PASS;CAMERA_SLOTS=4;TOPOLOGY_2_4=PASS;FUSION=PASS;LOCALIZATION=PASS;VIRTUAL_MODEL=PASS;DUAL_WORKPIECE=PASS;DUAL_LANE=PASS;PART_CYCLE=PASS;GRID_FALLBACK=PASS");
+            var localizationProperty = System.ComponentModel.TypeDescriptor
+                .GetProperties(typeof(CameraSlotDefinition))[nameof(CameraSlotDefinition.Localization)];
+            if (localizationProperty == null || localizationProperty.IsBrowsable)
+            {
+                throw new InvalidOperationException("相机参数仍显示工件定位模块。");
+            }
+            using (var actionForm = new Forms.FrmActionEdit("SMOKE"))
+            {
+                var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+                var radiusControl = actionForm.GetType().GetField("numRoiRadius", flags)?.GetValue(actionForm) as NumericUpDown;
+                var pointRoiMethod = actionForm.GetType().GetMethod("CreateRoiFromCenter", flags);
+                if (radiusControl == null || radiusControl.Value != 30 || pointRoiMethod == null)
+                {
+                    throw new InvalidOperationException("孔位编辑器缺少点标记或ROI扩散像素设置。");
+                }
+            }
+            Console.WriteLine("SMOKE_TEST_OK;MAIN_MENU=PASS;OFFLINE_VIDEO_MENU=PASS;RUN_MODE=PASS;S7_1500_CONFIG=PASS;CAMERA_AUTO_CONNECT=PASS;CAMERA_SLOTS=4;TOPOLOGY_2_4=PASS;FUSION=PASS;LOCALIZATION_HIDDEN=PASS;POINT_ROI=PASS;VIRTUAL_MODEL=PASS;DUAL_WORKPIECE=PASS;DUAL_LANE=PASS;PART_CYCLE=PASS;GRID_FALLBACK=PASS");
         }
 
         /// <summary>

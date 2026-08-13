@@ -77,7 +77,6 @@ namespace SOPMistakeProofing
         private readonly Dictionary<string, SopSequenceStateMachine> _workpieceStateMachines = new Dictionary<string, SopSequenceStateMachine>(StringComparer.OrdinalIgnoreCase); // 工件位到独立SOP状态机的映射。
         private readonly Dictionary<string, MultiCameraFusionResult> _pendingFusionResults = new Dictionary<string, MultiCameraFusionResult>(StringComparer.OrdinalIgnoreCase); // 等待工具事件确认的多相机融合结果。
         private readonly Dictionary<string, WorkpieceCycleRuntimeState> _workpieceCycles = new Dictionary<string, WorkpieceCycleRuntimeState>(StringComparer.OrdinalIgnoreCase); // 各工件位整件周期运行状态。
-        private readonly WorkpieceTranslationLocator _workpieceLocator = new WorkpieceTranslationLocator(); // 基于边缘角点计算工件平移的定位器。
         private readonly FrameVisibilityEvaluator _frameVisibilityEvaluator = new FrameVisibilityEvaluator(); // 桁架遮挡和画面有效性评估器。
         private readonly MultiCameraEvidenceFusionService _evidenceFusionService = new MultiCameraEvidenceFusionService(); // 双相机任意一路确认的证据融合服务。
         private readonly WorkpieceCycleEvaluationService _cycleEvaluationService = new WorkpieceCycleEvaluationService(); // 整件结束时的OK、NG、Invalid结算服务。
@@ -180,13 +179,14 @@ namespace SOPMistakeProofing
         }
 
         /// <summary>
-        /// 主界面首次显示后按配置初始化PLC通讯，确保日志控件已经创建。
+        /// 主界面首次显示后自动连接已启用相机，并按在线模式初始化PLC通讯。
         /// </summary>
         protected override void OnShown(EventArgs e)
         {
             base.OnShown(e);
             _mainFormShown = true;
             UpdateRunModeButtonState();
+            BeginInvoke(new Action(InitializeCameraPreviewsOnStartup));
             if (_runMode == SoftwareRunMode.Online)
             {
                 InitializePlcCommunication();
@@ -673,6 +673,101 @@ namespace SOPMistakeProofing
         }
 
         /// <summary>
+        /// 窗体显示后自动连接项目中已启用的相机，只启动预览而不启动检测。
+        /// </summary>
+        private void InitializeCameraPreviewsOnStartup()
+        {
+            if (IsDisposed)
+            {
+                return;
+            }
+
+            var parameters = _runtimeContext == null
+                ? new ProjectParameters()
+                : _runtimeContext.CurrentProjectParameters.Clone();
+            ProjectConfigurationNormalizer.Normalize(parameters);
+            var connectionErrors = EnsureConfiguredCameraPreviews(parameters, "初始化");
+            var connectedCount = parameters.Cameras.Count(camera => camera != null
+                && camera.Enabled
+                && IsCameraOnline(GetCameraIndex(camera.CameraId)));
+            RuntimeContextService.UpdateCurrentCameraState(state =>
+            {
+                state.IsConnected = connectedCount > 0;
+                state.CameraName = connectedCount > 0 ? string.Format("{0}台相机预览在线", connectedCount) : "相机未连接";
+            });
+            UpdateCameraConnectionStatus(parameters);
+            if (connectedCount > 0)
+            {
+                _cameraWatchdogTimer.Start();
+            }
+            if (connectionErrors.Count > 0)
+            {
+                AppendLog(string.Format("相机初始化完成：成功{0}台，失败{1}台。", connectedCount, connectionErrors.Count));
+            }
+        }
+
+        /// <summary>
+        /// 连接所有已启用且尚未预览的相机，返回连接失败的相机编号和原因。
+        /// </summary>
+        private Dictionary<int, string> EnsureConfiguredCameraPreviews(ProjectParameters parameters, string operationName)
+        {
+            var errors = new Dictionary<int, string>();
+            var enabledCameras = parameters.Cameras
+                .Where(item => item != null && item.Enabled)
+                .OrderBy(item => GetCameraIndex(item.CameraId))
+                .ToList();
+            ConfigureCameraGrid(enabledCameras.Select(item => GetCameraIndex(item.CameraId)));
+            Ts_Camera.Text = string.Format("正在{0}相机...", operationName);
+            Ts_Camera.BackColor = Color.Khaki;
+            foreach (var camera in enabledCameras)
+            {
+                var cameraIndex = GetCameraIndex(camera.CameraId);
+                if (IsCameraOnline(cameraIndex))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    _multiCameraPreviews[cameraIndex].StartPreview(camera.Device, _cameraPictureBoxes[cameraIndex - 1].Handle);
+                    _multiCameraConnected[cameraIndex] = true;
+                    _lastCameraFrameTimestamps[cameraIndex] = DateTime.UtcNow;
+                    AppendLog(string.Format("{0}：{1}已连接并显示在pictureBox{2}。", operationName, camera.DisplayName, cameraIndex));
+                }
+                catch (Exception exception)
+                {
+                    _multiCameraConnected[cameraIndex] = false;
+                    errors[cameraIndex] = exception.Message;
+                    AppendLog(string.Format("{0}：{1}连接失败：{2}", operationName, camera.DisplayName, exception.Message));
+                }
+                UpdateCameraConnectionStatus(parameters);
+            }
+            return errors;
+        }
+
+        /// <summary>
+        /// 在底部状态栏显示每个启用相机的独立连接标记和总体连接颜色。
+        /// </summary>
+        private void UpdateCameraConnectionStatus(ProjectParameters parameters)
+        {
+            var enabledIndexes = parameters.Cameras
+                .Where(item => item != null && item.Enabled)
+                .Select(item => GetCameraIndex(item.CameraId))
+                .OrderBy(index => index)
+                .ToList();
+            Ts_Camera.Text = enabledIndexes.Count == 0
+                ? "未启用相机"
+                : string.Join(" | ", enabledIndexes.Select(index => string.Format(
+                    "CAM{0} {1}",
+                    index,
+                    IsCameraOnline(index) ? "● 已连接" : "× 未连接")));
+            var connectedCount = enabledIndexes.Count(IsCameraOnline);
+            Ts_Camera.BackColor = connectedCount == enabledIndexes.Count && connectedCount > 0
+                ? Color.LightGreen
+                : connectedCount > 0 ? Color.Khaki : Color.Red;
+        }
+
+        /// <summary>
         /// 校验2路/4路拓扑，逐台启动相机，并仅保留两台相机均在线的工件实例。
         /// </summary>
         private void Btn_StartMultiCamera_Click(object sender, EventArgs e)
@@ -702,10 +797,10 @@ namespace SOPMistakeProofing
             var connectionErrors = new Dictionary<int, string>();
             try
             {
-                StopMultiCameraRuntime(false);
                 EnsureAidtDetectionClientInitialized();
                 ConfigureCameraGrid(enabledCameras.Select(item => GetCameraIndex(item.CameraId)));
                 RefreshWorkpieceStateMachines(parameters);
+                connectionErrors = EnsureConfiguredCameraPreviews(parameters, "开始检测");
                 lock (_inferenceQueueSync)
                 {
                     _onlineDetectionSampleIntervalMilliseconds = parameters.ProductionConfig.DetectionSampleIntervalMilliseconds;
@@ -714,24 +809,6 @@ namespace SOPMistakeProofing
                     _multiLatestFrameGenerations.Clear();
                     _lastDetectionEnqueueTicks.Clear();
                     _nextMultiInferenceCameraIndex = 1;
-                }
-
-                foreach (var camera in enabledCameras)
-                {
-                    var cameraIndex = GetCameraIndex(camera.CameraId);
-                    try
-                    {
-                        _multiCameraPreviews[cameraIndex].StartPreview(camera.Device, _cameraPictureBoxes[cameraIndex - 1].Handle);
-                        _multiCameraConnected[cameraIndex] = true;
-                        _lastCameraFrameTimestamps[cameraIndex] = DateTime.UtcNow;
-                        AppendLog(string.Format("{0}已连接并显示在pictureBox{1}。", camera.DisplayName, cameraIndex));
-                    }
-                    catch (Exception exception)
-                    {
-                        _multiCameraConnected[cameraIndex] = false;
-                        connectionErrors[cameraIndex] = exception.Message;
-                        AppendLog(string.Format("{0}连接失败：{1}", camera.DisplayName, exception.Message));
-                    }
                 }
 
                 var runningWorkpieces = StopIncompleteWorkpieces(parameters, connectionErrors);
@@ -789,7 +866,6 @@ namespace SOPMistakeProofing
 
             try
             {
-                StopMultiCameraRuntime(false);
                 ConfigureCameraGrid(enabledCameras.Select(item => GetCameraIndex(item.CameraId)));
                 lock (_inferenceQueueSync)
                 {
@@ -799,24 +875,11 @@ namespace SOPMistakeProofing
                     _lastDetectionEnqueueTicks.Clear();
                 }
 
-                var connectedIndexes = new List<int>();
-                foreach (var camera in enabledCameras)
-                {
-                    var cameraIndex = GetCameraIndex(camera.CameraId);
-                    try
-                    {
-                        _multiCameraPreviews[cameraIndex].StartPreview(camera.Device, _cameraPictureBoxes[cameraIndex - 1].Handle);
-                        _multiCameraConnected[cameraIndex] = true;
-                        _lastCameraFrameTimestamps[cameraIndex] = DateTime.UtcNow;
-                        connectedIndexes.Add(cameraIndex);
-                        AppendLog(string.Format("{0}离线预览已显示在pictureBox{1}。", camera.DisplayName, cameraIndex));
-                    }
-                    catch (Exception exception)
-                    {
-                        _multiCameraConnected[cameraIndex] = false;
-                        AppendLog(string.Format("{0}离线预览连接失败：{1}", camera.DisplayName, exception.Message));
-                    }
-                }
+                EnsureConfiguredCameraPreviews(parameters, "离线预览");
+                var connectedIndexes = enabledCameras
+                    .Select(camera => GetCameraIndex(camera.CameraId))
+                    .Where(IsCameraOnline)
+                    .ToList();
 
                 if (connectedIndexes.Count == 0)
                 {
@@ -1451,7 +1514,7 @@ namespace SOPMistakeProofing
         }
 
         /// <summary>
-        /// 轮询处理最多四路最新帧，同时更新AIDT目标框和工件角点定位结果。
+        /// 轮询处理最多四路最新帧，同时更新AIDT目标框和固定坐标ROI的可见性结果。
         /// </summary>
         private void ProcessLatestMultiCameraFrames()
         {
@@ -1474,7 +1537,7 @@ namespace SOPMistakeProofing
                     var stopwatch = Stopwatch.StartNew();
                     var detections = _aidtDetectionClient.Detect(frame);
                     var camera = FindConfiguredCamera(cameraIndex);
-                    var localization = GetOrLocateWorkpiece(cameraIndex, frame, camera);
+                    var localization = CreateFixedRoiLocalizationResult(frame.Timestamp);
                     var visibility = EvaluateCurrentCameraVisibility(camera, frame, localization);
                     stopwatch.Stop();
                     lock (_inferenceQueueSync)
@@ -1538,7 +1601,7 @@ namespace SOPMistakeProofing
         }
 
         /// <summary>
-        /// 将四路AIDT耗时、目标数量和定位状态安全更新到UI线程。
+        /// 将四路AIDT耗时和目标数量安全更新到UI线程。
         /// </summary>
         private void ReportMultiCameraDetectionStatus(
             int cameraIndex,
@@ -1560,13 +1623,13 @@ namespace SOPMistakeProofing
                 if (_multiLastPersonCounts[cameraIndex] != personCount)
                 {
                     _multiLastPersonCounts[cameraIndex] = personCount;
-                    AppendLog(string.Format("相机{0} AIDT返回目标：{1}个；定位：{2}", cameraIndex, personCount, localization.Reason));
+                    AppendLog(string.Format("相机{0} AIDT返回目标：{1}个。", cameraIndex, personCount));
                 }
             }));
         }
 
         /// <summary>
-        /// 根据当前工件步骤的动态ROI判断该相机画面是否被遮挡或缺少有效纹理。
+        /// 根据当前工件步骤的固定ROI判断该相机画面是否被遮挡或缺少有效纹理。
         /// </summary>
         private FrameVisibilityResult EvaluateCurrentCameraVisibility(
             CameraSlotDefinition camera,
@@ -1611,8 +1674,8 @@ namespace SOPMistakeProofing
             FrameVisibilityResult firstInvalid = null;
             foreach (var observation in observations)
             {
-                var dynamicRoi = DynamicRoiTransformer.Translate(observation.Roi, localization.OffsetX, localization.OffsetY);
-                var result = _frameVisibilityEvaluator.Evaluate(frame, dynamicRoi);
+                var fixedRoi = DynamicRoiTransformer.Translate(observation.Roi, 0F, 0F);
+                var result = _frameVisibilityEvaluator.Evaluate(frame, fixedRoi);
                 if (result.IsValid)
                 {
                     return result;
@@ -1623,35 +1686,23 @@ namespace SOPMistakeProofing
         }
 
         /// <summary>
-        /// 首次定位成功后冻结本件工件的平移量，避免连续推理重复执行大范围角点搜索。
+        /// 创建零偏移的有效定位结果，使现阶段检测始终使用参考图中的固定ROI坐标。
         /// </summary>
-        private WorkpieceLocalizationResult GetOrLocateWorkpiece(
-            int cameraIndex,
-            DecodedVideoFrameEventArgs frame,
-            CameraSlotDefinition camera)
+        private static WorkpieceLocalizationResult CreateFixedRoiLocalizationResult(DateTime timestamp)
         {
-            WorkpieceLocalizationResult frozen;
-            lock (_inferenceQueueSync)
+            return new WorkpieceLocalizationResult
             {
-                if (_frozenLocalizationResults.TryGetValue(cameraIndex, out frozen) && frozen.IsValid)
-                {
-                    return frozen;
-                }
-            }
-
-            var located = _workpieceLocator.Locate(frame, camera == null ? null : camera.Localization);
-            if (located.IsValid)
-            {
-                lock (_inferenceQueueSync)
-                {
-                    _frozenLocalizationResults[cameraIndex] = located;
-                }
-            }
-            return located;
+                IsValid = true,
+                OffsetX = 0F,
+                OffsetY = 0F,
+                Confidence = 1D,
+                Timestamp = timestamp,
+                Reason = "使用算法坐标和固定ROI，不执行工件角点定位。"
+            };
         }
 
         /// <summary>
-        /// 新工件上料或人工复位时清除所属两台相机的冻结定位，下一帧将重新搜索角点。
+        /// 兼容旧调用：清除工件相关的历史可见性结果，固定ROI模式不再重新搜索角点。
         /// </summary>
         public void ResetWorkpieceLocalization(string workpieceSlotId)
         {
@@ -1667,11 +1718,11 @@ namespace SOPMistakeProofing
                     _latestVisibilityResults.Remove(cameraIndex);
                 }
             }
-            AppendLogThreadSafe(string.Format("工件{0}定位已重置，等待双相机重新定位。", workpieceSlotId));
+            AppendLogThreadSafe(string.Format("工件{0}固定ROI状态已重置。", workpieceSlotId));
         }
 
         /// <summary>
-        /// 汇总所有启用相机的连接、工件归属、AIDT目标数量和定位状态。
+        /// 汇总所有启用相机的连接、工件归属和AIDT目标数量。
         /// </summary>
         private void UpdateMultiCameraStatusText()
         {
@@ -1683,23 +1734,9 @@ namespace SOPMistakeProofing
                 var index = GetCameraIndex(camera.CameraId);
                 var connected = _multiCameraConnected.ContainsKey(index) && _multiCameraConnected[index];
                 var personCount = _multiCameraPersonCounts.ContainsKey(index) ? _multiCameraPersonCounts[index] : -1;
-                WorkpieceLocalizationResult localization;
-                FrameVisibilityResult visibility;
-                bool hasLocalization;
-                bool hasVisibility;
-                lock (_inferenceQueueSync)
-                {
-                    hasLocalization = _latestLocalizationResults.TryGetValue(index, out localization);
-                    hasVisibility = _latestVisibilityResults.TryGetValue(index, out visibility);
-                }
-                var localizationText = hasLocalization
-                    ? (localization.IsValid
-                        ? (hasVisibility && visibility.IsValid ? "可判定" : "遮挡/ROI无效")
-                        : "遮挡/未定位")
-                    : "LOC-";
                 var cycleText = IsWorkpieceCycleActive(camera.WorkpieceSlotId) ? "周期中" : "等待开始";
-                parts.Add(string.Format("C{0}/工件{1} {2} {3} D:{4} {5}", index, camera.WorkpieceSlotId,
-                    connected ? "在线" : "离线", cycleText, personCount < 0 ? "-" : personCount.ToString(), localizationText));
+                parts.Add(string.Format("C{0}/工件{1} {2} {3} D:{4}", index, camera.WorkpieceSlotId,
+                    connected ? "在线" : "离线", cycleText, personCount < 0 ? "-" : personCount.ToString()));
             }
 
             Ts_Camera.Text = string.Format("{0} | AIDT {1:0.0}ms 总FPS:{2:0.0} 峰值:{3:0.0}",
@@ -1763,15 +1800,10 @@ namespace SOPMistakeProofing
         }
 
         /// <summary>
-        /// 定时检查已连接相机是否持续产出解码帧，发现断流后只停止其所属工件。
+        /// 定时检查已连接相机是否持续产出解码帧；预览模式标记单机断线，检测模式停止所属工件。
         /// </summary>
         private void CameraWatchdogTimer_Tick(object sender, EventArgs e)
         {
-            if (!_frameDetectionEnabled)
-            {
-                return;
-            }
-
             var now = DateTime.UtcNow;
             List<int> timedOut;
             lock (_inferenceQueueSync)
@@ -1785,7 +1817,21 @@ namespace SOPMistakeProofing
             }
             foreach (var cameraIndex in timedOut)
             {
-                StopWorkpieceForCamera(cameraIndex, "超过3秒未收到解码帧");
+                if (_frameDetectionEnabled)
+                {
+                    StopWorkpieceForCamera(cameraIndex, "超过3秒未收到解码帧");
+                    continue;
+                }
+
+                _multiCameraPreviews[cameraIndex].StopPreview(true);
+                _multiCameraConnected[cameraIndex] = false;
+                AppendLog(string.Format("CAM{0}预览断线：超过3秒未收到解码帧。", cameraIndex));
+            }
+            if (!_frameDetectionEnabled && timedOut.Count > 0)
+            {
+                var parameters = _runtimeContext == null ? new ProjectParameters() : _runtimeContext.CurrentProjectParameters.Clone();
+                ProjectConfigurationNormalizer.Normalize(parameters);
+                UpdateCameraConnectionStatus(parameters);
             }
         }
 
