@@ -28,9 +28,10 @@
         /// </summary>
         private void InitializeComponent()
         {
-            System.Windows.Forms.DataVisualization.Charting.ChartArea chartArea2 = new System.Windows.Forms.DataVisualization.Charting.ChartArea();
-            System.Windows.Forms.DataVisualization.Charting.Legend legend2 = new System.Windows.Forms.DataVisualization.Charting.Legend();
-            System.Windows.Forms.DataVisualization.Charting.Series series2 = new System.Windows.Forms.DataVisualization.Charting.Series();
+            System.Windows.Forms.DataVisualization.Charting.ChartArea chartArea1 = new System.Windows.Forms.DataVisualization.Charting.ChartArea();
+            System.Windows.Forms.DataVisualization.Charting.Legend legend1 = new System.Windows.Forms.DataVisualization.Charting.Legend();
+            System.Windows.Forms.DataVisualization.Charting.Series series1 = new System.Windows.Forms.DataVisualization.Charting.Series();
+            System.ComponentModel.ComponentResourceManager resources = new System.ComponentModel.ComponentResourceManager(typeof(FrmMain));
             tableLayoutPanel1 = new System.Windows.Forms.TableLayoutPanel();
             tableLayoutPanel2 = new System.Windows.Forms.TableLayoutPanel();
             tableLayoutPanel3 = new System.Windows.Forms.TableLayoutPanel();
@@ -42,23 +43,12 @@
             panel1 = new System.Windows.Forms.Panel();
             tableLayoutPanel12 = new System.Windows.Forms.TableLayoutPanel();
             label1 = new System.Windows.Forms.Label();
-            Btn_Stop = new System.Windows.Forms.Button();
             lbl_CurrentProjectName = new System.Windows.Forms.Label();
-            Btn_Start = new System.Windows.Forms.Button();
-            Btn_OfflineVideoTest = new System.Windows.Forms.Button();
             Btn_TestWorkpieceAStart = new System.Windows.Forms.Button();
             Btn_TestWorkpieceAEnd = new System.Windows.Forms.Button();
-            Btn_CaptureSnapshot = new System.Windows.Forms.ToolStripMenuItem();
-            Btn_RecordVideo = new System.Windows.Forms.ToolStripMenuItem();
-            CaptureCamera1ToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
-            CaptureCamera2ToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
-            CaptureCamera3ToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
-            CaptureCamera4ToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
-            RecordCamera1ToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
-            RecordCamera2ToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
-            RecordCamera3ToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
-            RecordCamera4ToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
-            OfflineVideoInferenceToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
+            Btn_OfflineVideoTest = new System.Windows.Forms.Button();
+            Btn_Start = new System.Windows.Forms.Button();
+            Btn_Stop = new System.Windows.Forms.Button();
             tableLayoutPanel6 = new System.Windows.Forms.TableLayoutPanel();
             panel3 = new System.Windows.Forms.Panel();
             chart1 = new System.Windows.Forms.DataVisualization.Charting.Chart();
@@ -91,10 +81,21 @@
             txt_Log = new System.Windows.Forms.TextBox();
             statusStrip1 = new System.Windows.Forms.StatusStrip();
             Ts_Camera = new System.Windows.Forms.ToolStripStatusLabel();
+            Btn_CaptureSnapshot = new System.Windows.Forms.ToolStripMenuItem();
+            CaptureCamera1ToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
+            CaptureCamera2ToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
+            CaptureCamera3ToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
+            CaptureCamera4ToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
+            Btn_RecordVideo = new System.Windows.Forms.ToolStripMenuItem();
+            RecordCamera1ToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
+            RecordCamera2ToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
+            RecordCamera3ToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
+            RecordCamera4ToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
+            OfflineVideoInferenceToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             menuStrip1 = new System.Windows.Forms.MenuStrip();
-            相机操作ToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             项目管理ToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             行为编辑ToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
+            相机操作ToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             数据统计ToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             参数设置ToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             tableLayoutPanel1.SuspendLayout();
@@ -285,38 +286,68 @@
             label1.Dock = System.Windows.Forms.DockStyle.Fill;
             label1.Location = new System.Drawing.Point(3, 0);
             label1.Name = "label1";
-            label1.Size = new System.Drawing.Size(87, 44);
+            label1.Size = new System.Drawing.Size(46, 44);
             label1.TabIndex = 0;
             label1.Text = "项目:";
             label1.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
             // 
-            // Btn_Stop
-            // 
-            Btn_Stop.BackColor = System.Drawing.Color.FromArgb(151, 57, 62);
-            Btn_Stop.Dock = System.Windows.Forms.DockStyle.Fill;
-            Btn_Stop.FlatStyle = System.Windows.Forms.FlatStyle.Popup;
-            Btn_Stop.ForeColor = System.Drawing.Color.White;
-            Btn_Stop.Location = new System.Drawing.Point(497, 3);
-            Btn_Stop.Name = "Btn_Stop";
-            Btn_Stop.Size = new System.Drawing.Size(84, 38);
-            Btn_Stop.TabIndex = 2;
-            Btn_Stop.Text = "停止";
-            Btn_Stop.UseVisualStyleBackColor = false;
-            Btn_Stop.Click += Btn_StopMultiCamera_Click;
-            // 
             // lbl_CurrentProjectName
             // 
-            lbl_CurrentProjectName.AutoSize = true;
             lbl_CurrentProjectName.AutoEllipsis = true;
+            lbl_CurrentProjectName.AutoSize = true;
             lbl_CurrentProjectName.Dock = System.Windows.Forms.DockStyle.Fill;
             lbl_CurrentProjectName.Font = new System.Drawing.Font("微软雅黑", 9.75F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, 134);
             lbl_CurrentProjectName.ForeColor = System.Drawing.Color.FromArgb(92, 199, 214);
-            lbl_CurrentProjectName.Location = new System.Drawing.Point(96, 0);
+            lbl_CurrentProjectName.Location = new System.Drawing.Point(55, 0);
             lbl_CurrentProjectName.Name = "lbl_CurrentProjectName";
-            lbl_CurrentProjectName.Size = new System.Drawing.Size(134, 44);
+            lbl_CurrentProjectName.Size = new System.Drawing.Size(93, 44);
             lbl_CurrentProjectName.TabIndex = 1;
             lbl_CurrentProjectName.Text = "None";
             lbl_CurrentProjectName.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
+            // 
+            // Btn_TestWorkpieceAStart
+            // 
+            Btn_TestWorkpieceAStart.BackColor = System.Drawing.Color.FromArgb(35, 106, 140);
+            Btn_TestWorkpieceAStart.Dock = System.Windows.Forms.DockStyle.Fill;
+            Btn_TestWorkpieceAStart.Enabled = false;
+            Btn_TestWorkpieceAStart.FlatStyle = System.Windows.Forms.FlatStyle.Popup;
+            Btn_TestWorkpieceAStart.ForeColor = System.Drawing.Color.White;
+            Btn_TestWorkpieceAStart.Location = new System.Drawing.Point(154, 3);
+            Btn_TestWorkpieceAStart.Name = "Btn_TestWorkpieceAStart";
+            Btn_TestWorkpieceAStart.Size = new System.Drawing.Size(52, 38);
+            Btn_TestWorkpieceAStart.TabIndex = 3;
+            Btn_TestWorkpieceAStart.Text = "A开始";
+            Btn_TestWorkpieceAStart.UseVisualStyleBackColor = false;
+            Btn_TestWorkpieceAStart.Click += Btn_TestWorkpieceAStart_Click;
+            // 
+            // Btn_TestWorkpieceAEnd
+            // 
+            Btn_TestWorkpieceAEnd.BackColor = System.Drawing.Color.FromArgb(176, 125, 42);
+            Btn_TestWorkpieceAEnd.Dock = System.Windows.Forms.DockStyle.Fill;
+            Btn_TestWorkpieceAEnd.Enabled = false;
+            Btn_TestWorkpieceAEnd.FlatStyle = System.Windows.Forms.FlatStyle.Popup;
+            Btn_TestWorkpieceAEnd.ForeColor = System.Drawing.Color.White;
+            Btn_TestWorkpieceAEnd.Location = new System.Drawing.Point(212, 3);
+            Btn_TestWorkpieceAEnd.Name = "Btn_TestWorkpieceAEnd";
+            Btn_TestWorkpieceAEnd.Size = new System.Drawing.Size(52, 38);
+            Btn_TestWorkpieceAEnd.TabIndex = 4;
+            Btn_TestWorkpieceAEnd.Text = "A结束";
+            Btn_TestWorkpieceAEnd.UseVisualStyleBackColor = false;
+            Btn_TestWorkpieceAEnd.Click += Btn_TestWorkpieceAEnd_Click;
+            // 
+            // Btn_OfflineVideoTest
+            // 
+            Btn_OfflineVideoTest.BackColor = System.Drawing.Color.FromArgb(74, 91, 145);
+            Btn_OfflineVideoTest.Dock = System.Windows.Forms.DockStyle.Fill;
+            Btn_OfflineVideoTest.FlatStyle = System.Windows.Forms.FlatStyle.Popup;
+            Btn_OfflineVideoTest.ForeColor = System.Drawing.Color.White;
+            Btn_OfflineVideoTest.Location = new System.Drawing.Point(386, 3);
+            Btn_OfflineVideoTest.Name = "Btn_OfflineVideoTest";
+            Btn_OfflineVideoTest.Size = new System.Drawing.Size(75, 38);
+            Btn_OfflineVideoTest.TabIndex = 7;
+            Btn_OfflineVideoTest.Text = "模式:在线";
+            Btn_OfflineVideoTest.UseVisualStyleBackColor = false;
+            Btn_OfflineVideoTest.Click += Btn_OfflineVideoTest_Click;
             // 
             // Btn_Start
             // 
@@ -324,156 +355,28 @@
             Btn_Start.Dock = System.Windows.Forms.DockStyle.Fill;
             Btn_Start.FlatStyle = System.Windows.Forms.FlatStyle.Popup;
             Btn_Start.ForeColor = System.Drawing.Color.White;
-            Btn_Start.Location = new System.Drawing.Point(410, 3);
+            Btn_Start.Location = new System.Drawing.Point(467, 3);
             Btn_Start.Name = "Btn_Start";
-            Btn_Start.Size = new System.Drawing.Size(81, 38);
+            Btn_Start.Size = new System.Drawing.Size(52, 38);
             Btn_Start.TabIndex = 2;
             Btn_Start.Text = "启动";
             Btn_Start.UseVisualStyleBackColor = false;
             Btn_Start.Click += Btn_StartMultiCamera_Click;
-            //
-            // Btn_OfflineVideoTest
-            //
-            Btn_OfflineVideoTest.BackColor = System.Drawing.Color.FromArgb(74, 91, 145);
-            Btn_OfflineVideoTest.Dock = System.Windows.Forms.DockStyle.Fill;
-            Btn_OfflineVideoTest.FlatStyle = System.Windows.Forms.FlatStyle.Popup;
-            Btn_OfflineVideoTest.ForeColor = System.Drawing.Color.White;
-            Btn_OfflineVideoTest.Location = new System.Drawing.Point(352, 3);
-            Btn_OfflineVideoTest.Name = "Btn_OfflineVideoTest";
-            Btn_OfflineVideoTest.Size = new System.Drawing.Size(75, 38);
-            Btn_OfflineVideoTest.TabIndex = 7;
-            Btn_OfflineVideoTest.Text = "模式:在线";
-            Btn_OfflineVideoTest.UseVisualStyleBackColor = false;
-            Btn_OfflineVideoTest.Click += Btn_OfflineVideoTest_Click;
-            //
-            // Btn_TestWorkpieceAStart
-            //
-            Btn_TestWorkpieceAStart.BackColor = System.Drawing.Color.FromArgb(35, 106, 140);
-            Btn_TestWorkpieceAStart.Dock = System.Windows.Forms.DockStyle.Fill;
-            Btn_TestWorkpieceAStart.Enabled = false;
-            Btn_TestWorkpieceAStart.FlatStyle = System.Windows.Forms.FlatStyle.Popup;
-            Btn_TestWorkpieceAStart.ForeColor = System.Drawing.Color.White;
-            Btn_TestWorkpieceAStart.Location = new System.Drawing.Point(236, 3);
-            Btn_TestWorkpieceAStart.Name = "Btn_TestWorkpieceAStart";
-            Btn_TestWorkpieceAStart.Size = new System.Drawing.Size(81, 38);
-            Btn_TestWorkpieceAStart.TabIndex = 3;
-            Btn_TestWorkpieceAStart.Text = "A开始";
-            Btn_TestWorkpieceAStart.UseVisualStyleBackColor = false;
-            Btn_TestWorkpieceAStart.Click += Btn_TestWorkpieceAStart_Click;
-            //
-            // Btn_TestWorkpieceAEnd
-            //
-            Btn_TestWorkpieceAEnd.BackColor = System.Drawing.Color.FromArgb(176, 125, 42);
-            Btn_TestWorkpieceAEnd.Dock = System.Windows.Forms.DockStyle.Fill;
-            Btn_TestWorkpieceAEnd.Enabled = false;
-            Btn_TestWorkpieceAEnd.FlatStyle = System.Windows.Forms.FlatStyle.Popup;
-            Btn_TestWorkpieceAEnd.ForeColor = System.Drawing.Color.White;
-            Btn_TestWorkpieceAEnd.Location = new System.Drawing.Point(323, 3);
-            Btn_TestWorkpieceAEnd.Name = "Btn_TestWorkpieceAEnd";
-            Btn_TestWorkpieceAEnd.Size = new System.Drawing.Size(81, 38);
-            Btn_TestWorkpieceAEnd.TabIndex = 4;
-            Btn_TestWorkpieceAEnd.Text = "A结束";
-            Btn_TestWorkpieceAEnd.UseVisualStyleBackColor = false;
-            Btn_TestWorkpieceAEnd.Click += Btn_TestWorkpieceAEnd_Click;
-            //
-            // Btn_CaptureSnapshot
-            //
-            Btn_CaptureSnapshot.BackColor = System.Drawing.Color.FromArgb(18, 35, 47);
-            Btn_CaptureSnapshot.DropDownItems.AddRange(new System.Windows.Forms.ToolStripItem[] { CaptureCamera1ToolStripMenuItem, CaptureCamera2ToolStripMenuItem, CaptureCamera3ToolStripMenuItem, CaptureCamera4ToolStripMenuItem });
-            Btn_CaptureSnapshot.ForeColor = System.Drawing.Color.White;
-            Btn_CaptureSnapshot.Name = "Btn_CaptureSnapshot";
-            Btn_CaptureSnapshot.Size = new System.Drawing.Size(152, 24);
-            Btn_CaptureSnapshot.Text = "抓拍当前画面";
-            //
-            // Btn_RecordVideo
-            //
-            Btn_RecordVideo.BackColor = System.Drawing.Color.FromArgb(18, 35, 47);
-            Btn_RecordVideo.DropDownItems.AddRange(new System.Windows.Forms.ToolStripItem[] { RecordCamera1ToolStripMenuItem, RecordCamera2ToolStripMenuItem, RecordCamera3ToolStripMenuItem, RecordCamera4ToolStripMenuItem });
-            Btn_RecordVideo.ForeColor = System.Drawing.Color.White;
-            Btn_RecordVideo.Name = "Btn_RecordVideo";
-            Btn_RecordVideo.Size = new System.Drawing.Size(152, 24);
-            Btn_RecordVideo.Text = "开始录像";
-            //
-            // CaptureCamera1ToolStripMenuItem
-            //
-            CaptureCamera1ToolStripMenuItem.Enabled = false;
-            CaptureCamera1ToolStripMenuItem.ForeColor = System.Drawing.Color.White;
-            CaptureCamera1ToolStripMenuItem.Name = "CaptureCamera1ToolStripMenuItem";
-            CaptureCamera1ToolStripMenuItem.Size = new System.Drawing.Size(152, 24);
-            CaptureCamera1ToolStripMenuItem.Tag = 1;
-            CaptureCamera1ToolStripMenuItem.Text = "相机1";
-            CaptureCamera1ToolStripMenuItem.Click += CaptureCameraToolStripMenuItem_Click;
-            //
-            // CaptureCamera2ToolStripMenuItem
-            //
-            CaptureCamera2ToolStripMenuItem.Enabled = false;
-            CaptureCamera2ToolStripMenuItem.ForeColor = System.Drawing.Color.White;
-            CaptureCamera2ToolStripMenuItem.Name = "CaptureCamera2ToolStripMenuItem";
-            CaptureCamera2ToolStripMenuItem.Size = new System.Drawing.Size(152, 24);
-            CaptureCamera2ToolStripMenuItem.Tag = 2;
-            CaptureCamera2ToolStripMenuItem.Text = "相机2";
-            CaptureCamera2ToolStripMenuItem.Click += CaptureCameraToolStripMenuItem_Click;
-            //
-            // CaptureCamera3ToolStripMenuItem
-            //
-            CaptureCamera3ToolStripMenuItem.Enabled = false;
-            CaptureCamera3ToolStripMenuItem.ForeColor = System.Drawing.Color.White;
-            CaptureCamera3ToolStripMenuItem.Name = "CaptureCamera3ToolStripMenuItem";
-            CaptureCamera3ToolStripMenuItem.Size = new System.Drawing.Size(152, 24);
-            CaptureCamera3ToolStripMenuItem.Tag = 3;
-            CaptureCamera3ToolStripMenuItem.Text = "相机3";
-            CaptureCamera3ToolStripMenuItem.Click += CaptureCameraToolStripMenuItem_Click;
-            //
-            // CaptureCamera4ToolStripMenuItem
-            //
-            CaptureCamera4ToolStripMenuItem.Enabled = false;
-            CaptureCamera4ToolStripMenuItem.ForeColor = System.Drawing.Color.White;
-            CaptureCamera4ToolStripMenuItem.Name = "CaptureCamera4ToolStripMenuItem";
-            CaptureCamera4ToolStripMenuItem.Size = new System.Drawing.Size(152, 24);
-            CaptureCamera4ToolStripMenuItem.Tag = 4;
-            CaptureCamera4ToolStripMenuItem.Text = "相机4";
-            CaptureCamera4ToolStripMenuItem.Click += CaptureCameraToolStripMenuItem_Click;
-            //
-            // RecordCamera1ToolStripMenuItem
-            //
-            RecordCamera1ToolStripMenuItem.Enabled = false;
-            RecordCamera1ToolStripMenuItem.ForeColor = System.Drawing.Color.White;
-            RecordCamera1ToolStripMenuItem.Name = "RecordCamera1ToolStripMenuItem";
-            RecordCamera1ToolStripMenuItem.Size = new System.Drawing.Size(152, 24);
-            RecordCamera1ToolStripMenuItem.Tag = 1;
-            RecordCamera1ToolStripMenuItem.Text = "相机1";
-            RecordCamera1ToolStripMenuItem.Click += RecordCameraToolStripMenuItem_Click;
-            //
-            // RecordCamera2ToolStripMenuItem
-            //
-            RecordCamera2ToolStripMenuItem.Enabled = false;
-            RecordCamera2ToolStripMenuItem.ForeColor = System.Drawing.Color.White;
-            RecordCamera2ToolStripMenuItem.Name = "RecordCamera2ToolStripMenuItem";
-            RecordCamera2ToolStripMenuItem.Size = new System.Drawing.Size(152, 24);
-            RecordCamera2ToolStripMenuItem.Tag = 2;
-            RecordCamera2ToolStripMenuItem.Text = "相机2";
-            RecordCamera2ToolStripMenuItem.Click += RecordCameraToolStripMenuItem_Click;
-            //
-            // RecordCamera3ToolStripMenuItem
-            //
-            RecordCamera3ToolStripMenuItem.Enabled = false;
-            RecordCamera3ToolStripMenuItem.ForeColor = System.Drawing.Color.White;
-            RecordCamera3ToolStripMenuItem.Name = "RecordCamera3ToolStripMenuItem";
-            RecordCamera3ToolStripMenuItem.Size = new System.Drawing.Size(152, 24);
-            RecordCamera3ToolStripMenuItem.Tag = 3;
-            RecordCamera3ToolStripMenuItem.Text = "相机3";
-            RecordCamera3ToolStripMenuItem.Click += RecordCameraToolStripMenuItem_Click;
-            //
-            // RecordCamera4ToolStripMenuItem
-            //
-            RecordCamera4ToolStripMenuItem.Enabled = false;
-            RecordCamera4ToolStripMenuItem.ForeColor = System.Drawing.Color.White;
-            RecordCamera4ToolStripMenuItem.Name = "RecordCamera4ToolStripMenuItem";
-            RecordCamera4ToolStripMenuItem.Size = new System.Drawing.Size(152, 24);
-            RecordCamera4ToolStripMenuItem.Tag = 4;
-            RecordCamera4ToolStripMenuItem.Text = "相机4";
-            RecordCamera4ToolStripMenuItem.Click += RecordCameraToolStripMenuItem_Click;
-            //
+            // 
+            // Btn_Stop
+            // 
+            Btn_Stop.BackColor = System.Drawing.Color.FromArgb(151, 57, 62);
+            Btn_Stop.Dock = System.Windows.Forms.DockStyle.Fill;
+            Btn_Stop.FlatStyle = System.Windows.Forms.FlatStyle.Popup;
+            Btn_Stop.ForeColor = System.Drawing.Color.White;
+            Btn_Stop.Location = new System.Drawing.Point(525, 3);
+            Btn_Stop.Name = "Btn_Stop";
+            Btn_Stop.Size = new System.Drawing.Size(56, 38);
+            Btn_Stop.TabIndex = 2;
+            Btn_Stop.Text = "停止";
+            Btn_Stop.UseVisualStyleBackColor = false;
+            Btn_Stop.Click += Btn_StopMultiCamera_Click;
+            // 
             // tableLayoutPanel6
             // 
             tableLayoutPanel6.BackColor = System.Drawing.Color.FromArgb(10, 22, 31);
@@ -509,25 +412,25 @@
             // chart1
             // 
             chart1.BackColor = System.Drawing.Color.FromArgb(18, 35, 47);
-            chartArea2.AxisX.LabelStyle.ForeColor = System.Drawing.Color.FromArgb(168, 188, 201);
-            chartArea2.AxisX.LineColor = System.Drawing.Color.FromArgb(65, 91, 108);
-            chartArea2.AxisY.LabelStyle.ForeColor = System.Drawing.Color.FromArgb(168, 188, 201);
-            chartArea2.AxisY.LineColor = System.Drawing.Color.FromArgb(65, 91, 108);
-            chartArea2.BackColor = System.Drawing.Color.FromArgb(18, 35, 47);
-            chartArea2.Name = "ChartArea1";
-            chart1.ChartAreas.Add(chartArea2);
+            chartArea1.AxisX.LabelStyle.ForeColor = System.Drawing.Color.FromArgb(168, 188, 201);
+            chartArea1.AxisX.LineColor = System.Drawing.Color.FromArgb(65, 91, 108);
+            chartArea1.AxisY.LabelStyle.ForeColor = System.Drawing.Color.FromArgb(168, 188, 201);
+            chartArea1.AxisY.LineColor = System.Drawing.Color.FromArgb(65, 91, 108);
+            chartArea1.BackColor = System.Drawing.Color.FromArgb(18, 35, 47);
+            chartArea1.Name = "ChartArea1";
+            chart1.ChartAreas.Add(chartArea1);
             chart1.Dock = System.Windows.Forms.DockStyle.Fill;
-            legend2.BackColor = System.Drawing.Color.FromArgb(18, 35, 47);
-            legend2.ForeColor = System.Drawing.Color.FromArgb(225, 235, 242);
-            legend2.Name = "Legend1";
-            chart1.Legends.Add(legend2);
+            legend1.BackColor = System.Drawing.Color.FromArgb(18, 35, 47);
+            legend1.ForeColor = System.Drawing.Color.FromArgb(225, 235, 242);
+            legend1.Name = "Legend1";
+            chart1.Legends.Add(legend1);
             chart1.Location = new System.Drawing.Point(0, 0);
             chart1.Name = "chart1";
-            series2.ChartArea = "ChartArea1";
-            series2.ChartType = System.Windows.Forms.DataVisualization.Charting.SeriesChartType.Pie;
-            series2.Legend = "Legend1";
-            series2.Name = "Series1";
-            chart1.Series.Add(series2);
+            series1.ChartArea = "ChartArea1";
+            series1.ChartType = System.Windows.Forms.DataVisualization.Charting.SeriesChartType.Pie;
+            series1.Legend = "Legend1";
+            series1.Name = "Series1";
+            chart1.Series.Add(series1);
             chart1.Size = new System.Drawing.Size(180, 108);
             chart1.TabIndex = 0;
             chart1.Text = "chart1";
@@ -853,6 +756,113 @@
             Ts_Camera.Size = new System.Drawing.Size(68, 15);
             Ts_Camera.Text = "相机未连接";
             // 
+            // Btn_CaptureSnapshot
+            // 
+            Btn_CaptureSnapshot.BackColor = System.Drawing.Color.FromArgb(18, 35, 47);
+            Btn_CaptureSnapshot.DropDownItems.AddRange(new System.Windows.Forms.ToolStripItem[] { CaptureCamera1ToolStripMenuItem, CaptureCamera2ToolStripMenuItem, CaptureCamera3ToolStripMenuItem, CaptureCamera4ToolStripMenuItem });
+            Btn_CaptureSnapshot.ForeColor = System.Drawing.Color.White;
+            Btn_CaptureSnapshot.Name = "Btn_CaptureSnapshot";
+            Btn_CaptureSnapshot.Size = new System.Drawing.Size(190, 24);
+            Btn_CaptureSnapshot.Text = "抓拍当前画面";
+            // 
+            // CaptureCamera1ToolStripMenuItem
+            // 
+            CaptureCamera1ToolStripMenuItem.Enabled = false;
+            CaptureCamera1ToolStripMenuItem.ForeColor = System.Drawing.Color.White;
+            CaptureCamera1ToolStripMenuItem.Name = "CaptureCamera1ToolStripMenuItem";
+            CaptureCamera1ToolStripMenuItem.Size = new System.Drawing.Size(114, 24);
+            CaptureCamera1ToolStripMenuItem.Tag = 1;
+            CaptureCamera1ToolStripMenuItem.Text = "相机1";
+            CaptureCamera1ToolStripMenuItem.Click += CaptureCameraToolStripMenuItem_Click;
+            // 
+            // CaptureCamera2ToolStripMenuItem
+            // 
+            CaptureCamera2ToolStripMenuItem.Enabled = false;
+            CaptureCamera2ToolStripMenuItem.ForeColor = System.Drawing.Color.White;
+            CaptureCamera2ToolStripMenuItem.Name = "CaptureCamera2ToolStripMenuItem";
+            CaptureCamera2ToolStripMenuItem.Size = new System.Drawing.Size(114, 24);
+            CaptureCamera2ToolStripMenuItem.Tag = 2;
+            CaptureCamera2ToolStripMenuItem.Text = "相机2";
+            CaptureCamera2ToolStripMenuItem.Click += CaptureCameraToolStripMenuItem_Click;
+            // 
+            // CaptureCamera3ToolStripMenuItem
+            // 
+            CaptureCamera3ToolStripMenuItem.Enabled = false;
+            CaptureCamera3ToolStripMenuItem.ForeColor = System.Drawing.Color.White;
+            CaptureCamera3ToolStripMenuItem.Name = "CaptureCamera3ToolStripMenuItem";
+            CaptureCamera3ToolStripMenuItem.Size = new System.Drawing.Size(114, 24);
+            CaptureCamera3ToolStripMenuItem.Tag = 3;
+            CaptureCamera3ToolStripMenuItem.Text = "相机3";
+            CaptureCamera3ToolStripMenuItem.Click += CaptureCameraToolStripMenuItem_Click;
+            // 
+            // CaptureCamera4ToolStripMenuItem
+            // 
+            CaptureCamera4ToolStripMenuItem.Enabled = false;
+            CaptureCamera4ToolStripMenuItem.ForeColor = System.Drawing.Color.White;
+            CaptureCamera4ToolStripMenuItem.Name = "CaptureCamera4ToolStripMenuItem";
+            CaptureCamera4ToolStripMenuItem.Size = new System.Drawing.Size(114, 24);
+            CaptureCamera4ToolStripMenuItem.Tag = 4;
+            CaptureCamera4ToolStripMenuItem.Text = "相机4";
+            CaptureCamera4ToolStripMenuItem.Click += CaptureCameraToolStripMenuItem_Click;
+            // 
+            // Btn_RecordVideo
+            // 
+            Btn_RecordVideo.BackColor = System.Drawing.Color.FromArgb(18, 35, 47);
+            Btn_RecordVideo.DropDownItems.AddRange(new System.Windows.Forms.ToolStripItem[] { RecordCamera1ToolStripMenuItem, RecordCamera2ToolStripMenuItem, RecordCamera3ToolStripMenuItem, RecordCamera4ToolStripMenuItem });
+            Btn_RecordVideo.ForeColor = System.Drawing.Color.White;
+            Btn_RecordVideo.Name = "Btn_RecordVideo";
+            Btn_RecordVideo.Size = new System.Drawing.Size(190, 24);
+            Btn_RecordVideo.Text = "开始录像";
+            // 
+            // RecordCamera1ToolStripMenuItem
+            // 
+            RecordCamera1ToolStripMenuItem.Enabled = false;
+            RecordCamera1ToolStripMenuItem.ForeColor = System.Drawing.Color.White;
+            RecordCamera1ToolStripMenuItem.Name = "RecordCamera1ToolStripMenuItem";
+            RecordCamera1ToolStripMenuItem.Size = new System.Drawing.Size(114, 24);
+            RecordCamera1ToolStripMenuItem.Tag = 1;
+            RecordCamera1ToolStripMenuItem.Text = "相机1";
+            RecordCamera1ToolStripMenuItem.Click += RecordCameraToolStripMenuItem_Click;
+            // 
+            // RecordCamera2ToolStripMenuItem
+            // 
+            RecordCamera2ToolStripMenuItem.Enabled = false;
+            RecordCamera2ToolStripMenuItem.ForeColor = System.Drawing.Color.White;
+            RecordCamera2ToolStripMenuItem.Name = "RecordCamera2ToolStripMenuItem";
+            RecordCamera2ToolStripMenuItem.Size = new System.Drawing.Size(114, 24);
+            RecordCamera2ToolStripMenuItem.Tag = 2;
+            RecordCamera2ToolStripMenuItem.Text = "相机2";
+            RecordCamera2ToolStripMenuItem.Click += RecordCameraToolStripMenuItem_Click;
+            // 
+            // RecordCamera3ToolStripMenuItem
+            // 
+            RecordCamera3ToolStripMenuItem.Enabled = false;
+            RecordCamera3ToolStripMenuItem.ForeColor = System.Drawing.Color.White;
+            RecordCamera3ToolStripMenuItem.Name = "RecordCamera3ToolStripMenuItem";
+            RecordCamera3ToolStripMenuItem.Size = new System.Drawing.Size(114, 24);
+            RecordCamera3ToolStripMenuItem.Tag = 3;
+            RecordCamera3ToolStripMenuItem.Text = "相机3";
+            RecordCamera3ToolStripMenuItem.Click += RecordCameraToolStripMenuItem_Click;
+            // 
+            // RecordCamera4ToolStripMenuItem
+            // 
+            RecordCamera4ToolStripMenuItem.Enabled = false;
+            RecordCamera4ToolStripMenuItem.ForeColor = System.Drawing.Color.White;
+            RecordCamera4ToolStripMenuItem.Name = "RecordCamera4ToolStripMenuItem";
+            RecordCamera4ToolStripMenuItem.Size = new System.Drawing.Size(114, 24);
+            RecordCamera4ToolStripMenuItem.Tag = 4;
+            RecordCamera4ToolStripMenuItem.Text = "相机4";
+            RecordCamera4ToolStripMenuItem.Click += RecordCameraToolStripMenuItem_Click;
+            // 
+            // OfflineVideoInferenceToolStripMenuItem
+            // 
+            OfflineVideoInferenceToolStripMenuItem.BackColor = System.Drawing.Color.FromArgb(18, 35, 47);
+            OfflineVideoInferenceToolStripMenuItem.ForeColor = System.Drawing.Color.White;
+            OfflineVideoInferenceToolStripMenuItem.Name = "OfflineVideoInferenceToolStripMenuItem";
+            OfflineVideoInferenceToolStripMenuItem.Size = new System.Drawing.Size(190, 24);
+            OfflineVideoInferenceToolStripMenuItem.Text = "离线视频抽帧推理";
+            OfflineVideoInferenceToolStripMenuItem.Click += OfflineVideoInferenceToolStripMenuItem_Click;
+            // 
             // menuStrip1
             // 
             menuStrip1.BackColor = System.Drawing.Color.FromArgb(14, 37, 51);
@@ -863,25 +873,6 @@
             menuStrip1.Size = new System.Drawing.Size(1924, 28);
             menuStrip1.TabIndex = 1;
             menuStrip1.Text = "menuStrip1";
-            //
-            // 相机操作ToolStripMenuItem
-            //
-            相机操作ToolStripMenuItem.DropDown.BackColor = System.Drawing.Color.FromArgb(18, 35, 47);
-            相机操作ToolStripMenuItem.DropDownItems.AddRange(new System.Windows.Forms.ToolStripItem[] { Btn_CaptureSnapshot, Btn_RecordVideo, OfflineVideoInferenceToolStripMenuItem });
-            相机操作ToolStripMenuItem.ForeColor = System.Drawing.Color.White;
-            相机操作ToolStripMenuItem.Name = "相机操作ToolStripMenuItem";
-            相机操作ToolStripMenuItem.Size = new System.Drawing.Size(77, 24);
-            相机操作ToolStripMenuItem.Text = "相机操作";
-            相机操作ToolStripMenuItem.DropDownOpening += CameraOperationToolStripMenuItem_DropDownOpening;
-            //
-            // OfflineVideoInferenceToolStripMenuItem
-            //
-            OfflineVideoInferenceToolStripMenuItem.BackColor = System.Drawing.Color.FromArgb(18, 35, 47);
-            OfflineVideoInferenceToolStripMenuItem.ForeColor = System.Drawing.Color.White;
-            OfflineVideoInferenceToolStripMenuItem.Name = "OfflineVideoInferenceToolStripMenuItem";
-            OfflineVideoInferenceToolStripMenuItem.Size = new System.Drawing.Size(214, 24);
-            OfflineVideoInferenceToolStripMenuItem.Text = "离线视频抽帧推理";
-            OfflineVideoInferenceToolStripMenuItem.Click += OfflineVideoInferenceToolStripMenuItem_Click;
             // 
             // 项目管理ToolStripMenuItem
             // 
@@ -898,6 +889,15 @@
             行为编辑ToolStripMenuItem.Size = new System.Drawing.Size(77, 24);
             行为编辑ToolStripMenuItem.Text = "行为编辑";
             行为编辑ToolStripMenuItem.Click += 行为编辑ToolStripMenuItem_Click;
+            // 
+            // 相机操作ToolStripMenuItem
+            // 
+            相机操作ToolStripMenuItem.DropDownItems.AddRange(new System.Windows.Forms.ToolStripItem[] { Btn_CaptureSnapshot, Btn_RecordVideo, OfflineVideoInferenceToolStripMenuItem });
+            相机操作ToolStripMenuItem.ForeColor = System.Drawing.Color.White;
+            相机操作ToolStripMenuItem.Name = "相机操作ToolStripMenuItem";
+            相机操作ToolStripMenuItem.Size = new System.Drawing.Size(77, 24);
+            相机操作ToolStripMenuItem.Text = "相机操作";
+            相机操作ToolStripMenuItem.DropDownOpening += CameraOperationToolStripMenuItem_DropDownOpening;
             // 
             // 数据统计ToolStripMenuItem
             // 
@@ -925,6 +925,7 @@
             Controls.Add(menuStrip1);
             Font = new System.Drawing.Font("Microsoft YaHei UI", 9F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, 134);
             ForeColor = System.Drawing.Color.FromArgb(225, 235, 242);
+            Icon = (System.Drawing.Icon)resources.GetObject("$this.Icon");
             MainMenuStrip = menuStrip1;
             Margin = new System.Windows.Forms.Padding(4);
             Name = "FrmMain";
