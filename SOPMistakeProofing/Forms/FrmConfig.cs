@@ -37,7 +37,8 @@ namespace SOPMistakeProofing.Forms
             ProjectConfigurationNormalizer.Normalize(parameters);
             ObjParam = parameters;
             var runtimeModeNode = new TreeNode("运行模式") { Tag = parameters.RuntimeMode };
-            var plcNode = new TreeNode("PLC通讯（S7-1500）") { Tag = parameters.PlcVariables };
+            var plc1Node = new TreeNode("PLC1通讯（S7-1500）") { Tag = parameters.PlcVariables };
+            var plc2Node = new TreeNode("PLC2通讯（S7-1500）") { Tag = parameters.Plc2Variables };
             var productionNode = new TreeNode("生产参数") { Tag = parameters.ProductionConfig };
             var cameraRoot = new TreeNode("相机参数");
             foreach (var camera in parameters.Cameras)
@@ -50,7 +51,8 @@ namespace SOPMistakeProofing.Forms
                 workpieceRoot.Nodes.Add(new TreeNode(workpiece.DisplayName) { Tag = workpiece });
             }
             treeView1.Nodes.Add(runtimeModeNode);
-            treeView1.Nodes.Add(plcNode);
+            treeView1.Nodes.Add(plc1Node);
+            treeView1.Nodes.Add(plc2Node);
             treeView1.Nodes.Add(productionNode);
             treeView1.Nodes.Add(cameraRoot);
             treeView1.Nodes.Add(workpieceRoot);
@@ -117,6 +119,7 @@ namespace SOPMistakeProofing.Forms
             {
                 parameters.RuntimeMode = config.RuntimeMode.Clone();
                 parameters.PlcVariables = config.PlcVariables.Clone();
+                parameters.Plc2Variables = config.Plc2Variables.Clone();
                 parameters.ProductionConfig = config.ProductionConfig.Clone();
                 parameters.Cameras = config.Cameras.ConvertAll(item => item.Clone());
                 parameters.WorkpieceSlots = config.WorkpieceSlots.ConvertAll(item => item.Clone());

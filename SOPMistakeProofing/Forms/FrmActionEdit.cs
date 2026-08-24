@@ -15,7 +15,10 @@ namespace SOPMistakeProofing.Forms
     public partial class FrmActionEdit : Form
     {
         private readonly BindingList<SopActionItem> _actions = new BindingList<SopActionItem>();
+        private readonly BindingList<ActionListRow> _visibleActions = new BindingList<ActionListRow>();
         private readonly BindingSource _bindingSource = new BindingSource();
+        private readonly Dictionary<string, string> _cameraReferenceImagePaths = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, List<ImagePointDefinition>> _cameraReferenceCorners = new Dictionary<string, List<ImagePointDefinition>>(StringComparer.OrdinalIgnoreCase);
         private readonly string _projectName;
         private HoleRoiDefinition _editingRoi = new HoleRoiDefinition();
         private Image _referenceImage;
@@ -28,7 +31,26 @@ namespace SOPMistakeProofing.Forms
         private string _selectedCameraId = "CAM1";
         private string _editingHoleId = string.Empty;
         private bool _switchingCameraObservation;
+        private bool _switchingViewFilter;
+        private int _selectedLaneId = 1;
         private int _globalRoiRadiusPixels = 30; // 当前项目全部孔位共用的ROI扩散像素。
+        private bool _definingReferenceCorners; // 设置后左键依次采集左上、右上、右下、左下四个基准点。
+
+        private sealed class ActionListRow
+        {
+            public SopActionItem Action { get; set; }
+            public int StepNo { get; set; }
+            public int LaneId { get; set; }
+            public int LaneOrder { get; set; }
+            public string ActionName { get; set; }
+            public int StayTimeMs { get; set; }
+            public string RoiRectangleText { get; set; }
+            public string AngleRangeText { get; set; }
+            public string Device { get; set; }
+            public string TriggerCondition { get; set; }
+            public bool Enabled { get; set; }
+            public string RoiStatus { get; set; }
+        }
 
         public FrmActionEdit() : this(RuntimeContextService.CurrentProjectName)
         {
@@ -57,6 +79,7 @@ namespace SOPMistakeProofing.Forms
                 }
 
                 NormalizeStepNo();
+                RefreshActionList();
                 RefreshSummary();
                 ResetEditorForNewItem();
             }
@@ -68,12 +91,14 @@ namespace SOPMistakeProofing.Forms
                 ? RuntimeContextService.CurrentProjectParameters
                 : ProjectManagerService.LoadProjectParameters(_projectName);
             ProjectConfigurationNormalizer.Normalize(parameters);
+            LoadCameraReferenceImagePaths(parameters);
+            LoadCameraReferenceCorners(parameters);
             _globalRoiRadiusPixels = parameters.ProductionConfig.HoleRoiRadiusPixels;
             _loadingRoiValues = true;
             numRoiRadius.Value = ClampDecimal(_globalRoiRadiusPixels, numRoiRadius.Minimum, numRoiRadius.Maximum);
             _loadingRoiValues = false;
 
-            _bindingSource.DataSource = _actions;
+            _bindingSource.DataSource = _visibleActions;
             dgvActions.AutoGenerateColumns = false;
             dgvActions.DataSource = _bindingSource;
 
@@ -91,19 +116,62 @@ namespace SOPMistakeProofing.Forms
             UpdateButtonState();
         }
 
+        /// <summary>
+        /// 退出左侧已选孔位的编辑状态，并切换到下一个未使用编号的新孔位。
+        /// </summary>
         private void BtnNew_Click(object sender, EventArgs e)
         {
-            dgvActions.ClearSelection();
-            dgvActions.CurrentCell = null;
-            if (SaveCurrentAction(true))
+            ResetEditorForNewItem();
+            lblRoiStatus.Text = string.Format(
+                "已进入新增模式：当前孔位 {0}。请在画面中单击孔位中心，然后点击“保存孔位(S)”。",
+                _editingHoleId);
+        }
+
+        /// <summary>
+        /// 在非文本录入状态下按A新增孔位、按S保存孔位，文本编辑时保留正常字母输入。
+        /// </summary>
+        private void FrmActionEdit_KeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Modifiers != Keys.None || IsTextEntryControl(ActiveControl))
             {
-                ResetEditorForNewItem();
+                return;
             }
+
+            if (e.KeyCode == Keys.A)
+            {
+                btnNew.PerformClick();
+            }
+            else if (e.KeyCode == Keys.S)
+            {
+                btnApply.PerformClick();
+            }
+            else
+            {
+                return;
+            }
+
+            e.Handled = true;
+            e.SuppressKeyPress = true;
+        }
+
+        /// <summary>
+        /// 判断当前焦点是否正在接收字符，防止快捷键抢占名称、描述或表格单元格输入。
+        /// </summary>
+        private static bool IsTextEntryControl(Control control)
+        {
+            if (control is TextBoxBase || control is ComboBox)
+            {
+                return true;
+            }
+
+            var grid = control as DataGridView;
+            return grid != null && grid.IsCurrentCellInEditMode;
         }
 
         private void BtnDelete_Click(object sender, EventArgs e)
         {
             var selectedIndex = GetSelectedIndex();
+            var selectedVisibleIndex = GetSelectedVisibleIndex();
             if (selectedIndex < 0)
             {
                 MessageBox.Show(this, "请先选择要删除的孔位。", "提示", MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -117,11 +185,12 @@ namespace SOPMistakeProofing.Forms
 
             _actions.RemoveAt(selectedIndex);
             NormalizeStepNo();
+            RefreshActionList();
             RefreshSummary();
 
-            if (_actions.Count > 0)
+            if (_visibleActions.Count > 0)
             {
-                SelectRow(Math.Min(selectedIndex, _actions.Count - 1));
+                SelectVisibleRow(Math.Min(selectedVisibleIndex, _visibleActions.Count - 1));
             }
             else
             {
@@ -141,7 +210,16 @@ namespace SOPMistakeProofing.Forms
 
         private void BtnApply_Click(object sender, EventArgs e)
         {
-            SaveCurrentAction(true);
+            var action = GetSelectedAction();
+            if (!SaveCurrentAction(false, false))
+            {
+                return;
+            }
+
+            if (action != null)
+            {
+                SelectNextUnconfiguredAction(action);
+            }
         }
 
         private void BtnReset_Click(object sender, EventArgs e)
@@ -191,7 +269,7 @@ namespace SOPMistakeProofing.Forms
             return SaveCurrentAction(showMessage);
         }
 
-        private bool SaveCurrentAction(bool showMessage)
+        private bool SaveCurrentAction(bool showMessage, bool showConfirmationMessage = true)
         {
             SopActionItem editorItem;
             if (!TryBuildActionFromEditor(out editorItem, showMessage))
@@ -208,6 +286,7 @@ namespace SOPMistakeProofing.Forms
                     editorItem.StepNo = _actions.Count + 1;
                     _actions.Add(editorItem);
                     NormalizeStepNo();
+                    RefreshActionList();
                     dgvActions.ClearSelection();
                     dgvActions.CurrentCell = null;
                 }
@@ -234,14 +313,14 @@ namespace SOPMistakeProofing.Forms
                 _suspendSelectionChanged = true;
                 try
                 {
-                    _bindingSource.ResetBindings(false);
+                    RefreshActionList(action);
                 }
                 finally
                 {
                     _suspendSelectionChanged = false;
                 }
 
-                if (showMessage)
+                if (showMessage && showConfirmationMessage)
                 {
                     MessageBox.Show(this, "当前孔位参数和ROI已更新。", "提示", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 }
@@ -258,6 +337,7 @@ namespace SOPMistakeProofing.Forms
             var holeName = txtHoleName.Text.Trim();
             if (string.IsNullOrWhiteSpace(holeName))
             {
+                lblRoiStatus.Text = "保存失败：请输入孔位名称。";
                 if (showMessage)
                 {
                     MessageBox.Show(this, "请输入孔位名称。", "提示", MessageBoxButtons.OK, MessageBoxIcon.Warning);
@@ -280,15 +360,25 @@ namespace SOPMistakeProofing.Forms
             SaveCurrentCameraObservation();
             item.CameraObservations = _editingCameraObservations.ConvertAll(observation => observation.Clone());
             var camera1Observation = item.CameraObservations.FirstOrDefault(observation => observation != null
-                && string.Equals(observation.CameraId, "CAM1", StringComparison.OrdinalIgnoreCase));
-            item.Roi = camera1Observation == null ? BuildRoiFromEditor() : camera1Observation.Roi.Clone();
-            item.TimeoutSeconds = Math.Max(1, (item.Roi.MinStayMs + 999) / 1000 + 4);
-
+                && string.Equals(observation.CameraId, "CAM1", StringComparison.OrdinalIgnoreCase)
+                && observation.Roi != null
+                && observation.Roi.IsConfigured);
+            item.Roi = camera1Observation == null
+                ? new HoleRoiDefinition
+                {
+                    HoleId = _editingHoleId,
+                    HoleName = holeName,
+                    AngleMin = Convert.ToDouble(numAngleMin.Value),
+                    AngleMax = Convert.ToDouble(numAngleMax.Value),
+                    MinStayMs = Convert.ToInt32(numMinStay.Value)
+                }
+                : camera1Observation.Roi.Clone();
             if (!item.CameraObservations.Any(observation => observation != null
                 && observation.Enabled
                 && observation.Roi != null
                 && observation.Roi.IsConfigured))
             {
+                lblRoiStatus.Text = "保存失败：请加载参考图并框选当前孔位ROI。";
                 if (showMessage)
                 {
                     MessageBox.Show(this, "请加载参考图并框选当前孔位ROI。", "提示", MessageBoxButtons.OK, MessageBoxIcon.Warning);
@@ -297,10 +387,17 @@ namespace SOPMistakeProofing.Forms
                 return false;
             }
 
+            var timingRoi = item.CameraObservations.First(observation => observation != null
+                && observation.Enabled
+                && observation.Roi != null
+                && observation.Roi.IsConfigured).Roi;
+            item.TimeoutSeconds = Math.Max(1, (timingRoi.MinStayMs + 999) / 1000 + 4);
+
             if (item.CameraObservations.Any(observation => observation != null
                 && observation.Roi != null
                 && observation.Roi.AngleMin > observation.Roi.AngleMax))
             {
+                lblRoiStatus.Text = "保存失败：允许角度的最小值不能大于最大值。";
                 if (showMessage)
                 {
                     MessageBox.Show(this, "允许角度的最小值不能大于最大值。", "提示", MessageBoxButtons.OK, MessageBoxIcon.Warning);
@@ -321,23 +418,20 @@ namespace SOPMistakeProofing.Forms
                 return;
             }
 
-            var selectedLaneId = _actions[selectedIndex].LaneId;
-            var targetIndex = selectedIndex + offset;
-            while (targetIndex >= 0
-                   && targetIndex < _actions.Count
-                   && _actions[targetIndex].LaneId != selectedLaneId)
-            {
-                targetIndex += offset;
-            }
-            if (targetIndex < 0 || targetIndex >= _actions.Count)
+            var selectedVisibleIndex = GetSelectedVisibleIndex();
+            var targetVisibleIndex = selectedVisibleIndex + offset;
+            if (targetVisibleIndex < 0 || targetVisibleIndex >= _visibleActions.Count)
             {
                 return;
             }
 
             var currentAction = _actions[selectedIndex];
+            var targetAction = _visibleActions[targetVisibleIndex].Action;
+            var targetIndex = _actions.IndexOf(targetAction);
             _actions.RemoveAt(selectedIndex);
             _actions.Insert(targetIndex, currentAction);
             NormalizeStepNo();
+            RefreshActionList(currentAction);
             SelectRow(targetIndex);
             RefreshSummary();
         }
@@ -382,7 +476,7 @@ namespace SOPMistakeProofing.Forms
 
             var backup = _actions.Select(item => item.Clone()).ToList();
             _actions.Clear();
-            _bindingSource.ResetBindings(false);
+            RefreshActionList();
 
             if (!SaveActionsToStorage())
             {
@@ -391,7 +485,7 @@ namespace SOPMistakeProofing.Forms
                     _actions.Add(item);
                 }
                 NormalizeStepNo();
-                _bindingSource.ResetBindings(false);
+                RefreshActionList();
                 RefreshSummary();
                 return;
             }
@@ -403,7 +497,10 @@ namespace SOPMistakeProofing.Forms
 
         private void RefreshSummary()
         {
-            lblSummary.Text = string.Format("共 {0} 个拉铆孔位（通路1：{1}，通路2：{2}），已配置多相机ROI {3} 个",
+            lblSummary.Text = string.Format("通路{0}物理孔位：{1} 个；当前编辑 {2} ROI；项目共 {3} 个孔位（通路1：{4}，通路2：{5}），相机ROI {6} 个",
+                _selectedLaneId,
+                _visibleActions.Count,
+                _selectedCameraId,
                 _actions.Count,
                 _actions.Count(item => item.LaneId == 1),
                 _actions.Count(item => item.LaneId == 2),
@@ -430,11 +527,11 @@ namespace SOPMistakeProofing.Forms
             }
 
             NormalizeStepNo();
-            _bindingSource.ResetBindings(false);
+            RefreshActionList();
 
-            if (_actions.Count > 0)
+            if (_visibleActions.Count > 0)
             {
-                SelectRow(0);
+                SelectVisibleRow(0);
             }
         }
 
@@ -445,10 +542,25 @@ namespace SOPMistakeProofing.Forms
                 RuntimeContextService.UpdateProjectParameters(_projectName, parameters =>
                 {
                     var items = ActionItems.Select(item => item.Clone()).ToList();
+                    SynchronizeReferenceImagePaths(items);
                     parameters.SopActions = items;
                     parameters.ProductionConfig = parameters.ProductionConfig ?? new ProductionConfig();
                     parameters.ProductionConfig.HoleRoiRadiusPixels = _globalRoiRadiusPixels;
+                    foreach (var camera in parameters.Cameras.Where(item => item != null))
+                    {
+                        string referenceImagePath;
+                        camera.SopReferenceImagePath = _cameraReferenceImagePaths.TryGetValue(camera.CameraId, out referenceImagePath)
+                            ? referenceImagePath
+                            : null;
+                        camera.Localization = camera.Localization ?? new WorkpieceLocalizationDefinition();
+                        camera.Localization.ReferenceCorners = GetReferenceCorners(camera.CameraId)
+                            .Select(point => point.Clone())
+                            .ToList();
+                        camera.Localization.Enabled = camera.Localization.ReferenceCorners.Count == 4;
+                        camera.Localization.MinimumValidCorners = 4;
+                    }
                 });
+                CleanupUnusedReferenceImages();
 
                 return true;
             }
@@ -456,6 +568,62 @@ namespace SOPMistakeProofing.Forms
             {
                 MessageBox.Show(this, "SOP配置保存失败：" + ex.Message, "提示", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return false;
+            }
+        }
+
+        /// <summary>将每个孔位的相机观察ROI统一关联到该相机当前唯一的参考图。</summary>
+        private void SynchronizeReferenceImagePaths(IEnumerable<SopActionItem> actions)
+        {
+            foreach (var action in actions.Where(item => item != null))
+            {
+                foreach (var observation in action.CameraObservations ?? new List<CameraObservationDefinition>())
+                {
+                    if (observation == null || observation.Roi == null)
+                    {
+                        continue;
+                    }
+
+                    string referenceImagePath;
+                    observation.Roi.ReferenceImagePath = _cameraReferenceImagePaths.TryGetValue(
+                        observation.CameraId ?? string.Empty,
+                        out referenceImagePath)
+                        ? referenceImagePath
+                        : null;
+                }
+
+                if (action.Roi != null)
+                {
+                    string camera1ReferenceImagePath;
+                    action.Roi.ReferenceImagePath = _cameraReferenceImagePaths.TryGetValue("CAM1", out camera1ReferenceImagePath)
+                        ? camera1ReferenceImagePath
+                        : null;
+                }
+            }
+        }
+
+        /// <summary>删除项目参考图目录中未被CAM1至CAM4当前配置引用的历史图片。</summary>
+        private void CleanupUnusedReferenceImages()
+        {
+            var projectDirectory = ProjectManagerService.GetProjectDirectory(_projectName);
+            var referenceDirectory = Path.Combine(projectDirectory, "Images", "SopReference");
+            if (!Directory.Exists(referenceDirectory))
+            {
+                return;
+            }
+
+            var activePaths = new HashSet<string>(
+                _cameraReferenceImagePaths.Values
+                    .Where(path => !string.IsNullOrWhiteSpace(path))
+                    .Select(path => Path.GetFullPath(Path.IsPathRooted(path)
+                        ? path
+                        : Path.Combine(projectDirectory, path))),
+                StringComparer.OrdinalIgnoreCase);
+            foreach (var filePath in Directory.EnumerateFiles(referenceDirectory, "*", SearchOption.AllDirectories))
+            {
+                if (!activePaths.Contains(Path.GetFullPath(filePath)))
+                {
+                    File.Delete(filePath);
+                }
             }
         }
 
@@ -485,15 +653,35 @@ namespace SOPMistakeProofing.Forms
             LoadRoiEditor(roi);
         }
 
+        /// <summary>
+        /// 清除列表选择及旧孔位编辑缓存，并准备当前通路的下一个新孔位。
+        /// </summary>
         private void ResetEditorForNewItem()
         {
-            dgvActions.ClearSelection();
-            dgvActions.CurrentCell = null;
+            var selectionChangedWasSuspended = _suspendSelectionChanged;
+            _suspendSelectionChanged = true;
+            try
+            {
+                dgvActions.ClearSelection();
+                dgvActions.CurrentCell = null;
+            }
+            finally
+            {
+                _suspendSelectionChanged = selectionChangedWasSuspended;
+            }
             txtStepNo.Text = (_actions.Count + 1).ToString();
-            cmbLane.SelectedIndex = 0;
+            _switchingViewFilter = true;
+            try
+            {
+                cmbLane.SelectedIndex = _selectedLaneId == 2 ? 1 : 0;
+            }
+            finally
+            {
+                _switchingViewFilter = false;
+            }
             _editingHoleId = GetNextHoleId();
             _editingCameraObservations = new List<CameraObservationDefinition>();
-            SelectCamera("CAM1");
+            SelectCamera(_selectedCameraId);
             LoadRoiEditor(new HoleRoiDefinition
             {
                 HoleId = _editingHoleId,
@@ -504,44 +692,191 @@ namespace SOPMistakeProofing.Forms
             UpdateButtonState();
         }
 
-        private int GetSelectedIndex()
+        /// <summary>
+        /// 按当前通路重建共享物理孔位列表，并显示当前相机对应的ROI配置状态。
+        /// </summary>
+        private void RefreshActionList(SopActionItem preferredAction = null)
         {
-            return dgvActions.SelectedRows.Count == 0 ? -1 : dgvActions.SelectedRows[0].Index;
+            var selectionChangedWasSuspended = _suspendSelectionChanged;
+            _suspendSelectionChanged = true;
+            _visibleActions.RaiseListChangedEvents = false;
+            try
+            {
+                _visibleActions.Clear();
+                foreach (var action in _actions.Where(item => item != null && item.LaneId == _selectedLaneId))
+                {
+                    var observation = GetCameraObservationForDisplay(action, _selectedCameraId);
+                    _visibleActions.Add(CreateActionListRow(action, observation));
+                }
+            }
+            finally
+            {
+                _visibleActions.RaiseListChangedEvents = true;
+                _bindingSource.ResetBindings(false);
+                _suspendSelectionChanged = selectionChangedWasSuspended;
+            }
+
+            groupBoxList.Text = string.Format("AIDT孔位映射 - 通路{0}（当前编辑 {1} ROI）", _selectedLaneId, _selectedCameraId);
+            if (preferredAction != null)
+            {
+                var visibleIndex = _visibleActions.ToList().FindIndex(row => ReferenceEquals(row.Action, preferredAction));
+                SelectVisibleRow(visibleIndex);
+            }
+
+            UpdateButtonState();
         }
 
-        private SopActionItem GetSelectedAction()
+        /// <summary>
+        /// 创建当前相机视角下的表格行，使ROI状态和停留时间显示当前相机的数据。
+        /// </summary>
+        private static ActionListRow CreateActionListRow(SopActionItem action, CameraObservationDefinition observation)
         {
-            var selectedIndex = GetSelectedIndex();
-            if (selectedIndex < 0 || selectedIndex >= _actions.Count)
+            var roi = observation == null ? null : observation.Roi;
+            return new ActionListRow
+            {
+                Action = action,
+                StepNo = action.StepNo,
+                LaneId = action.LaneId,
+                LaneOrder = action.LaneOrder,
+                ActionName = action.ActionName,
+                StayTimeMs = roi == null ? 0 : roi.MinStayMs,
+                RoiRectangleText = roi == null || !roi.IsConfigured
+                    ? "-"
+                    : string.Format("X:{0} Y:{1} W:{2} H:{3}", roi.X, roi.Y, roi.Width, roi.Height),
+                AngleRangeText = roi == null ? "-" : string.Format("{0:0.#}°~{1:0.#}°", roi.AngleMin, roi.AngleMax),
+                Device = action.Device,
+                TriggerCondition = action.TriggerCondition,
+                Enabled = action.Enabled,
+                RoiStatus = observation != null && observation.Enabled && roi != null && roi.IsConfigured
+                    ? "已设置"
+                    : "未设置"
+            };
+        }
+
+        /// <summary>
+        /// 返回物理孔位在指定相机下的观察定义，并兼容旧版CAM1 ROI。
+        /// </summary>
+        private static CameraObservationDefinition GetCameraObservationForDisplay(SopActionItem action, string cameraId)
+        {
+            var observation = action.CameraObservations == null
+                ? null
+                : action.CameraObservations.FirstOrDefault(item => item != null
+                    && string.Equals(item.CameraId, cameraId, StringComparison.OrdinalIgnoreCase));
+            if (observation != null)
+            {
+                return observation;
+            }
+
+            if (!string.Equals(cameraId, "CAM1", StringComparison.OrdinalIgnoreCase)
+                || action.Roi == null
+                || !action.Roi.IsConfigured)
             {
                 return null;
             }
 
-            return _actions[selectedIndex];
+            return new CameraObservationDefinition
+            {
+                CameraId = "CAM1",
+                Enabled = true,
+                Roi = action.Roi
+            };
         }
 
-        private void SelectRow(int index)
+        /// <summary>
+        /// 返回当前表格选中行在筛选结果中的位置。
+        /// </summary>
+        private int GetSelectedVisibleIndex()
         {
+            return dgvActions.SelectedRows.Count == 0 ? -1 : dgvActions.SelectedRows[0].Index;
+        }
+
+        /// <summary>
+        /// 选择筛选结果中的指定行，索引无效时保持列表无选择状态。
+        /// </summary>
+        private void SelectVisibleRow(int index)
+        {
+            dgvActions.ClearSelection();
+            dgvActions.CurrentCell = null;
             if (index < 0 || index >= dgvActions.Rows.Count)
             {
                 return;
             }
 
-            dgvActions.ClearSelection();
             dgvActions.Rows[index].Selected = true;
             dgvActions.CurrentCell = dgvActions.Rows[index].Cells[0];
         }
 
+        /// <summary>
+        /// 保存当前相机ROI后循环查找并选中同通路下一个尚未配置的物理孔位。
+        /// </summary>
+        private void SelectNextUnconfiguredAction(SopActionItem savedAction)
+        {
+            var currentIndex = _visibleActions.ToList().FindIndex(row => ReferenceEquals(row.Action, savedAction));
+            if (currentIndex < 0 || _visibleActions.Count <= 1)
+            {
+                lblRoiStatus.Text = string.Format("{0} / 通路{1} 当前孔位ROI已保存。", _selectedCameraId, _selectedLaneId);
+                return;
+            }
+
+            for (var offset = 1; offset < _visibleActions.Count; offset++)
+            {
+                var targetIndex = (currentIndex + offset) % _visibleActions.Count;
+                var targetAction = _visibleActions[targetIndex].Action;
+                var observation = GetCameraObservationForDisplay(targetAction, _selectedCameraId);
+                if (observation != null
+                    && observation.Enabled
+                    && observation.Roi != null
+                    && observation.Roi.IsConfigured)
+                {
+                    continue;
+                }
+
+                SelectVisibleRow(targetIndex);
+                lblRoiStatus.Text = string.Format(
+                    "当前ROI已保存，已切换到下一个未配置孔位“{0}”。",
+                    targetAction.ActionName);
+                return;
+            }
+
+            lblRoiStatus.Text = string.Format("{0} / 通路{1} 的全部物理孔位ROI均已配置。", _selectedCameraId, _selectedLaneId);
+        }
+
+        private int GetSelectedIndex()
+        {
+            var action = GetSelectedAction();
+            return action == null ? -1 : _actions.IndexOf(action);
+        }
+
+        private SopActionItem GetSelectedAction()
+        {
+            if (dgvActions.SelectedRows.Count == 0)
+            {
+                return null;
+            }
+
+            var row = dgvActions.SelectedRows[0].DataBoundItem as ActionListRow;
+            return row == null ? null : row.Action;
+        }
+
+        private void SelectRow(int index)
+        {
+            if (index < 0 || index >= _actions.Count)
+            {
+                return;
+            }
+
+            var action = _actions[index];
+            var visibleIndex = _visibleActions.ToList().FindIndex(row => ReferenceEquals(row.Action, action));
+            SelectVisibleRow(visibleIndex);
+        }
+
         private void UpdateButtonState()
         {
-            var selectedIndex = GetSelectedIndex();
+            var selectedIndex = GetSelectedVisibleIndex();
             var hasSelection = selectedIndex >= 0;
             btnDelete.Enabled = hasSelection;
-            var selectedLaneId = hasSelection ? _actions[selectedIndex].LaneId : 0;
-            btnMoveUp.Enabled = hasSelection
-                                && _actions.Take(selectedIndex).Any(action => action.LaneId == selectedLaneId);
-            btnMoveDown.Enabled = hasSelection
-                                  && _actions.Skip(selectedIndex + 1).Any(action => action.LaneId == selectedLaneId);
+            btnMoveUp.Enabled = hasSelection && selectedIndex > 0;
+            btnMoveDown.Enabled = hasSelection && selectedIndex < _visibleActions.Count - 1;
         }
 
         private bool IsEditorEmpty()
@@ -552,8 +887,10 @@ namespace SOPMistakeProofing.Forms
         private string GetNextHoleId()
         {
             var index = 1;
-            while (_actions.Any(action => action.Roi != null
-                   && string.Equals(action.Roi.HoleId, string.Format("H{0:00}", index), StringComparison.OrdinalIgnoreCase)))
+            while (_actions.Any(action => string.Equals(
+                       action.HoleId,
+                       string.Format("H{0:00}", index),
+                       StringComparison.OrdinalIgnoreCase)))
             {
                 index++;
             }
@@ -587,22 +924,187 @@ namespace SOPMistakeProofing.Forms
             {
                 _switchingCameraObservation = false;
             }
+
+            _sharedReferenceImagePath = GetCameraReferenceImagePath(_selectedCameraId);
         }
 
         /// <summary>
-        /// 切换相机视角前保存当前ROI，再加载目标相机自己的参考图和ROI。
+        /// 读取每台相机持久化的SOP参考图，并从旧孔位ROI回填尚未保存的相机级路径。
         /// </summary>
-        private void CmbRoiCamera_SelectedIndexChanged(object sender, EventArgs e)
+        private void LoadCameraReferenceImagePaths(ProjectParameters parameters)
         {
-            if (_switchingCameraObservation || cmbRoiCamera.SelectedItem == null)
+            _cameraReferenceImagePaths.Clear();
+            foreach (var camera in (parameters.Cameras ?? new List<CameraSlotDefinition>()).Where(item => item != null))
+            {
+                SetCameraReferenceImagePath(camera.CameraId, camera.SopReferenceImagePath);
+            }
+
+            foreach (var action in parameters.SopActions ?? new List<SopActionItem>())
+            {
+                foreach (var observation in action.CameraObservations ?? new List<CameraObservationDefinition>())
+                {
+                    if (observation != null && observation.Roi != null)
+                    {
+                        SetCameraReferenceImagePath(observation.CameraId, observation.Roi.ReferenceImagePath, false);
+                    }
+                }
+
+                if (action.Roi != null)
+                {
+                    SetCameraReferenceImagePath("CAM1", action.Roi.ReferenceImagePath, false);
+                }
+            }
+        }
+
+        /// <summary>读取每台相机在参考图上保存的四个工件基准点。</summary>
+        private void LoadCameraReferenceCorners(ProjectParameters parameters)
+        {
+            _cameraReferenceCorners.Clear();
+            foreach (var camera in (parameters.Cameras ?? new List<CameraSlotDefinition>()).Where(item => item != null))
+            {
+                var points = camera.Localization == null || camera.Localization.ReferenceCorners == null
+                    ? new List<ImagePointDefinition>()
+                    : camera.Localization.ReferenceCorners.Where(point => point != null).Select(point => point.Clone()).Take(4).ToList();
+                _cameraReferenceCorners[camera.CameraId ?? string.Empty] = points;
+            }
+        }
+
+        /// <summary>返回指定相机的参考基准点集合，并在缺失时创建空集合。</summary>
+        private List<ImagePointDefinition> GetReferenceCorners(string cameraId)
+        {
+            var key = string.IsNullOrWhiteSpace(cameraId) ? "CAM1" : cameraId;
+            List<ImagePointDefinition> points;
+            if (!_cameraReferenceCorners.TryGetValue(key, out points))
+            {
+                points = new List<ImagePointDefinition>();
+                _cameraReferenceCorners[key] = points;
+            }
+            return points;
+        }
+
+        /// <summary>
+        /// 返回指定相机当前共用的SOP参考图路径。
+        /// </summary>
+        private string GetCameraReferenceImagePath(string cameraId)
+        {
+            string referenceImagePath;
+            return _cameraReferenceImagePaths.TryGetValue(cameraId ?? string.Empty, out referenceImagePath)
+                ? referenceImagePath
+                : null;
+        }
+
+        /// <summary>
+        /// 保存指定相机的共享参考图路径，可选择是否覆盖已存在的有效路径。
+        /// </summary>
+        private void SetCameraReferenceImagePath(string cameraId, string referenceImagePath, bool overwrite = true)
+        {
+            if (string.IsNullOrWhiteSpace(cameraId) || string.IsNullOrWhiteSpace(referenceImagePath))
             {
                 return;
             }
 
-            SaveCurrentCameraObservation();
-            _selectedCameraId = cmbRoiCamera.SelectedItem.ToString().Substring(0, 4);
-            var observation = GetOrCreateCameraObservation(_selectedCameraId);
-            LoadRoiEditor(observation.Roi);
+            if (overwrite || !_cameraReferenceImagePaths.ContainsKey(cameraId))
+            {
+                _cameraReferenceImagePaths[cameraId] = referenceImagePath;
+            }
+        }
+
+        /// <summary>
+        /// 切换相机前提交当前编辑，保持同一物理孔位并加载目标相机自己的ROI。
+        /// </summary>
+        private void CmbRoiCamera_SelectedIndexChanged(object sender, EventArgs e)
+        {
+            if (_switchingCameraObservation || _switchingViewFilter || cmbRoiCamera.SelectedItem == null)
+            {
+                return;
+            }
+
+            var targetCameraId = cmbRoiCamera.SelectedItem.ToString().Substring(0, 4);
+            if (string.Equals(targetCameraId, _selectedCameraId, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            var previousCameraId = _selectedCameraId;
+            var selectedAction = GetSelectedAction();
+            var editingHoleId = _editingHoleId;
+            var editorWasEmpty = IsEditorEmpty();
+            if (!CommitPendingEditor(false))
+            {
+                SelectCamera(previousCameraId);
+                return;
+            }
+
+            if (selectedAction == null && !editorWasEmpty)
+            {
+                selectedAction = _actions.FirstOrDefault(action => string.Equals(
+                    action.HoleId,
+                    editingHoleId,
+                    StringComparison.OrdinalIgnoreCase));
+            }
+
+            _selectedCameraId = targetCameraId;
+            _definingReferenceCorners = false;
+            _sharedReferenceImagePath = GetCameraReferenceImagePath(targetCameraId);
+            LoadReferenceImage(_sharedReferenceImagePath, false);
+            RefreshActionList(selectedAction);
+            if (selectedAction == null)
+            {
+                ResetEditorForNewItem();
+            }
+            else
+            {
+                LoadEditor(selectedAction);
+            }
+            RefreshSummary();
+        }
+
+        /// <summary>
+        /// 切换通路前提交原通路编辑，并将左侧列表切换到当前相机的目标通路。
+        /// </summary>
+        private void CmbLane_SelectedIndexChanged(object sender, EventArgs e)
+        {
+            if (_switchingViewFilter || cmbLane.SelectedIndex < 0)
+            {
+                return;
+            }
+
+            var targetLaneId = cmbLane.SelectedIndex == 1 ? 2 : 1;
+            if (targetLaneId == _selectedLaneId)
+            {
+                return;
+            }
+
+            var previousLaneId = _selectedLaneId;
+            _switchingViewFilter = true;
+            try
+            {
+                cmbLane.SelectedIndex = previousLaneId == 2 ? 1 : 0;
+            }
+            finally
+            {
+                _switchingViewFilter = false;
+            }
+
+            if (!CommitPendingEditor(false))
+            {
+                return;
+            }
+
+            _selectedLaneId = targetLaneId;
+            _switchingViewFilter = true;
+            try
+            {
+                cmbLane.SelectedIndex = targetLaneId == 2 ? 1 : 0;
+            }
+            finally
+            {
+                _switchingViewFilter = false;
+            }
+
+            RefreshActionList();
+            ResetEditorForNewItem();
+            RefreshSummary();
         }
 
         /// <summary>
@@ -642,6 +1144,11 @@ namespace SOPMistakeProofing.Forms
             var observation = GetOrCreateCameraObservation(_selectedCameraId);
             var roi = BuildRoiFromEditor();
             roi.HoleId = _editingHoleId;
+            if (!string.IsNullOrWhiteSpace(_sharedReferenceImagePath))
+            {
+                roi.ReferenceImagePath = _sharedReferenceImagePath;
+                SetCameraReferenceImagePath(_selectedCameraId, _sharedReferenceImagePath);
+            }
             observation.Roi = roi;
             observation.Enabled = true;
         }
@@ -692,8 +1199,15 @@ namespace SOPMistakeProofing.Forms
             numAngleMin.Value = ClampDecimal(Convert.ToDecimal(_editingRoi.AngleMin), numAngleMin.Minimum, numAngleMin.Maximum);
             numAngleMax.Value = ClampDecimal(Convert.ToDecimal(_editingRoi.AngleMax), numAngleMax.Minimum, numAngleMax.Maximum);
             numMinStay.Value = ClampDecimal(_editingRoi.MinStayMs <= 0 ? 800 : _editingRoi.MinStayMs, numMinStay.Minimum, numMinStay.Maximum);
-            _sharedReferenceImagePath = _editingRoi.ReferenceImagePath;
-            LoadReferenceImage(_editingRoi.ReferenceImagePath, false);
+            var cameraReferenceImagePath = GetCameraReferenceImagePath(_selectedCameraId);
+            if (string.IsNullOrWhiteSpace(cameraReferenceImagePath) && !string.IsNullOrWhiteSpace(_editingRoi.ReferenceImagePath))
+            {
+                cameraReferenceImagePath = _editingRoi.ReferenceImagePath;
+                SetCameraReferenceImagePath(_selectedCameraId, cameraReferenceImagePath);
+            }
+            _sharedReferenceImagePath = cameraReferenceImagePath;
+            _editingRoi.ReferenceImagePath = cameraReferenceImagePath;
+            LoadReferenceImage(cameraReferenceImagePath, false);
             if (_editingRoi.IsConfigured)
             {
                 var roiRectangle = GetRoiRectangle();
@@ -732,6 +1246,7 @@ namespace SOPMistakeProofing.Forms
                 {
                     var relativePath = ImportReferenceImage(dialog.FileName);
                     _sharedReferenceImagePath = relativePath;
+                    SetCameraReferenceImagePath(_selectedCameraId, relativePath);
                     _editingRoi.ReferenceImagePath = relativePath;
                     LoadReferenceImage(relativePath, false);
                 }
@@ -826,6 +1341,30 @@ namespace SOPMistakeProofing.Forms
             picRoiImage.Invalidate();
         }
 
+        /// <summary>清空当前相机旧点并进入四基准点采集模式。</summary>
+        private void BtnDefineReferenceCorners_Click(object sender, EventArgs e)
+        {
+            if (_referenceImage == null)
+            {
+                lblRoiStatus.Text = "请先加载当前相机的参考图。";
+                return;
+            }
+
+            GetReferenceCorners(_selectedCameraId).Clear();
+            _definingReferenceCorners = true;
+            lblRoiStatus.Text = "请依次点击：左上、右上、右下、左下（1/4）。";
+            picRoiImage.Invalidate();
+        }
+
+        /// <summary>清除当前相机的四个参考基准点并退出采集模式。</summary>
+        private void BtnClearReferenceCorners_Click(object sender, EventArgs e)
+        {
+            GetReferenceCorners(_selectedCameraId).Clear();
+            _definingReferenceCorners = false;
+            lblRoiStatus.Text = _selectedCameraId + " 基准点已清除，动态坐标映射将不可用。";
+            picRoiImage.Invalidate();
+        }
+
         private void PicRoiImage_MouseDown(object sender, MouseEventArgs e)
         {
             if (e.Button != MouseButtons.Left || _referenceImage == null)
@@ -836,6 +1375,12 @@ namespace SOPMistakeProofing.Forms
             Point imagePoint;
             if (!TryDisplayToImage(e.Location, out imagePoint))
             {
+                return;
+            }
+
+            if (_definingReferenceCorners)
+            {
+                AddReferenceCorner(imagePoint);
                 return;
             }
 
@@ -857,7 +1402,13 @@ namespace SOPMistakeProofing.Forms
 
         private void PicRoiImage_Paint(object sender, PaintEventArgs e)
         {
-            if (_referenceImage == null || !_editingRoi.IsConfigured)
+            if (_referenceImage == null)
+            {
+                return;
+            }
+
+            DrawReferenceCorners(e.Graphics);
+            if (!_editingRoi.IsConfigured)
             {
                 return;
             }
@@ -888,6 +1439,60 @@ namespace SOPMistakeProofing.Forms
                     numberBrush,
                     markerBounds.Left + (markerBounds.Width - numberSize.Width) / 2F,
                     markerBounds.Top + (markerBounds.Height - numberSize.Height) / 2F);
+            }
+        }
+
+        /// <summary>按固定语义顺序记录一个参考基准点，集满四点后自动结束。</summary>
+        private void AddReferenceCorner(Point imagePoint)
+        {
+            var points = GetReferenceCorners(_selectedCameraId);
+            if (points.Count >= 4)
+            {
+                points.Clear();
+            }
+            points.Add(new ImagePointDefinition { X = imagePoint.X, Y = imagePoint.Y });
+            _definingReferenceCorners = points.Count < 4;
+            lblRoiStatus.Text = points.Count == 4
+                ? _selectedCameraId + " 四个基准点已设置，请点击顶部保存。"
+                : string.Format("请依次点击：左上、右上、右下、左下（{0}/4）。", points.Count + 1);
+            picRoiImage.Invalidate();
+        }
+
+        /// <summary>在参考图上绘制当前相机的基准点编号和连接轮廓。</summary>
+        private void DrawReferenceCorners(Graphics graphics)
+        {
+            var points = GetReferenceCorners(_selectedCameraId);
+            if (points.Count == 0 || _imageMouseCtrl == null)
+            {
+                return;
+            }
+
+            var displayPoints = points.Select(point =>
+            {
+                var bounds = ImageToDisplay(new Rectangle(point.X, point.Y, 1, 1));
+                return new PointF(bounds.X, bounds.Y);
+            }).ToArray();
+            graphics.ResetTransform();
+            graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var pen = new Pen(Color.LimeGreen, 2F))
+            using (var brush = new SolidBrush(Color.LimeGreen))
+            using (var textBrush = new SolidBrush(Color.Black))
+            using (var font = new Font(Font.FontFamily, 9F, FontStyle.Bold))
+            {
+                if (displayPoints.Length > 1)
+                {
+                    graphics.DrawLines(pen, displayPoints);
+                }
+                if (displayPoints.Length == 4)
+                {
+                    graphics.DrawLine(pen, displayPoints[3], displayPoints[0]);
+                }
+                for (var index = 0; index < displayPoints.Length; index++)
+                {
+                    var marker = new RectangleF(displayPoints[index].X - 10F, displayPoints[index].Y - 10F, 20F, 20F);
+                    graphics.FillEllipse(brush, marker);
+                    graphics.DrawString((index + 1).ToString(), font, textBrush, marker.X + 5F, marker.Y + 2F);
+                }
             }
         }
 

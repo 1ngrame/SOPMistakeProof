@@ -32,6 +32,8 @@ namespace SOPMistakeProofing.Core.Camera.Services
         private readonly HikvisionPlayCtrlNative.DecodeCallback _decodeCallback;
         private readonly HikvisionPlayCtrlNative.DrawCallback _drawCallback;
         private List<YoloDetectionBox> _overlayDetections = new List<YoloDetectionBox>();
+        private PointF? _overlayGunTip;
+        private DateTime _overlayGunTipUpdatedAtUtc;
         private int _overlaySourceWidth;
         private int _overlaySourceHeight;
         private int _userId = -1;
@@ -173,12 +175,28 @@ namespace SOPMistakeProofing.Core.Camera.Services
             }
         }
 
+        /// <summary>更新AIDT枪嘴十字交叉点；业务判断和显示均使用这个点而非目标框。</summary>
+        public void UpdateGunTipOverlay(PointF? gunTip, int sourceWidth, int sourceHeight)
+        {
+            lock (_overlaySync)
+            {
+                _overlayGunTip = gunTip;
+                _overlayGunTipUpdatedAtUtc = gunTip.HasValue ? DateTime.UtcNow : DateTime.MinValue;
+                if (sourceWidth > 0 && sourceHeight > 0)
+                {
+                    _overlaySourceWidth = sourceWidth;
+                    _overlaySourceHeight = sourceHeight;
+                }
+            }
+        }
+
         /// <summary>
         /// 清除所有检测框，防止停止检测后保留过期结果。
         /// </summary>
         public void ClearDetectionOverlay()
         {
             UpdateDetectionOverlay(null, 0, 0);
+            UpdateGunTipOverlay(null, 0, 0);
         }
 
         /// <summary>
@@ -477,15 +495,21 @@ namespace SOPMistakeProofing.Core.Camera.Services
             List<YoloDetectionBox> detections;
             int sourceWidth;
             int sourceHeight;
+            PointF? gunTip;
             lock (_overlaySync)
             {
                 detections = new List<YoloDetectionBox>(_overlayDetections);
                 sourceWidth = _overlaySourceWidth;
                 sourceHeight = _overlaySourceHeight;
+                gunTip = _overlayGunTip;
+                if (gunTip.HasValue && DateTime.UtcNow - _overlayGunTipUpdatedAtUtc > TimeSpan.FromMilliseconds(800))
+                {
+                    gunTip = null;
+                }
             }
 
             NativeRect clientRect;
-            if (detections.Count == 0
+            if ((detections.Count == 0 && !gunTip.HasValue)
                 || sourceWidth <= 0
                 || sourceHeight <= 0
                 || !GetClientRect(_renderWindowHandle, out clientRect))
@@ -503,6 +527,7 @@ namespace SOPMistakeProofing.Core.Camera.Services
             using (var font = new Font("Microsoft YaHei UI", 11F, FontStyle.Bold))
             using (var textBrush = new SolidBrush(Color.Black))
             using (var labelBrush = new SolidBrush(Color.Lime))
+            using (var crossPen = new Pen(Color.OrangeRed, 3F))
             {
                 foreach (var detection in detections)
                 {
@@ -518,6 +543,15 @@ namespace SOPMistakeProofing.Core.Camera.Services
                     var labelTop = Math.Max(0F, rectangle.Top - labelSize.Height);
                     graphics.FillRectangle(labelBrush, rectangle.Left, labelTop, labelSize.Width + 6F, labelSize.Height);
                     graphics.DrawString(label, font, textBrush, rectangle.Left + 3F, labelTop);
+                }
+                if (gunTip.HasValue)
+                {
+                    var x = gunTip.Value.X * scaleX;
+                    var y = gunTip.Value.Y * scaleY;
+                    const float radius = 22F;
+                    graphics.DrawLine(crossPen, x - radius, y, x + radius, y);
+                    graphics.DrawLine(crossPen, x, y - radius, x, y + radius);
+                    graphics.DrawEllipse(crossPen, x - 6F, y - 6F, 12F, 12F);
                 }
             }
         }

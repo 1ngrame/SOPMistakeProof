@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using SOPMistakeProofing.Core.Detection.Models;
 
 namespace SOPMistakeProofing.Core.Detection.Models
@@ -40,6 +41,16 @@ namespace SOPMistakeProofing.Core.Detection.Models
         public int NextStepNo { get; set; }
 
         /// <summary>
+        /// 表示本次实际孔位已被记录并推进状态机；乱序恢复时结果仍为NG。
+        /// </summary>
+        public bool ActionAccepted { get; set; }
+
+        /// <summary>
+        /// 乱序向前恢复时被跨过的漏检孔位。
+        /// </summary>
+        public List<string> SkippedHoleIds { get; set; }
+
+        /// <summary>
         /// 本次动作归属的并行通路编号。
         /// </summary>
         public int LaneId { get; set; }
@@ -53,6 +64,7 @@ namespace SOPMistakeProofing.Core.Detection.Models
             ExpectedHoleId = string.Empty;
             ActualHoleId = string.Empty;
             Message = string.Empty;
+            SkippedHoleIds = new List<string>();
         }
     }
 }

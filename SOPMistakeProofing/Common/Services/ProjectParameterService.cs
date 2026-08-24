@@ -186,6 +186,49 @@ namespace SOPMistakeProofing.Common.Services
             SaveProjectParameters(projectName, parameters);
         }
 
+        /// <summary>对调两台相机的SOP参考图、定位角点和逐孔观察ROI，保持硬件连接参数不变。</summary>
+        public static void SwapCameraSopViews(ProjectParameters parameters, string firstCameraId, string secondCameraId)
+        {
+            if (parameters == null)
+            {
+                throw new ArgumentNullException(nameof(parameters));
+            }
+            ProjectConfigurationNormalizer.Normalize(parameters);
+            var firstCamera = ProjectConfigurationNormalizer.FindCamera(parameters, firstCameraId);
+            var secondCamera = ProjectConfigurationNormalizer.FindCamera(parameters, secondCameraId);
+            if (firstCamera == null || secondCamera == null)
+            {
+                throw new InvalidOperationException("需要对调的相机配置不存在。");
+            }
+
+            var localization = firstCamera.Localization;
+            firstCamera.Localization = secondCamera.Localization;
+            secondCamera.Localization = localization;
+            var referenceImagePath = firstCamera.SopReferenceImagePath;
+            firstCamera.SopReferenceImagePath = secondCamera.SopReferenceImagePath;
+            secondCamera.SopReferenceImagePath = referenceImagePath;
+
+            foreach (var action in parameters.SopActions.Where(item => item != null))
+            {
+                var firstObservation = action.GetCameraObservation(firstCameraId, false);
+                var secondObservation = action.GetCameraObservation(secondCameraId, false);
+                if (firstObservation != null)
+                {
+                    firstObservation.CameraId = secondCameraId;
+                }
+                if (secondObservation != null)
+                {
+                    secondObservation.CameraId = firstCameraId;
+                }
+                var currentFirst = action.GetCameraObservation(firstCameraId, false);
+                if (currentFirst != null && currentFirst.Roi != null)
+                {
+                    action.Roi = currentFirst.Roi.Clone();
+                }
+            }
+            ProjectConfigurationNormalizer.Normalize(parameters);
+        }
+
         public static string GetProjectParameterFilePath(string projectName)
         {
             return Path.Combine(GetProjectDirectory(projectName), "Config", ProjectParameterFileName);
@@ -227,22 +270,13 @@ namespace SOPMistakeProofing.Common.Services
         }
 
         /// <summary>
-        /// 在开发输出目录中复用原Debug/Release数据根目录，发布后仍使用程序自身目录。
+        /// 统一使用程序启动目录保存项目、SOP、参考图和用户配置。
         /// </summary>
         private static string GetApplicationDataRoot()
         {
-            var currentRoot = Application.StartupPath.TrimEnd(
+            return Application.StartupPath.TrimEnd(
                 Path.DirectorySeparatorChar,
                 Path.AltDirectorySeparatorChar);
-            var parent = Directory.GetParent(currentRoot);
-            var outputFolderName = Path.GetFileName(currentRoot);
-            if (parent != null
-                && outputFolderName.StartsWith("net8.0-windows", StringComparison.OrdinalIgnoreCase))
-            {
-                return parent.FullName;
-            }
-
-            return currentRoot;
         }
 
         private static void MigrateLegacyConfig(string projectName, ProjectParameters parameters)

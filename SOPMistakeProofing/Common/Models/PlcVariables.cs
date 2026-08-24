@@ -3,7 +3,7 @@ using System.ComponentModel;
 namespace SOPMistakeProofing.Common.Models
 {
     /// <summary>
-    /// 保存 PLC 通讯参数和整件周期信号地址；现场协议确认后可直接补全这些配置。
+    /// 保存 PLC 通讯参数和信号表中的可配置变量地址。
     /// </summary>
     public sealed class PlcVariables
     {
@@ -40,22 +40,54 @@ namespace SOPMistakeProofing.Common.Models
         [Category("轮询参数"), DisplayName("有效电平")]
         public bool ActiveValue { get; set; } = true;
 
-        /// <summary>工件 A 整件开始信号地址。</summary>
-        [Category("工件A输入变量"), DisplayName("整件开始地址")]
-        [Description("HSL Siemens布尔地址，例如 DB1.0、M100.0 或 I0.0。")]
-        public string WorkpieceAStartAddress { get; set; } = string.Empty;
+        /// <summary>PLC 下发车型编码的起始地址。</summary>
+        [Category("公共输入变量"), DisplayName("车型型号地址")]
+        [Description("HSL Siemens字节地址，例如DB500.0，对应TIA地址DB500.DBB0。")]
+        public string CarModelAddress { get; set; } = "DB500.0";
 
-        /// <summary>工件 A 整件结束信号地址。</summary>
-        [Category("工件A输入变量"), DisplayName("整件结束地址")]
-        public string WorkpieceAEndAddress { get; set; } = string.Empty;
+        /// <summary>PLC 下发当前车型铆钉总数的地址。</summary>
+        [Category("公共输入变量"), DisplayName("铆钉总数地址")]
+        [Description("HSL Siemens字地址，例如DB500.24，对应TIA地址DB500.DBW24。")]
+        public string RivetTotalAddress { get; set; } = "DB500.24";
 
-        /// <summary>工件 B 整件开始信号地址。</summary>
-        [Category("工件B输入变量"), DisplayName("整件开始地址")]
-        public string WorkpieceBStartAddress { get; set; } = string.Empty;
+        /// <summary>当前 PLC 控制工件的整件开始信号地址。</summary>
+        [Category("动作输入变量"), DisplayName("整件开始地址")]
+        [Description("HSL Siemens布尔地址，例如DB500.22.0，对应TIA地址DB500.DBX22.0。")]
+        public string StartWorkAddress { get; set; } = "DB500.22.0";
 
-        /// <summary>工件 B 整件结束信号地址。</summary>
-        [Category("工件B输入变量"), DisplayName("整件结束地址")]
-        public string WorkpieceBEndAddress { get; set; } = string.Empty;
+        /// <summary>当前 PLC 控制工件的整件结束信号地址。</summary>
+        [Category("动作输入变量"), DisplayName("整件结束地址")]
+        public string EndWorkAddress { get; set; } = "DB500.22.1";
+
+        /// <summary>当前 PLC 控制枪1的铆钉序号地址。</summary>
+        [Category("动作输入变量"), DisplayName("枪1当前铆钉序号地址")]
+        public string GunRivetIndexAddress { get; set; } = "DB500.26";
+
+        /// <summary>当前 PLC 控制枪1的动作状态地址。</summary>
+        [Category("动作输入变量"), DisplayName("枪1状态地址")]
+        public string GunStateAddress { get; set; } = "DB500.28";
+
+        /// <summary>当前 PLC 控制枪2的铆钉序号地址。</summary>
+        [Category("动作输入变量"), DisplayName("枪2当前铆钉序号地址")]
+        [Description("HSL Siemens字地址，例如DB500.30，对应TIA地址DB500.DBW30。")]
+        public string Gun2RivetIndexAddress { get; set; } = "DB500.30";
+
+        /// <summary>当前 PLC 控制枪2的动作状态地址。</summary>
+        [Category("动作输入变量"), DisplayName("枪2状态地址")]
+        [Description("HSL Siemens字节地址，例如DB500.32，对应TIA地址DB500.DBB32。")]
+        public string Gun2StateAddress { get; set; } = "DB500.32";
+
+        /// <summary>视觉 PC 写入当前工件整件结果码的地址。</summary>
+        [Category("视觉输出变量"), DisplayName("整件结果码地址")]
+        public string CycleResultCodeAddress { get; set; } = "DB500.50";
+
+        /// <summary>视觉 PC 写入当前工件结果有效状态的地址。</summary>
+        [Category("视觉输出变量"), DisplayName("结果有效地址")]
+        public string ResultValidAddress { get; set; } = "DB500.51.0";
+
+        /// <summary>视觉 PC 写入当前工件视觉就绪状态的地址。</summary>
+        [Category("视觉输出变量"), DisplayName("视觉就绪地址")]
+        public string VisionReadyAddress { get; set; } = "DB500.51.1";
 
         /// <summary>预留布尔信号地址 1。</summary>
         [Category("预留变量"), DisplayName("预留布尔地址1")]
@@ -80,10 +112,17 @@ namespace SOPMistakeProofing.Common.Models
                 ConnectTimeoutMilliseconds = ConnectTimeoutMilliseconds,
                 PollIntervalMilliseconds = PollIntervalMilliseconds,
                 ActiveValue = ActiveValue,
-                WorkpieceAStartAddress = WorkpieceAStartAddress,
-                WorkpieceAEndAddress = WorkpieceAEndAddress,
-                WorkpieceBStartAddress = WorkpieceBStartAddress,
-                WorkpieceBEndAddress = WorkpieceBEndAddress,
+                CarModelAddress = CarModelAddress,
+                RivetTotalAddress = RivetTotalAddress,
+                StartWorkAddress = StartWorkAddress,
+                EndWorkAddress = EndWorkAddress,
+                GunRivetIndexAddress = GunRivetIndexAddress,
+                GunStateAddress = GunStateAddress,
+                Gun2RivetIndexAddress = Gun2RivetIndexAddress,
+                Gun2StateAddress = Gun2StateAddress,
+                CycleResultCodeAddress = CycleResultCodeAddress,
+                ResultValidAddress = ResultValidAddress,
+                VisionReadyAddress = VisionReadyAddress,
                 ReservedSignal1Address = ReservedSignal1Address,
                 ReservedSignal2Address = ReservedSignal2Address
             };

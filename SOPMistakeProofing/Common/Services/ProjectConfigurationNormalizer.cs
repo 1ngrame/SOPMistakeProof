@@ -22,14 +22,42 @@ namespace SOPMistakeProofing.Common.Services
 
             parameters.RuntimeMode = parameters.RuntimeMode ?? new RuntimeModeConfig();
             parameters.PlcVariables = parameters.PlcVariables ?? new PlcVariables();
+            parameters.Plc2Variables = parameters.Plc2Variables ?? new PlcVariables();
             parameters.ProductionConfig = parameters.ProductionConfig ?? new ProductionConfig();
+            parameters.ProductionConfig.SaveImagePath = string.IsNullOrWhiteSpace(parameters.ProductionConfig.SaveImagePath)
+                ? System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Images")
+                : parameters.ProductionConfig.SaveImagePath.Trim();
+            parameters.ProductionConfig.SaveVideoPath = string.IsNullOrWhiteSpace(parameters.ProductionConfig.SaveVideoPath)
+                ? System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Media", "Recordings")
+                : parameters.ProductionConfig.SaveVideoPath.Trim();
             parameters.ProductionConfig.DetectionSampleIntervalMilliseconds =
                 parameters.ProductionConfig.DetectionSampleIntervalMilliseconds <= 0
                     ? 200
                     : Math.Max(50, Math.Min(2000, parameters.ProductionConfig.DetectionSampleIntervalMilliseconds));
+            parameters.ProductionConfig.AutomaticPresenceCheckIntervalSeconds =
+                parameters.ProductionConfig.AutomaticPresenceCheckIntervalSeconds <= 0
+                    ? 5
+                    : Math.Max(1, Math.Min(60, parameters.ProductionConfig.AutomaticPresenceCheckIntervalSeconds));
+            parameters.ProductionConfig.AutomaticDepartureConfirmationSeconds =
+                parameters.ProductionConfig.AutomaticDepartureConfirmationSeconds <= 0
+                    ? 5
+                    : Math.Max(1, Math.Min(60, parameters.ProductionConfig.AutomaticDepartureConfirmationSeconds));
+            parameters.ProductionConfig.MaximumAutomaticRecordingMinutes =
+                parameters.ProductionConfig.MaximumAutomaticRecordingMinutes <= 0
+                    ? 4
+                    : Math.Max(1, Math.Min(1440, parameters.ProductionConfig.MaximumAutomaticRecordingMinutes));
             parameters.ProductionConfig.HoleRoiRadiusPixels = parameters.ProductionConfig.HoleRoiRadiusPixels <= 0
                 ? 30
                 : Math.Max(1, Math.Min(2000, parameters.ProductionConfig.HoleRoiRadiusPixels));
+            parameters.ProductionConfig.WorkpieceBoundaryTolerancePixels = Math.Max(
+                0,
+                Math.Min(1000, parameters.ProductionConfig.WorkpieceBoundaryTolerancePixels));
+            parameters.ProductionConfig.GunDetectionMinimumConfidence = Math.Max(
+                0D,
+                Math.Min(1D, parameters.ProductionConfig.GunDetectionMinimumConfidence));
+            parameters.ProductionConfig.GunKeypointMinimumConfidence = Math.Max(
+                0D,
+                Math.Min(1D, parameters.ProductionConfig.GunKeypointMinimumConfidence));
             parameters.CameraConfig = parameters.CameraConfig ?? new HikCameraParameterInfo();
             parameters.Camera2DeviceConfig = parameters.Camera2DeviceConfig ?? parameters.CameraConfig.Clone();
             parameters.Camera1Config = parameters.Camera1Config ?? new CameraTuningParameters();
@@ -42,6 +70,10 @@ namespace SOPMistakeProofing.Common.Services
             EnsureCamera(parameters, 2, "A", CameraViewRole.BlindSpot, parameters.Camera2DeviceConfig, parameters.Camera2Config, true);
             EnsureCamera(parameters, 3, "B", CameraViewRole.Primary, CreateDefaultDevice(3), new CameraTuningParameters(), false);
             EnsureCamera(parameters, 4, "B", CameraViewRole.BlindSpot, CreateDefaultDevice(4), new CameraTuningParameters(), false);
+            FindCamera(parameters, "CAM1").WorkpieceSlotId = "A";
+            FindCamera(parameters, "CAM2").WorkpieceSlotId = "A";
+            FindCamera(parameters, "CAM3").WorkpieceSlotId = "B";
+            FindCamera(parameters, "CAM4").WorkpieceSlotId = "B";
             EnsureWorkpiece(parameters, "A", "工件A", "GUN-A", new[] { "CAM1", "CAM2" }, true);
             EnsureWorkpiece(parameters, "B", "工件B", "GUN-B", new[] { "CAM3", "CAM4" }, false);
 
@@ -54,6 +86,14 @@ namespace SOPMistakeProofing.Common.Services
 
             foreach (var camera in parameters.Cameras.Where(item => item != null))
             {
+                camera.WorkAreaMinimumX = Math.Max(0, Math.Min(16384, camera.WorkAreaMinimumX));
+                camera.WorkAreaMaximumX = Math.Max(0, Math.Min(16384, camera.WorkAreaMaximumX));
+                if (camera.WorkAreaMaximumX > 0 && camera.WorkAreaMinimumX > camera.WorkAreaMaximumX)
+                {
+                    var minimumX = camera.WorkAreaMaximumX;
+                    camera.WorkAreaMaximumX = camera.WorkAreaMinimumX;
+                    camera.WorkAreaMinimumX = minimumX;
+                }
                 camera.Device = camera.Device ?? new HikCameraParameterInfo();
                 camera.Tuning = camera.Tuning ?? new CameraTuningParameters();
                 camera.Localization = camera.Localization ?? new WorkpieceLocalizationDefinition();
@@ -77,6 +117,7 @@ namespace SOPMistakeProofing.Common.Services
             }
 
             NormalizeSopLanes(parameters.SopActions);
+            NormalizeSopHoleIdentities(parameters.SopActions);
 
             SynchronizeLegacyFields(parameters);
         }
@@ -96,6 +137,42 @@ namespace SOPMistakeProofing.Common.Services
                 laneOrders.TryGetValue(action.LaneId, out currentOrder);
                 action.LaneOrder = currentOrder + 1;
                 laneOrders[action.LaneId] = action.LaneOrder;
+            }
+        }
+
+        /// <summary>
+        /// 仅在旧配置存在空白或重复孔位编号时，按当前物理孔位顺序一次性重建唯一编号和名称。
+        /// </summary>
+        private static void NormalizeSopHoleIdentities(IEnumerable<SopActionItem> actions)
+        {
+            var orderedActions = (actions ?? Enumerable.Empty<SopActionItem>())
+                .Where(item => item != null)
+                .OrderBy(item => item.StepNo)
+                .ToList();
+            var existingIds = orderedActions.Select(item => item.HoleId).ToList();
+            var requiresMigration = existingIds.Any(string.IsNullOrWhiteSpace)
+                || existingIds.Distinct(StringComparer.OrdinalIgnoreCase).Count() != existingIds.Count;
+            if (!requiresMigration)
+            {
+                return;
+            }
+
+            for (var index = 0; index < orderedActions.Count; index++)
+            {
+                var action = orderedActions[index];
+                var holeId = string.Format("H{0:00}", index + 1);
+                var holeName = string.Format("孔位{0}", index + 1);
+                action.ActionName = holeName;
+                action.Roi = action.Roi ?? new HoleRoiDefinition();
+                action.Roi.HoleId = holeId;
+                action.Roi.HoleName = holeName;
+                action.CameraObservations = action.CameraObservations ?? new List<CameraObservationDefinition>();
+                foreach (var observation in action.CameraObservations.Where(item => item != null))
+                {
+                    observation.Roi = observation.Roi ?? new HoleRoiDefinition();
+                    observation.Roi.HoleId = holeId;
+                    observation.Roi.HoleName = holeName;
+                }
             }
         }
 

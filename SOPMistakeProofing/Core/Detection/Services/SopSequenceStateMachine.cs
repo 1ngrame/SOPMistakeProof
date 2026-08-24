@@ -14,6 +14,7 @@ namespace SOPMistakeProofing.Core.Detection.Services
         private readonly Dictionary<int, List<SopActionItem>> _laneSteps;
         private readonly Dictionary<int, int> _laneIndices;
         private readonly HashSet<string> _completedHoleIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> _skippedHoleIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         /// <summary>
         /// 使用启用且至少配置一路相机ROI的步骤初始化两条独立通路。
@@ -71,7 +72,9 @@ namespace SOPMistakeProofing.Core.Detection.Services
             get
             {
                 return _laneSteps.Count > 0
-                       && _laneSteps.All(pair => _laneIndices[pair.Key] >= pair.Value.Count);
+                       && _laneSteps.Values
+                           .SelectMany(steps => steps)
+                           .All(step => _completedHoleIds.Contains(GetHoleId(step)));
             }
         }
 
@@ -99,13 +102,16 @@ namespace SOPMistakeProofing.Core.Detection.Services
         /// </summary>
         public IReadOnlyList<string> GetPendingHoleIds()
         {
-            var pending = new List<string>();
+            var pending = _skippedHoleIds.OrderBy(id => id, StringComparer.OrdinalIgnoreCase).ToList();
             foreach (var lane in _laneSteps.OrderBy(pair => pair.Key))
             {
                 var index = _laneIndices[lane.Key];
-                pending.AddRange(lane.Value.Skip(index).Select(GetHoleId).Where(id => !string.IsNullOrWhiteSpace(id)));
+                pending.AddRange(lane.Value
+                    .Skip(index)
+                    .Select(GetHoleId)
+                    .Where(id => !string.IsNullOrWhiteSpace(id) && !_completedHoleIds.Contains(id)));
             }
-            return pending;
+            return pending.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         }
 
         /// <summary>
@@ -118,6 +124,7 @@ namespace SOPMistakeProofing.Core.Detection.Services
                 _laneIndices[laneId] = 0;
             }
             _completedHoleIds.Clear();
+            _skippedHoleIds.Clear();
         }
 
         /// <summary>
@@ -169,12 +176,49 @@ namespace SOPMistakeProofing.Core.Detection.Services
 
             if (!string.Equals(actualHoleId, expectedHoleId, StringComparison.OrdinalIgnoreCase))
             {
+                var laneSteps = _laneSteps[laneId];
+                var currentIndex = _laneIndices[laneId];
+                var actualIndex = laneSteps.FindIndex(step =>
+                    string.Equals(GetHoleId(step), actualHoleId, StringComparison.OrdinalIgnoreCase));
+                if (actualIndex > currentIndex)
+                {
+                    var skippedHoleIds = laneSteps
+                        .Skip(currentIndex)
+                        .Take(actualIndex - currentIndex)
+                        .Select(GetHoleId)
+                        .Where(id => !string.IsNullOrWhiteSpace(id) && !_completedHoleIds.Contains(id))
+                        .ToList();
+                    foreach (var skippedHoleId in skippedHoleIds)
+                    {
+                        _skippedHoleIds.Add(skippedHoleId);
+                    }
+                    _completedHoleIds.Add(actualHoleId);
+                    _skippedHoleIds.Remove(actualHoleId);
+                    AdvanceLaneIndexPastCompleted(laneId);
+                    var recoveredNextStep = GetCurrentStep(laneId);
+                    var recoveredResult = CreateResult(
+                        SopSequenceResultType.WrongSequence,
+                        actionEvent,
+                        laneId,
+                        expectedStep,
+                        string.Format(
+                            "通路{0}孔位顺序错误：当前应拉 {1}，实际检测到 {2}；已保留该孔位证据，前序孔位仍等待检测。",
+                            laneId,
+                            expectedHoleId,
+                            actualHoleId));
+                    recoveredResult.ActionAccepted = true;
+                    recoveredResult.SkippedHoleIds.AddRange(skippedHoleIds);
+                    recoveredResult.NextStepNo = recoveredNextStep == null ? 0 : recoveredNextStep.StepNo;
+                    return recoveredResult;
+                }
                 return CreateResult(SopSequenceResultType.WrongSequence, actionEvent, laneId, expectedStep,
                     string.Format("通路{0}孔位顺序错误：当前应拉 {1}，实际检测到 {2}。", laneId, expectedHoleId, actualHoleId));
             }
 
             _completedHoleIds.Add(actualHoleId);
+            _skippedHoleIds.Remove(actualHoleId);
             _laneIndices[laneId]++;
+            AdvanceLaneIndexPastCompleted(laneId);
             var nextStep = GetCurrentStep(laneId);
             var completed = IsCompleted;
             var result = CreateResult(completed ? SopSequenceResultType.Completed : SopSequenceResultType.StepOk,
@@ -184,8 +228,29 @@ namespace SOPMistakeProofing.Core.Detection.Services
                     : nextStep == null
                         ? string.Format("通路{0}已完成，等待另一通路完成。", laneId)
                         : string.Format("通路{0}孔位 {1} 完成，下一孔位为 {2}。", laneId, actualHoleId, GetHoleId(nextStep)));
+            result.ActionAccepted = true;
             result.NextStepNo = nextStep == null ? 0 : nextStep.StepNo;
             return result;
+        }
+
+        /// <summary>
+        /// 当前孔位补检完成后，跳过此前已保留证据的后续孔位，定位到本通路首个未完成孔位。
+        /// </summary>
+        private void AdvanceLaneIndexPastCompleted(int laneId)
+        {
+            List<SopActionItem> steps;
+            int index;
+            if (!_laneSteps.TryGetValue(laneId, out steps)
+                || !_laneIndices.TryGetValue(laneId, out index))
+            {
+                return;
+            }
+
+            while (index < steps.Count && _completedHoleIds.Contains(GetHoleId(steps[index])))
+            {
+                index++;
+            }
+            _laneIndices[laneId] = index;
         }
 
         /// <summary>

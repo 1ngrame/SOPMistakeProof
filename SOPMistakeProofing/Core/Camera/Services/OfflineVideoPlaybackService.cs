@@ -14,13 +14,15 @@ namespace SOPMistakeProofing.Core.Camera.Services
     /// </summary>
     public sealed class OfflineVideoPlaybackService : IDisposable
     {
-        private const int SampleIntervalMilliseconds = 200;
+        internal const int SampleIntervalMilliseconds = 200;
         private readonly object _playerSync = new object();
         private readonly object _overlaySync = new object();
         private readonly HikvisionPlayCtrlNative.DecodeCallback _decodeCallback;
         private readonly HikvisionPlayCtrlNative.DrawCallback _drawCallback;
         private readonly HikvisionPlayCtrlNative.FileEndCallback _fileEndCallback;
         private List<YoloDetectionBox> _overlayDetections = new List<YoloDetectionBox>();
+        private PointF? _overlayGunTip;
+        private DateTime _overlayGunTipUpdatedAtUtc;
         private int _overlaySourceWidth;
         private int _overlaySourceHeight;
         private int _playPort = -1;
@@ -41,7 +43,7 @@ namespace SOPMistakeProofing.Core.Camera.Services
 
         public bool IsPlaying { get { return _playPort >= 0; } }
 
-        /// <summary>打开本地视频并将画面渲染到指定WinForms窗口。</summary>
+        /// <summary>按原始速度打开本地视频并将画面渲染到指定WinForms窗口。</summary>
         public void Start(string filePath, IntPtr playWindowHandle)
         {
             ThrowIfDisposed();
@@ -116,6 +118,21 @@ namespace SOPMistakeProofing.Core.Camera.Services
             }
         }
 
+        /// <summary>更新AIDT枪嘴十字交叉点；该点独立于通用目标矩形框绘制。</summary>
+        public void UpdateGunTipOverlay(PointF? gunTip, int sourceWidth, int sourceHeight)
+        {
+            lock (_overlaySync)
+            {
+                _overlayGunTip = gunTip;
+                _overlayGunTipUpdatedAtUtc = gunTip.HasValue ? DateTime.UtcNow : DateTime.MinValue;
+                if (sourceWidth > 0 && sourceHeight > 0)
+                {
+                    _overlaySourceWidth = sourceWidth;
+                    _overlaySourceHeight = sourceHeight;
+                }
+            }
+        }
+
         /// <summary>停止本地视频、关闭文件并释放PlayCtrl端口。</summary>
         public void Stop()
         {
@@ -135,6 +152,7 @@ namespace SOPMistakeProofing.Core.Camera.Services
             HikvisionPlayCtrlNative.PlayM4_CloseFile(port);
             HikvisionPlayCtrlNative.PlayM4_FreePort(port);
             UpdateDetectionOverlay(null, 0, 0);
+            UpdateGunTipOverlay(null, 0, 0);
         }
 
         /// <summary>按视频时间戳每200毫秒复制一帧，避免在原生解码线程中积压检测任务。</summary>
@@ -190,13 +208,19 @@ namespace SOPMistakeProofing.Core.Camera.Services
             List<YoloDetectionBox> detections;
             int sourceWidth;
             int sourceHeight;
+            PointF? gunTip;
             lock (_overlaySync)
             {
                 detections = new List<YoloDetectionBox>(_overlayDetections);
                 sourceWidth = _overlaySourceWidth;
                 sourceHeight = _overlaySourceHeight;
+                gunTip = _overlayGunTip;
+                if (gunTip.HasValue && DateTime.UtcNow - _overlayGunTipUpdatedAtUtc > TimeSpan.FromMilliseconds(800))
+                {
+                    gunTip = null;
+                }
             }
-            if (detections.Count == 0 || sourceWidth <= 0 || sourceHeight <= 0)
+            if ((detections.Count == 0 && !gunTip.HasValue) || sourceWidth <= 0 || sourceHeight <= 0)
             {
                 return;
             }
@@ -206,6 +230,7 @@ namespace SOPMistakeProofing.Core.Camera.Services
             using (var font = new Font("Microsoft YaHei UI", 10F, FontStyle.Bold))
             using (var textBrush = new SolidBrush(Color.White))
             using (var labelBrush = new SolidBrush(Color.FromArgb(190, 22, 88, 125)))
+            using (var crossPen = new Pen(Color.OrangeRed, 3F))
             {
                 var clip = graphics.VisibleClipBounds;
                 var scaleX = Math.Max(1F, clip.Width) / sourceWidth;
@@ -223,6 +248,15 @@ namespace SOPMistakeProofing.Core.Camera.Services
                     var labelTop = Math.Max(0F, rectangle.Top - labelSize.Height);
                     graphics.FillRectangle(labelBrush, rectangle.Left, labelTop, labelSize.Width + 6F, labelSize.Height);
                     graphics.DrawString(label, font, textBrush, rectangle.Left + 3F, labelTop);
+                }
+                if (gunTip.HasValue)
+                {
+                    var x = gunTip.Value.X * scaleX;
+                    var y = gunTip.Value.Y * scaleY;
+                    const float radius = 22F;
+                    graphics.DrawLine(crossPen, x - radius, y, x + radius, y);
+                    graphics.DrawLine(crossPen, x, y - radius, x, y + radius);
+                    graphics.DrawEllipse(crossPen, x - 6F, y - 6F, 12F, 12F);
                 }
             }
         }

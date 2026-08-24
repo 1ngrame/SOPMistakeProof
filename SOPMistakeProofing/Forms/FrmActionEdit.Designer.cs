@@ -48,6 +48,8 @@ namespace SOPMistakeProofing.Forms
         private System.Windows.Forms.FlowLayoutPanel roiToolbar;
         private System.Windows.Forms.Button btnLoadRoiImage;
         private System.Windows.Forms.Button btnClearRoi;
+        private System.Windows.Forms.Button btnDefineReferenceCorners;
+        private System.Windows.Forms.Button btnClearReferenceCorners;
         private System.Windows.Forms.Label lblRoiCamera;
         private System.Windows.Forms.ComboBox cmbRoiCamera;
         private System.Windows.Forms.Label lblLane;
@@ -110,6 +112,8 @@ namespace SOPMistakeProofing.Forms
             roiToolbar = new System.Windows.Forms.FlowLayoutPanel();
             btnLoadRoiImage = new System.Windows.Forms.Button();
             btnClearRoi = new System.Windows.Forms.Button();
+            btnDefineReferenceCorners = new System.Windows.Forms.Button();
+            btnClearReferenceCorners = new System.Windows.Forms.Button();
             lblRoiCamera = new System.Windows.Forms.Label();
             cmbRoiCamera = new System.Windows.Forms.ComboBox();
             lblLane = new System.Windows.Forms.Label();
@@ -228,7 +232,7 @@ namespace SOPMistakeProofing.Forms
             btnMoveDown.Name = "btnMoveDown";
             btnMoveDown.Size = new System.Drawing.Size(95, 32);
             btnMoveDown.TabIndex = 3;
-            btnMoveDown.Text = "顺序下移";
+            btnMoveDown.Text = "映射号下移";
             btnMoveDown.UseVisualStyleBackColor = false;
             btnMoveDown.Click += BtnMoveDown_Click;
             // 
@@ -240,7 +244,7 @@ namespace SOPMistakeProofing.Forms
             btnMoveUp.Name = "btnMoveUp";
             btnMoveUp.Size = new System.Drawing.Size(95, 32);
             btnMoveUp.TabIndex = 2;
-            btnMoveUp.Text = "顺序上移";
+            btnMoveUp.Text = "映射号上移";
             btnMoveUp.UseVisualStyleBackColor = false;
             btnMoveUp.Click += BtnMoveUp_Click;
             // 
@@ -264,7 +268,7 @@ namespace SOPMistakeProofing.Forms
             btnNew.Name = "btnNew";
             btnNew.Size = new System.Drawing.Size(95, 32);
             btnNew.TabIndex = 0;
-            btnNew.Text = "新增孔位";
+            btnNew.Text = "新增孔位(A)";
             btnNew.UseVisualStyleBackColor = false;
             btnNew.Click += BtnNew_Click;
             // 
@@ -300,7 +304,7 @@ namespace SOPMistakeProofing.Forms
             groupBoxList.Size = new System.Drawing.Size(710, 659);
             groupBoxList.TabIndex = 0;
             groupBoxList.TabStop = false;
-            groupBoxList.Text = "拉铆孔位时序";
+            groupBoxList.Text = "AIDT孔位映射";
             // 
             // dgvActions
             // 
@@ -357,7 +361,7 @@ namespace SOPMistakeProofing.Forms
             // 
             colLaneOrder.DataPropertyName = "LaneOrder";
             colLaneOrder.FillWeight = 65F;
-            colLaneOrder.HeaderText = "路内顺序";
+            colLaneOrder.HeaderText = "AIDT映射序号";
             colLaneOrder.Name = "colLaneOrder";
             colLaneOrder.ReadOnly = true;
             // 
@@ -440,6 +444,8 @@ namespace SOPMistakeProofing.Forms
             roiToolbar.BackColor = System.Drawing.Color.FromArgb(14, 27, 37);
             roiToolbar.Controls.Add(btnLoadRoiImage);
             roiToolbar.Controls.Add(btnClearRoi);
+            roiToolbar.Controls.Add(btnDefineReferenceCorners);
+            roiToolbar.Controls.Add(btnClearReferenceCorners);
             roiToolbar.Controls.Add(lblRoiCamera);
             roiToolbar.Controls.Add(cmbRoiCamera);
             roiToolbar.Controls.Add(lblLane);
@@ -484,6 +490,30 @@ namespace SOPMistakeProofing.Forms
             btnClearRoi.Text = "清除ROI";
             btnClearRoi.UseVisualStyleBackColor = false;
             btnClearRoi.Click += BtnClearRoi_Click;
+            //
+            // btnDefineReferenceCorners
+            //
+            btnDefineReferenceCorners.BackColor = System.Drawing.Color.FromArgb(35, 106, 140);
+            btnDefineReferenceCorners.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
+            btnDefineReferenceCorners.Location = new System.Drawing.Point(218, 6);
+            btnDefineReferenceCorners.Name = "btnDefineReferenceCorners";
+            btnDefineReferenceCorners.Size = new System.Drawing.Size(116, 30);
+            btnDefineReferenceCorners.TabIndex = 2;
+            btnDefineReferenceCorners.Text = "设置4个基准点";
+            btnDefineReferenceCorners.UseVisualStyleBackColor = false;
+            btnDefineReferenceCorners.Click += BtnDefineReferenceCorners_Click;
+            //
+            // btnClearReferenceCorners
+            //
+            btnClearReferenceCorners.BackColor = System.Drawing.Color.FromArgb(151, 57, 62);
+            btnClearReferenceCorners.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
+            btnClearReferenceCorners.Location = new System.Drawing.Point(340, 6);
+            btnClearReferenceCorners.Name = "btnClearReferenceCorners";
+            btnClearReferenceCorners.Size = new System.Drawing.Size(100, 30);
+            btnClearReferenceCorners.TabIndex = 3;
+            btnClearReferenceCorners.Text = "清除基准点";
+            btnClearReferenceCorners.UseVisualStyleBackColor = false;
+            btnClearReferenceCorners.Click += BtnClearReferenceCorners_Click;
             // 
             // lblRoiCamera
             // 
@@ -528,6 +558,7 @@ namespace SOPMistakeProofing.Forms
             cmbLane.Name = "cmbLane";
             cmbLane.Size = new System.Drawing.Size(82, 25);
             cmbLane.TabIndex = 5;
+            cmbLane.SelectedIndexChanged += CmbLane_SelectedIndexChanged;
             // 
             // lblHoleName
             // 
@@ -717,7 +748,7 @@ namespace SOPMistakeProofing.Forms
             btnApply.Name = "btnApply";
             btnApply.Size = new System.Drawing.Size(92, 30);
             btnApply.TabIndex = 1;
-            btnApply.Text = "保存孔位";
+            btnApply.Text = "保存孔位(S)";
             btnApply.UseVisualStyleBackColor = false;
             btnApply.Click += BtnApply_Click;
             // 
@@ -999,10 +1030,12 @@ namespace SOPMistakeProofing.Forms
             Controls.Add(panelToolbar);
             Font = new System.Drawing.Font("Microsoft YaHei UI", 9F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, 134);
             ForeColor = System.Drawing.Color.FromArgb(225, 235, 242);
+            KeyPreview = true;
             MinimumSize = new System.Drawing.Size(1100, 700);
             Name = "FrmActionEdit";
             StartPosition = System.Windows.Forms.FormStartPosition.CenterParent;
-            Text = "SOP拉铆孔位时序与ROI编辑";
+            Text = "AIDT孔位映射与ROI编辑";
+            KeyDown += FrmActionEdit_KeyDown;
             panelToolbar.ResumeLayout(false);
             splitContainerMain.Panel1.ResumeLayout(false);
             splitContainerMain.Panel2.ResumeLayout(false);

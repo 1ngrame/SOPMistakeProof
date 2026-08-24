@@ -15,6 +15,7 @@ namespace SOPMistakeProofing.Common.Models
         {
             RuntimeMode = new RuntimeModeConfig();
             PlcVariables = new PlcVariables();
+            Plc2Variables = new PlcVariables();
             ProductionConfig = new ProductionConfig();
             CameraConfig = new HikCameraParameterInfo();
             Camera2DeviceConfig = CameraConfig.Clone();
@@ -31,9 +32,14 @@ namespace SOPMistakeProofing.Common.Models
         public RuntimeModeConfig RuntimeMode { get; set; }
 
         /// <summary>
-        /// Siemens S7-1500 通讯参数与工件周期变量地址。
+        /// 第一套 Siemens S7-1500 通讯参数与通用动作变量地址。
         /// </summary>
         public PlcVariables PlcVariables { get; set; }
+
+        /// <summary>
+        /// 第二套 Siemens S7-1500 通讯参数与通用动作变量地址。
+        /// </summary>
+        public PlcVariables Plc2Variables { get; set; }
 
         /// <summary>
         /// 生产配置。
@@ -75,6 +81,7 @@ namespace SOPMistakeProofing.Common.Models
             {
                 RuntimeMode = RuntimeMode == null ? new RuntimeModeConfig() : RuntimeMode.Clone(),
                 PlcVariables = PlcVariables == null ? new PlcVariables() : PlcVariables.Clone(),
+                Plc2Variables = Plc2Variables == null ? new PlcVariables() : Plc2Variables.Clone(),
                 ProductionConfig = ProductionConfig == null ? new ProductionConfig() : ProductionConfig.Clone(),
                 CameraConfig = CameraConfig == null ? new HikCameraParameterInfo() : CameraConfig.Clone(),
                 Camera2DeviceConfig = Camera2DeviceConfig == null
@@ -127,6 +134,14 @@ namespace SOPMistakeProofing.Common.Models
         [Category("工件绑定"), DisplayName("视角角色")]
         public CameraViewRole ViewRole { get; set; }
 
+        [Category("检测工作区域"), DisplayName("工作区域最小X")]
+        [Description("只保留检测点X坐标大于等于该值的目标；设为0表示不限制左边界。")]
+        public int WorkAreaMinimumX { get; set; }
+
+        [Category("检测工作区域"), DisplayName("工作区域最大X")]
+        [Description("只保留检测点X坐标小于等于该值的目标；设为0表示不限制右边界。")]
+        public int WorkAreaMaximumX { get; set; }
+
         [Category("设备连接"), DisplayName("连接参数")]
         [TypeConverter(typeof(ExpandableObjectConverter))]
         public HikCameraParameterInfo Device { get; set; }
@@ -141,6 +156,12 @@ namespace SOPMistakeProofing.Common.Models
         public WorkpieceLocalizationDefinition Localization { get; set; }
 
         /// <summary>
+        /// 当前相机在SOP孔位编辑器中共用的参考图路径。
+        /// </summary>
+        [Browsable(false)]
+        public string SopReferenceImagePath { get; set; }
+
+        /// <summary>
         /// 创建相机槽位配置的深拷贝，避免编辑窗口直接修改运行中的项目对象。
         /// </summary>
         public CameraSlotDefinition Clone()
@@ -152,9 +173,12 @@ namespace SOPMistakeProofing.Common.Models
                 DisplayName = DisplayName,
                 WorkpieceSlotId = WorkpieceSlotId,
                 ViewRole = ViewRole,
+                WorkAreaMinimumX = WorkAreaMinimumX,
+                WorkAreaMaximumX = WorkAreaMaximumX,
                 Device = Device == null ? new HikCameraParameterInfo() : Device.Clone(),
                 Tuning = Tuning == null ? new CameraTuningParameters() : Tuning.Clone(),
-                Localization = Localization == null ? new WorkpieceLocalizationDefinition() : Localization.Clone()
+                Localization = Localization == null ? new WorkpieceLocalizationDefinition() : Localization.Clone(),
+                SopReferenceImagePath = SopReferenceImagePath
             };
         }
 
@@ -348,8 +372,16 @@ namespace SOPMistakeProofing.Common.Models
             SaveImageEnabled = true;
             SaveImageRetentionDays = 30;
             SaveImagePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Images");
+            SaveVideoPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Media", "Recordings");
             DetectionSampleIntervalMilliseconds = 200;
+            AutomaticWorkpieceCaptureEnabled = true;
+            AutomaticPresenceCheckIntervalSeconds = 5;
+            AutomaticDepartureConfirmationSeconds = 5;
+            MaximumAutomaticRecordingMinutes = 4;
             HoleRoiRadiusPixels = 30;
+            WorkpieceBoundaryTolerancePixels = 50;
+            GunDetectionMinimumConfidence = 0.50D;
+            GunKeypointMinimumConfidence = 0.50D;
         }
 
         [Category("检测参数")]
@@ -357,10 +389,45 @@ namespace SOPMistakeProofing.Common.Models
         [Description("在线模式下每台相机进入推理队列的最小时间间隔，建议使用200ms。")]
         public int DetectionSampleIntervalMilliseconds { get; set; }
 
+        [Category("无PLC自动采集")]
+        [DisplayName("启用自动到位录像")]
+        [Description("在线模式且对应PLC关闭时，两台相机均检测到4个角点后自动开始录像和SOP检测。")]
+        public bool AutomaticWorkpieceCaptureEnabled { get; set; }
+
+        [Category("无PLC自动采集")]
+        [DisplayName("工件到位检测间隔(s)")]
+        [Description("等待工件期间检测四角点的时间间隔，默认5秒。")]
+        public int AutomaticPresenceCheckIntervalSeconds { get; set; }
+
+        [Category("无PLC自动采集")]
+        [DisplayName("工件离开确认时间(s)")]
+        [Description("周期开始后，两台相机均无法检测到已知4个角点并持续该时间，判定工件离开。")]
+        public int AutomaticDepartureConfirmationSeconds { get; set; }
+
+        [Category("无PLC自动采集")]
+        [DisplayName("最长自动录制时间(min)")]
+        [Description("自动周期超过该时长后强制结束并保存录像，默认4分钟。")]
+        public int MaximumAutomaticRecordingMinutes { get; set; }
+
         [Category("检测参数")]
         [DisplayName("孔位ROI扩散像素")]
         [Description("所有孔位以标记中心向四周扩散的统一像素值，修改后对本项目全部孔位生效。")]
         public int HoleRoiRadiusPixels { get; set; }
+
+        [Category("检测过滤")]
+        [DisplayName("工件边界外扩像素")]
+        [Description("枪嘴关键点允许超出四角点工件边界的最大距离；超出扩展区域后不参与孔位和停留判断。")]
+        public int WorkpieceBoundaryTolerancePixels { get; set; }
+
+        [Category("检测过滤")]
+        [DisplayName("铆枪目标框最低置信度")]
+        [Description("仅保留目标框置信度达到该阈值的铆枪检测，范围0到1。")]
+        public double GunDetectionMinimumConfidence { get; set; }
+
+        [Category("检测过滤")]
+        [DisplayName("枪嘴关键点最低置信度")]
+        [Description("仅保留关键点置信度达到该阈值的铆枪检测，范围0到1。")]
+        public double GunKeypointMinimumConfidence { get; set; }
 
         [Category("图像保存")]
         [DisplayName("是否保存")]
@@ -368,9 +435,14 @@ namespace SOPMistakeProofing.Common.Models
         public bool SaveImageEnabled { get; set; }
 
         [Category("图像保存")]
-        [DisplayName("保存路径")]
-        [Description("检测图像保存目录。")]
+        [DisplayName("抓图保存路径")]
+        [Description("手动同步抓图和检测图片的根目录；每天自动创建日期子目录。")]
         public string SaveImagePath { get; set; }
+
+        [Category("图像保存")]
+        [DisplayName("录像保存路径")]
+        [Description("手动同步录像和工件周期录像的根目录；每天自动创建日期子目录。")]
+        public string SaveVideoPath { get; set; }
 
         [Category("图像保存")]
         [DisplayName("保存时效(天)")]
@@ -383,9 +455,17 @@ namespace SOPMistakeProofing.Common.Models
             {
                 SaveImageEnabled = SaveImageEnabled,
                 SaveImagePath = SaveImagePath,
+                SaveVideoPath = SaveVideoPath,
                 SaveImageRetentionDays = SaveImageRetentionDays,
                 DetectionSampleIntervalMilliseconds = DetectionSampleIntervalMilliseconds,
-                HoleRoiRadiusPixels = HoleRoiRadiusPixels
+                AutomaticWorkpieceCaptureEnabled = AutomaticWorkpieceCaptureEnabled,
+                AutomaticPresenceCheckIntervalSeconds = AutomaticPresenceCheckIntervalSeconds,
+                AutomaticDepartureConfirmationSeconds = AutomaticDepartureConfirmationSeconds,
+                MaximumAutomaticRecordingMinutes = MaximumAutomaticRecordingMinutes,
+                HoleRoiRadiusPixels = HoleRoiRadiusPixels,
+                WorkpieceBoundaryTolerancePixels = WorkpieceBoundaryTolerancePixels,
+                GunDetectionMinimumConfidence = GunDetectionMinimumConfidence,
+                GunKeypointMinimumConfidence = GunKeypointMinimumConfidence
             };
         }
     }
