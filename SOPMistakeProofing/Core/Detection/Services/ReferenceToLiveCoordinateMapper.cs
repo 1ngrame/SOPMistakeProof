@@ -11,6 +11,8 @@ namespace SOPMistakeProofing.Core.Detection.Services
     /// </summary>
     public sealed class ReferenceToLiveCoordinateMapper
     {
+        private const double MaximumRotationDegrees = 45D; // 来料方向一致，仅允许相对参考姿态正负45度偏转。
+        private const double RotationToleranceDegrees = 0.00001D; // 容纳PointF在45度边界的浮点舍入误差。
         private readonly double[] _matrix;
 
         private ReferenceToLiveCoordinateMapper(double[] matrix)
@@ -18,7 +20,7 @@ namespace SOPMistakeProofing.Core.Detection.Services
             _matrix = matrix;
         }
 
-        /// <summary>四点沿用有序单应变换；允许三点时枚举参考点对应关系，拒绝误差过大或存在歧义的刚性匹配。</summary>
+        /// <summary>三点和四点均限制相对旋转不超过45度；三点仅在角度合格的候选中比较误差并拒绝歧义。</summary>
         public static bool TryCreateDynamic(
             IReadOnlyList<PointF> referencePoints,
             IReadOnlyList<PointF> livePoints,
@@ -64,6 +66,7 @@ namespace SOPMistakeProofing.Core.Detection.Services
             var ambiguityMargin = Math.Max(0.5D, tolerance * 0.25D);
             var bestError = double.PositiveInfinity;
             var secondError = double.PositiveInfinity;
+            var rejectedRotation = false;
             ReferenceToLiveCoordinateMapper bestMapper = null;
             for (var first = 0; first < 4; first++)
             {
@@ -76,8 +79,13 @@ namespace SOPMistakeProofing.Core.Detection.Services
                             continue;
                         }
                         var source = new[] { referencePoints[first], referencePoints[second], referencePoints[third] };
-                        if (!TryFitRigid(source, livePoints, out var candidate, out var error))
+                        if (!TryFitRigid(source, livePoints, out var candidate, out var error, out var rotationDegrees))
                         {
+                            continue;
+                        }
+                        if (Math.Abs(rotationDegrees) > MaximumRotationDegrees + RotationToleranceDegrees)
+                        {
+                            rejectedRotation |= error <= tolerance;
                             continue;
                         }
                         if (error < bestError)
@@ -95,7 +103,9 @@ namespace SOPMistakeProofing.Core.Detection.Services
             }
             if (bestMapper == null || bestError > tolerance)
             {
-                reason = "三个jd无法与参考点形成可靠的无缩放刚性匹配，请检查点位或等待4个jd。";
+                reason = rejectedRotation
+                    ? "三个jd的可靠匹配相对参考姿态旋转超过45°，拒绝定位。"
+                    : "三个jd无法与参考点形成可靠的无缩放刚性匹配，请检查点位或等待4个jd。";
                 return false;
             }
             if (secondError - bestError <= ambiguityMargin)
@@ -107,12 +117,13 @@ namespace SOPMistakeProofing.Core.Detection.Services
             return true;
         }
 
-        /// <summary>通过去中心化点积与叉积拟合仅旋转和平移的变换，并计算三个对应点的RMS残差。</summary>
+        /// <summary>通过对应点去中心化后的点积和叉积拟合刚性变换，返回相对旋转角及RMS残差；四点仅借此校验整体姿态。</summary>
         private static bool TryFitRigid(IReadOnlyList<PointF> source, IReadOnlyList<PointF> target,
-            out ReferenceToLiveCoordinateMapper mapper, out double error)
+            out ReferenceToLiveCoordinateMapper mapper, out double error, out double rotationDegrees)
         {
             mapper = null;
             error = double.PositiveInfinity;
+            rotationDegrees = double.NaN;
             if (Math.Abs(CalculatePolygonArea(source)) < 1D)
             {
                 return false;
@@ -123,7 +134,7 @@ namespace SOPMistakeProofing.Core.Detection.Services
             var targetY = target.Average(point => (double)point.Y);
             double dot = 0D;
             double cross = 0D;
-            for (var index = 0; index < 3; index++)
+            for (var index = 0; index < source.Count; index++)
             {
                 var sx = source[index].X - sourceX;
                 var sy = source[index].Y - sourceY;
@@ -139,16 +150,17 @@ namespace SOPMistakeProofing.Core.Detection.Services
             }
             var cosine = dot / magnitude;
             var sine = cross / magnitude;
+            rotationDegrees = Math.Atan2(sine, cosine) * 180D / Math.PI;
             var offsetX = targetX - cosine * sourceX + sine * sourceY;
             var offsetY = targetY - sine * sourceX - cosine * sourceY;
             double sum = 0D;
-            for (var index = 0; index < 3; index++)
+            for (var index = 0; index < source.Count; index++)
             {
                 var dx = cosine * source[index].X - sine * source[index].Y + offsetX - target[index].X;
                 var dy = sine * source[index].X + cosine * source[index].Y + offsetY - target[index].Y;
                 sum += dx * dx + dy * dy;
             }
-            error = Math.Sqrt(sum / 3D);
+            error = Math.Sqrt(sum / source.Count);
             mapper = new ReferenceToLiveCoordinateMapper(new[] { cosine, -sine, offsetX, sine, cosine, offsetY, 0D, 0D, 1D });
             return double.IsFinite(error);
         }
@@ -161,7 +173,7 @@ namespace SOPMistakeProofing.Core.Detection.Services
             return dx * dx + dy * dy;
         }
 
-        /// <summary>按左上、右上、右下、左下顺序创建四点单应变换。</summary>
+        /// <summary>按左上、右上、右下、左下的对应关系校验整体旋转不超过45度，再创建四点单应变换。</summary>
         public static bool TryCreate(
             IReadOnlyList<PointF> referencePoints,
             IReadOnlyList<PointF> livePoints,
@@ -179,6 +191,17 @@ namespace SOPMistakeProofing.Core.Detection.Services
                 || Math.Abs(CalculatePolygonArea(livePoints)) < 1D)
             {
                 reason = "四个基准点共线或区域过小，无法计算坐标变换。";
+                return false;
+            }
+
+            if (!TryFitRigid(referencePoints, livePoints, out _, out _, out var rotationDegrees))
+            {
+                reason = "四个jd无法确定相对参考姿态，拒绝定位。";
+                return false;
+            }
+            if (Math.Abs(rotationDegrees) > MaximumRotationDegrees + RotationToleranceDegrees)
+            {
+                reason = $"四个jd相对参考姿态旋转{rotationDegrees:0.###}°，超过45°限制，拒绝定位。";
                 return false;
             }
 

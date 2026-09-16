@@ -65,6 +65,10 @@ namespace SOPMistakeProofing
             columnSopStatusB = new System.Windows.Forms.ColumnHeader();
             tabPage2 = new System.Windows.Forms.TabPage();
             txt_Log = new System.Windows.Forms.TextBox();
+            tabPageLogB = new System.Windows.Forms.TabPage();
+            tabPageSystemLog = new System.Windows.Forms.TabPage();
+            txt_LogB = new System.Windows.Forms.TextBox();
+            txt_SystemLog = new System.Windows.Forms.TextBox();
             statusStrip1 = new System.Windows.Forms.StatusStrip();
             Ts_Camera = new System.Windows.Forms.ToolStripStatusLabel();
             Ts_AidtResults = new System.Windows.Forms.ToolStripStatusLabel();
@@ -255,8 +259,8 @@ namespace SOPMistakeProofing
             // tableLayoutPanel12
             // 
             tableLayoutPanel12.ColumnCount = 2;
-            tableLayoutPanel12.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 50F));
-            tableLayoutPanel12.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 50F));
+            tableLayoutPanel12.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 25F));
+            tableLayoutPanel12.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 75F));
             tableLayoutPanel12.Controls.Add(lbl_CarModel, 1, 0);
             tableLayoutPanel12.Controls.Add(lbl_CurrentProjectName, 0, 0);
             tableLayoutPanel12.Dock = System.Windows.Forms.DockStyle.Fill;
@@ -274,9 +278,9 @@ namespace SOPMistakeProofing
             lbl_CarModel.Dock = System.Windows.Forms.DockStyle.Fill;
             lbl_CarModel.Font = new System.Drawing.Font("微软雅黑", 9.75F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, 134);
             lbl_CarModel.ForeColor = System.Drawing.Color.FromArgb(92, 199, 214);
-            lbl_CarModel.Location = new System.Drawing.Point(295, 0);
+            lbl_CarModel.Location = new System.Drawing.Point(149, 0);
             lbl_CarModel.Name = "lbl_CarModel";
-            lbl_CarModel.Size = new System.Drawing.Size(286, 44);
+            lbl_CarModel.Size = new System.Drawing.Size(432, 44);
             lbl_CarModel.TabIndex = 0;
             lbl_CarModel.Text = "车型：未读取";
             lbl_CarModel.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
@@ -290,7 +294,7 @@ namespace SOPMistakeProofing
             lbl_CurrentProjectName.ForeColor = System.Drawing.Color.FromArgb(92, 199, 214);
             lbl_CurrentProjectName.Location = new System.Drawing.Point(3, 0);
             lbl_CurrentProjectName.Name = "lbl_CurrentProjectName";
-            lbl_CurrentProjectName.Size = new System.Drawing.Size(286, 44);
+            lbl_CurrentProjectName.Size = new System.Drawing.Size(140, 44);
             lbl_CurrentProjectName.TabIndex = 1;
             lbl_CurrentProjectName.Text = "None";
             lbl_CurrentProjectName.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
@@ -474,6 +478,8 @@ namespace SOPMistakeProofing
             // 
             tabControl1.Controls.Add(tabPage1);
             tabControl1.Controls.Add(tabPage2);
+            tabControl1.Controls.Add(tabPageLogB);
+            tabControl1.Controls.Add(tabPageSystemLog);
             tabControl1.Dock = System.Windows.Forms.DockStyle.Fill;
             tabControl1.Location = new System.Drawing.Point(4, 208);
             tabControl1.Name = "tabControl1";
@@ -519,9 +525,9 @@ namespace SOPMistakeProofing
             // 
             columnSopHoleId.Text = "孔位";
             columnSopHoleId.Width = 90;
-            //
+            // 
             // columnSopLane
-            //
+            // 
             columnSopLane.Text = "通路";
             columnSopLane.Width = 55;
             // 
@@ -550,7 +556,7 @@ namespace SOPMistakeProofing
             tabPage2.Padding = new System.Windows.Forms.Padding(3);
             tabPage2.Size = new System.Drawing.Size(576, 692);
             tabPage2.TabIndex = 1;
-            tabPage2.Text = "检测日志";
+            tabPage2.Text = "工件A日志";
             // 
             // txt_Log
             // 
@@ -559,10 +565,51 @@ namespace SOPMistakeProofing
             txt_Log.ForeColor = System.Drawing.Color.FromArgb(168, 205, 219);
             txt_Log.Location = new System.Drawing.Point(3, 3);
             txt_Log.Multiline = true;
+            txt_Log.ReadOnly = true;
             txt_Log.Name = "txt_Log";
             txt_Log.ScrollBars = System.Windows.Forms.ScrollBars.Vertical;
             txt_Log.Size = new System.Drawing.Size(568, 684);
             txt_Log.TabIndex = 1;
+            // tabPageLogB
+            tabPageLogB.Controls.Add(txt_LogB);
+            tabPageLogB.BackColor = System.Drawing.Color.FromArgb(12, 24, 33);
+            tabPageLogB.Location = new System.Drawing.Point(4, 28);
+            tabPageLogB.Name = "tabPageLogB";
+            tabPageLogB.Padding = new System.Windows.Forms.Padding(3);
+            tabPageLogB.Size = new System.Drawing.Size(576, 690);
+            tabPageLogB.TabIndex = 2;
+            tabPageLogB.Text = "工件B日志";
+            // txt_LogB
+            txt_LogB.BackColor = System.Drawing.Color.FromArgb(12, 24, 33);
+            txt_LogB.ForeColor = System.Drawing.Color.FromArgb(168, 205, 219);
+            txt_LogB.Dock = System.Windows.Forms.DockStyle.Fill;
+            txt_LogB.Location = new System.Drawing.Point(3, 3);
+            txt_LogB.Multiline = true;
+            txt_LogB.ReadOnly = true;
+            txt_LogB.Name = "txt_LogB";
+            txt_LogB.ScrollBars = System.Windows.Forms.ScrollBars.Vertical;
+            txt_LogB.Size = new System.Drawing.Size(568, 684);
+            txt_LogB.TabIndex = 1;
+            // tabPageSystemLog
+            tabPageSystemLog.Controls.Add(txt_SystemLog);
+            tabPageSystemLog.BackColor = System.Drawing.Color.FromArgb(12, 24, 33);
+            tabPageSystemLog.Location = new System.Drawing.Point(4, 28);
+            tabPageSystemLog.Name = "tabPageSystemLog";
+            tabPageSystemLog.Padding = new System.Windows.Forms.Padding(3);
+            tabPageSystemLog.Size = new System.Drawing.Size(576, 690);
+            tabPageSystemLog.TabIndex = 3;
+            tabPageSystemLog.Text = "系统日志";
+            // txt_SystemLog
+            txt_SystemLog.BackColor = System.Drawing.Color.FromArgb(12, 24, 33);
+            txt_SystemLog.ForeColor = System.Drawing.Color.FromArgb(168, 205, 219);
+            txt_SystemLog.Dock = System.Windows.Forms.DockStyle.Fill;
+            txt_SystemLog.Location = new System.Drawing.Point(3, 3);
+            txt_SystemLog.Multiline = true;
+            txt_SystemLog.ReadOnly = true;
+            txt_SystemLog.Name = "txt_SystemLog";
+            txt_SystemLog.ScrollBars = System.Windows.Forms.ScrollBars.Vertical;
+            txt_SystemLog.Size = new System.Drawing.Size(568, 684);
+            txt_SystemLog.TabIndex = 1;
             // 
             // statusStrip1
             // 
@@ -571,10 +618,10 @@ namespace SOPMistakeProofing
             statusStrip1.Items.AddRange(new System.Windows.Forms.ToolStripItem[] { Ts_Camera, Ts_AidtResults, Ts_Plc1, Ts_Plc2, Ts_SoftwareVersion, Ts_AidtVersion });
             statusStrip1.Location = new System.Drawing.Point(1, 952);
             statusStrip1.Name = "statusStrip1";
+            statusStrip1.ShowItemToolTips = true;
             statusStrip1.Size = new System.Drawing.Size(1922, 20);
             statusStrip1.TabIndex = 1;
             statusStrip1.Text = "statusStrip1";
-            statusStrip1.ShowItemToolTips = true;
             // 
             // Ts_Camera
             // 
@@ -583,13 +630,13 @@ namespace SOPMistakeProofing
             Ts_Camera.Name = "Ts_Camera";
             Ts_Camera.Size = new System.Drawing.Size(68, 15);
             Ts_Camera.Text = "相机未连接";
-            //
+            // 
             // Ts_AidtResults
-            //
+            // 
             Ts_AidtResults.BackColor = System.Drawing.Color.DimGray;
             Ts_AidtResults.ForeColor = System.Drawing.Color.White;
             Ts_AidtResults.Name = "Ts_AidtResults";
-            Ts_AidtResults.Size = new System.Drawing.Size(143, 15);
+            Ts_AidtResults.Size = new System.Drawing.Size(149, 15);
             Ts_AidtResults.Text = "AIDT结果：A等待 / B等待";
             // 
             // Ts_Plc1
@@ -607,34 +654,35 @@ namespace SOPMistakeProofing
             Ts_Plc2.Name = "Ts_Plc2";
             Ts_Plc2.Size = new System.Drawing.Size(171, 15);
             Ts_Plc2.Text = "PLC2(CAM3+CAM4)：未启用";
-            //
+            // 
             // Ts_SoftwareVersion
-            //
+            // 
             Ts_SoftwareVersion.ForeColor = System.Drawing.Color.FromArgb(168, 205, 219);
             Ts_SoftwareVersion.Name = "Ts_SoftwareVersion";
-            Ts_SoftwareVersion.Size = new System.Drawing.Size(1354, 15);
+            Ts_SoftwareVersion.Size = new System.Drawing.Size(1216, 15);
             Ts_SoftwareVersion.Spring = true;
             Ts_SoftwareVersion.Text = "软件版本：V1.0.0.0";
             Ts_SoftwareVersion.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
-            //
+            // 
             // Ts_AidtVersion
-            //
+            // 
             Ts_AidtVersion.ForeColor = System.Drawing.Color.FromArgb(168, 205, 219);
             Ts_AidtVersion.Name = "Ts_AidtVersion";
             Ts_AidtVersion.Padding = new System.Windows.Forms.Padding(12, 0, 0, 0);
+            Ts_AidtVersion.Size = new System.Drawing.Size(132, 15);
             Ts_AidtVersion.Text = "AIDT包版本：未识别";
-            //
+            // 
             // StartDetectionToolStripMenuItem
-            //
+            // 
             StartDetectionToolStripMenuItem.BackColor = System.Drawing.Color.FromArgb(18, 35, 47);
             StartDetectionToolStripMenuItem.ForeColor = System.Drawing.Color.White;
             StartDetectionToolStripMenuItem.Name = "StartDetectionToolStripMenuItem";
             StartDetectionToolStripMenuItem.Size = new System.Drawing.Size(190, 24);
             StartDetectionToolStripMenuItem.Text = "开始检测";
             StartDetectionToolStripMenuItem.Click += Btn_StartMultiCamera_Click;
-            //
+            // 
             // StopDetectionToolStripMenuItem
-            //
+            // 
             StopDetectionToolStripMenuItem.BackColor = System.Drawing.Color.FromArgb(18, 35, 47);
             StopDetectionToolStripMenuItem.Enabled = false;
             StopDetectionToolStripMenuItem.ForeColor = System.Drawing.Color.Gray;
@@ -642,9 +690,9 @@ namespace SOPMistakeProofing
             StopDetectionToolStripMenuItem.Size = new System.Drawing.Size(190, 24);
             StopDetectionToolStripMenuItem.Text = "停止检测";
             StopDetectionToolStripMenuItem.Click += Btn_StopMultiCamera_Click;
-            //
+            // 
             // ManualWorkpieceCycleToolStripMenuItem
-            //
+            // 
             ManualWorkpieceCycleToolStripMenuItem.BackColor = System.Drawing.Color.FromArgb(18, 35, 47);
             ManualWorkpieceCycleToolStripMenuItem.DropDownItems.AddRange(new System.Windows.Forms.ToolStripItem[] { ManualStartWorkpieceAToolStripMenuItem, ManualEndWorkpieceAToolStripMenuItem, ManualWorkpieceSeparator, ManualStartWorkpieceBToolStripMenuItem, ManualEndWorkpieceBToolStripMenuItem });
             ManualWorkpieceCycleToolStripMenuItem.Enabled = false;
@@ -652,55 +700,55 @@ namespace SOPMistakeProofing
             ManualWorkpieceCycleToolStripMenuItem.Name = "ManualWorkpieceCycleToolStripMenuItem";
             ManualWorkpieceCycleToolStripMenuItem.Size = new System.Drawing.Size(190, 24);
             ManualWorkpieceCycleToolStripMenuItem.Text = "固定工位手动周期";
-            //
+            // 
             // ManualStartWorkpieceAToolStripMenuItem
-            //
+            // 
             ManualStartWorkpieceAToolStripMenuItem.ForeColor = System.Drawing.Color.White;
             ManualStartWorkpieceAToolStripMenuItem.Name = "ManualStartWorkpieceAToolStripMenuItem";
-            ManualStartWorkpieceAToolStripMenuItem.Size = new System.Drawing.Size(190, 24);
+            ManualStartWorkpieceAToolStripMenuItem.Size = new System.Drawing.Size(172, 24);
             ManualStartWorkpieceAToolStripMenuItem.Tag = "A";
             ManualStartWorkpieceAToolStripMenuItem.Text = "手动开始工件A";
             ManualStartWorkpieceAToolStripMenuItem.Click += ManualStartWorkpieceToolStripMenuItem_Click;
-            //
+            // 
             // ManualEndWorkpieceAToolStripMenuItem
-            //
+            // 
             ManualEndWorkpieceAToolStripMenuItem.Enabled = false;
             ManualEndWorkpieceAToolStripMenuItem.ForeColor = System.Drawing.Color.Gray;
             ManualEndWorkpieceAToolStripMenuItem.Name = "ManualEndWorkpieceAToolStripMenuItem";
-            ManualEndWorkpieceAToolStripMenuItem.Size = new System.Drawing.Size(190, 24);
+            ManualEndWorkpieceAToolStripMenuItem.Size = new System.Drawing.Size(172, 24);
             ManualEndWorkpieceAToolStripMenuItem.Tag = "A";
             ManualEndWorkpieceAToolStripMenuItem.Text = "手动结束工件A";
             ManualEndWorkpieceAToolStripMenuItem.Click += ManualEndWorkpieceToolStripMenuItem_Click;
-            //
+            // 
             // ManualWorkpieceSeparator
-            //
+            // 
             ManualWorkpieceSeparator.Name = "ManualWorkpieceSeparator";
-            ManualWorkpieceSeparator.Size = new System.Drawing.Size(187, 6);
-            //
+            ManualWorkpieceSeparator.Size = new System.Drawing.Size(169, 6);
+            // 
             // ManualStartWorkpieceBToolStripMenuItem
-            //
+            // 
             ManualStartWorkpieceBToolStripMenuItem.ForeColor = System.Drawing.Color.White;
             ManualStartWorkpieceBToolStripMenuItem.Name = "ManualStartWorkpieceBToolStripMenuItem";
-            ManualStartWorkpieceBToolStripMenuItem.Size = new System.Drawing.Size(190, 24);
+            ManualStartWorkpieceBToolStripMenuItem.Size = new System.Drawing.Size(172, 24);
             ManualStartWorkpieceBToolStripMenuItem.Tag = "B";
             ManualStartWorkpieceBToolStripMenuItem.Text = "手动开始工件B";
             ManualStartWorkpieceBToolStripMenuItem.Click += ManualStartWorkpieceToolStripMenuItem_Click;
-            //
+            // 
             // ManualEndWorkpieceBToolStripMenuItem
-            //
+            // 
             ManualEndWorkpieceBToolStripMenuItem.Enabled = false;
             ManualEndWorkpieceBToolStripMenuItem.ForeColor = System.Drawing.Color.Gray;
             ManualEndWorkpieceBToolStripMenuItem.Name = "ManualEndWorkpieceBToolStripMenuItem";
-            ManualEndWorkpieceBToolStripMenuItem.Size = new System.Drawing.Size(190, 24);
+            ManualEndWorkpieceBToolStripMenuItem.Size = new System.Drawing.Size(172, 24);
             ManualEndWorkpieceBToolStripMenuItem.Tag = "B";
             ManualEndWorkpieceBToolStripMenuItem.Text = "手动结束工件B";
             ManualEndWorkpieceBToolStripMenuItem.Click += ManualEndWorkpieceToolStripMenuItem_Click;
-            //
+            // 
             // DetectionMenuSeparator
-            //
+            // 
             DetectionMenuSeparator.Name = "DetectionMenuSeparator";
             DetectionMenuSeparator.Size = new System.Drawing.Size(187, 6);
-            //
+            // 
             // Btn_CaptureSnapshot
             // 
             Btn_CaptureSnapshot.BackColor = System.Drawing.Color.FromArgb(18, 35, 47);
@@ -805,9 +853,9 @@ namespace SOPMistakeProofing
             StopOfflineVideoInferenceToolStripMenuItem.Size = new System.Drawing.Size(226, 24);
             StopOfflineVideoInferenceToolStripMenuItem.Text = "停止离线视频检测";
             StopOfflineVideoInferenceToolStripMenuItem.Click += StopOfflineVideoInferenceToolStripMenuItem_Click;
-            //
+            // 
             // ShowHoleStatusOverlayToolStripMenuItem
-            //
+            // 
             ShowHoleStatusOverlayToolStripMenuItem.BackColor = System.Drawing.Color.FromArgb(18, 35, 47);
             ShowHoleStatusOverlayToolStripMenuItem.Checked = true;
             ShowHoleStatusOverlayToolStripMenuItem.CheckOnClick = true;
@@ -817,7 +865,7 @@ namespace SOPMistakeProofing
             ShowHoleStatusOverlayToolStripMenuItem.Size = new System.Drawing.Size(190, 24);
             ShowHoleStatusOverlayToolStripMenuItem.Text = "显示孔位状态叠加";
             ShowHoleStatusOverlayToolStripMenuItem.Click += ShowHoleStatusOverlayToolStripMenuItem_Click;
-            //
+            // 
             // menuStrip1
             // 
             menuStrip1.BackColor = System.Drawing.Color.FromArgb(14, 37, 51);
@@ -930,6 +978,10 @@ namespace SOPMistakeProofing
         private System.Windows.Forms.TableLayoutPanel tableLayoutPanel3;
         private System.Windows.Forms.TableLayoutPanel tableLayoutPanel4;
         private System.Windows.Forms.TextBox txt_Log;
+        private System.Windows.Forms.TextBox txt_LogB;
+        private System.Windows.Forms.TextBox txt_SystemLog;
+        private System.Windows.Forms.TabPage tabPageLogB;
+        private System.Windows.Forms.TabPage tabPageSystemLog;
         private System.Windows.Forms.Panel panel1;
         private System.Windows.Forms.Label lbl_CurrentProjectName;
         private System.Windows.Forms.ToolStripMenuItem StartDetectionToolStripMenuItem;

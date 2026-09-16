@@ -1,4 +1,4 @@
-using SOPMistakeProofing.Common.Models;
+﻿using SOPMistakeProofing.Common.Models;
 using SOPMistakeProofing.Common.Services;
 using SOPMistakeProofing.Core.Camera.Models;
 using SOPMistakeProofing.Core.Detection.Models;
@@ -149,11 +149,104 @@ namespace SOPMistakeProofing
                     throw new InvalidOperationException("PLC旧地址未正确迁移或自定义地址被覆盖：" + address.Key);
                 }
             }
+            // 验证状态位及拉力曲线结果旧默认值迁移，同时保留另一套PLC的自定义地址。
+            var previousGunAddresses = new Dictionary<string, string>
+            {
+                [nameof(PlcVariables.GunStateAddress)] = "DB500.266.0",
+                [nameof(PlcVariables.Gun2StateAddress)] = "DB500.266.1",
+                [nameof(PlcVariables.Gun3StateAddress)] = "DB500.266.2",
+                [nameof(PlcVariables.GunRivetResultAddress)] = "DB500.264",
+                [nameof(PlcVariables.Gun2RivetResultAddress)] = "DB500.266",
+                [nameof(PlcVariables.Gun3RivetResultAddress)] = "DB500.268"
+            };
+            foreach (var address in previousGunAddresses)
+            {
+                var property = typeof(PlcVariables).GetProperty(address.Key);
+                property.SetValue(migrated.PlcVariables, address.Value);
+                property.SetValue(migrated.Plc2Variables, "DB700.400");
+            }
+            ProjectConfigurationNormalizer.Normalize(migrated);
+            foreach (var address in previousGunAddresses)
+            {
+                var property = typeof(PlcVariables).GetProperty(address.Key);
+                if (!object.Equals(property.GetValue(defaults), property.GetValue(migrated.PlcVariables))
+                    || !object.Equals(property.GetValue(migrated.Plc2Variables), "DB700.400"))
+                {
+                    throw new InvalidOperationException("PLC枪地址迁移错误：" + address.Key);
+                }
+            }
+            // 验证上一版现场输出地址升级，并覆盖两套PLC。
+            foreach (var variables in new[] { migrated.PlcVariables, migrated.Plc2Variables })
+            {
+                variables.CycleResultCodeAddress = "DB500.268";
+                variables.ResultValidAddress = "DB500.269.0";
+                variables.VisionReadyAddress = "DB500.269.1";
+                variables.MigrateLegacyAddresses();
+                if (variables.CycleResultCodeAddress != "DB500.274"
+                    || variables.ResultValidAddress != "DB500.275.0"
+                    || variables.VisionReadyAddress != "DB500.275.1")
+                {
+                    throw new InvalidOperationException("PLC上一版输出地址迁移失败。");
+                }
+            }
             var firstPass = Newtonsoft.Json.JsonConvert.SerializeObject(migrated);
             ProjectConfigurationNormalizer.Normalize(migrated);
             if (firstPass != Newtonsoft.Json.JsonConvert.SerializeObject(migrated))
             {
                 throw new InvalidOperationException("PLC地址迁移重复执行时改变了配置。");
+            }
+        }
+
+        /// <summary>验证A/B独立日志页、清屏隔离、启动日志保留、旧排队消息过滤和完整文件日志。</summary>
+        private static void VerifyCycleLogIsolation()
+        {
+            using (var form = new FrmMain())
+            {
+                _ = form.Handle;
+                var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+                var type = typeof(FrmMain);
+                var append = type.GetMethod("AppendWorkpieceLog", flags);
+                var reset = type.GetMethod("ResetCycleDisplayLog", flags);
+                var queued = type.GetMethod("AppendSequencedLog", flags);
+                var sequence = type.GetField("_displayLogSequence", flags);
+                var a = (TextBox)type.GetField("txt_Log", flags).GetValue(form);
+                var b = (TextBox)type.GetField("txt_LogB", flags).GetValue(form);
+                var system = (TextBox)type.GetField("txt_SystemLog", flags).GetValue(form);
+                var token = Guid.NewGuid().ToString("N");
+                append.Invoke(form, new object[] { "A", token + "旧A" });
+                append.Invoke(form, new object[] { "B", token + "旧B" });
+                append.Invoke(form, new object[] { null, token + "系统" });
+                var boundary = (long)sequence.GetValue(form);
+                append.Invoke(form, new object[] { "A", token + "开始信号" });
+                append.Invoke(form, new object[] { "A", token + "车型" });
+                reset.Invoke(form, new object[] { "A", boundary });
+                if (a.Text.Contains("旧A") || !a.Text.Contains(token + "开始信号") || !a.Text.Contains(token + "车型")
+                    || !b.Text.Contains(token + "旧B") || !system.Text.Contains(token + "系统")
+                    || a.Parent == b.Parent || b.Parent == system.Parent || !a.ReadOnly || !b.ReadOnly)
+                {
+                    throw new InvalidOperationException("A/B日志页或单周期清理隔离错误。");
+                }
+                var aText = a.Text;
+                queued.Invoke(form, new object[] { token + "排队旧A", boundary, "A" });
+                if (a.Text != aText)
+                {
+                    throw new InvalidOperationException("旧排队日志污染新周期。");
+                }
+                reset.Invoke(form, new object[] { "B", (long)sequence.GetValue(form) });
+                if (b.TextLength != 0 || a.Text != aText || !system.Text.Contains(token + "系统"))
+                {
+                    throw new InvalidOperationException("B周期清理影响了A或系统日志。");
+                }
+                var path = Path.Combine(AppContext.BaseDirectory, "Log", "Info", DateTime.Now.ToString("yyyyMMdd") + ".ini");
+                using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                using (var reader = new StreamReader(stream, System.Text.Encoding.UTF8))
+                {
+                    var text = reader.ReadToEnd();
+                    if (!text.Contains(token + "旧A") || !text.Contains(token + "旧B") || !text.Contains(token + "排队旧A"))
+                    {
+                        throw new InvalidOperationException("界面清屏丢失了历史文件日志。");
+                    }
+                }
             }
         }
 
@@ -200,13 +293,19 @@ namespace SOPMistakeProofing
                     {
                         throw new InvalidOperationException("隔离模拟PLC周期开始失败。");
                     }
+                    var appendCycleLog = typeof(FrmMain).GetMethod("AppendWorkpieceLog", flags);
+                    var logA = (TextBox)typeof(FrmMain).GetField("txt_Log", flags).GetValue(form);
+                    var logB = (TextBox)typeof(FrmMain).GetField("txt_LogB", flags).GetValue(form);
+                    appendCycleLog.Invoke(form, new object[] { "A", "旧周期A日志验证" });
+                    appendCycleLog.Invoke(form, new object[] { "B", "当前周期B日志验证" });
                     var originalA = cycles["A"];
                     var originalB = cycles["B"];
                     var cycleType = originalA.GetType();
                     cycleType.GetProperty("HasSequenceError").SetValue(originalA, true);
                     cycleType.GetProperty("HasActionEvaluation").SetValue(originalA, true);
                     cycleType.GetProperty("HasValidVisibility").SetValue(originalA, true);
-                    if (form.RegisterWorkpieceStartSignal("A", firstTimestamp.AddSeconds(1)) || !ReferenceEquals(cycles["A"], originalA))
+                    if (form.RegisterWorkpieceStartSignal("A", firstTimestamp.AddSeconds(1)) || !ReferenceEquals(cycles["A"], originalA)
+                        || !logA.Text.Contains("旧周期A日志验证"))
                     {
                         throw new InvalidOperationException("手动重复开始未保留原活动周期。");
                     }
@@ -220,6 +319,11 @@ namespace SOPMistakeProofing
                         || (bool)cycleType.GetProperty("HasValidVisibility").GetValue(cycles["A"]))
                     {
                         throw new InvalidOperationException("PLC重新开始未清空旧周期或误改工件B。");
+                    }
+                    if (logA.Text.Contains("旧周期A日志验证") || !logB.Text.Contains("当前周期B日志验证")
+                        || !logA.Text.Contains("周期开始"))
+                    {
+                        throw new InvalidOperationException("实际PLC重启没有独立清理A周期日志。");
                     }
                     if (!(bool)previousFrame.Invoke(form, new object[] { 1, restartTimestamp.AddTicks(-1) })
                         || (bool)previousFrame.Invoke(form, new object[] { 1, restartTimestamp })
@@ -270,20 +374,20 @@ namespace SOPMistakeProofing
             {
                 throw new InvalidOperationException("PLC结束反馈测试入口缺失。");
             }
-            RequirePlcSmokeSuccess(server.Write("DB500.268", new byte[] { 77 }), "初始化延迟结果哨兵");
-            RequirePlcSmokeSuccess(server.Write("DB500.269", new byte[] { 0xA0 }), "初始化延迟握手哨兵");
+            RequirePlcSmokeSuccess(server.Write("DB500.274", new byte[] { 77 }), "初始化延迟结果哨兵");
+            RequirePlcSmokeSuccess(server.Write("DB500.275", new byte[] { 0xA0 }), "初始化延迟握手哨兵");
             var beforeCount = statistics.Query(new WorkResultStatisticsQuery()).TotalCount;
             abort.Invoke(form, new object[] { "A", "PLC延迟反馈烟雾测试" });
             var abortedResult = pending.GetValue(cycle) as WorkpieceCycleResult;
             if (abortedResult == null || abortedResult.Status != WorkpieceCycleStatus.Invalid
-                || server.ReadByte("DB500.268").Content != 77 || server.ReadByte("DB500.269").Content != 0xA0
+                || server.ReadByte("DB500.274").Content != 77 || server.ReadByte("DB500.275").Content != 0xA0
                 || statistics.Query(new WorkResultStatisticsQuery()).TotalCount != beforeCount + 1)
             {
                 throw new InvalidOperationException("相机异常应只暂存Invalid结果并统计一次，不能提前写PLC。");
             }
             plcEnd.Invoke(form, new object[] { "A", DateTime.UtcNow });
-            if (pending.GetValue(cycle) != null || server.ReadByte("DB500.268").Content != 2
-                || server.ReadByte("DB500.269").Content != 0xA3
+            if (pending.GetValue(cycle) != null || server.ReadByte("DB500.274").Content != 2
+                || server.ReadByte("DB500.275").Content != 0xA3
                 || statistics.Query(new WorkResultStatisticsQuery()).TotalCount != beforeCount + 1)
             {
                 throw new InvalidOperationException("PLC结束后未消费异常待反馈结果或重复统计。");
@@ -354,6 +458,7 @@ namespace SOPMistakeProofing
                     // 此版本模拟器的DB4以上共享缓冲区，因此用两个独立实例验证PLC1/PLC2隔离。
                     for (var plcIndex = 0; plcIndex < 2; plcIndex++)
                     {
+                        log = (TextBox)formType.GetField(plcIndex == 0 ? "txt_Log" : "txt_LogB", flags).GetValue(form);
                         var server = StartPlcSmokeServer();
                         servers.Add(server);
                         var client = new HslCommunication.Profinet.Siemens.SiemensS7Net(
@@ -396,12 +501,14 @@ namespace SOPMistakeProofing
                         }
                         var indices = new[] { variables.GunRivetIndexAddress, variables.Gun2RivetIndexAddress, variables.Gun3RivetIndexAddress };
                         var states = new[] { variables.GunStateAddress, variables.Gun2StateAddress, variables.Gun3StateAddress };
+                        var curveResults = new[] { variables.GunRivetResultAddress, variables.Gun2RivetResultAddress, variables.Gun3RivetResultAddress };
                         for (var change = 0; change < 2; change++)
                         {
                             for (var gun = 0; gun < 3; gun++)
                             {
                                 RequirePlcSmokeSuccess(server.Write(indices[gun], (ushort)(35000 + gun + change * 10)), "初始化枪序号");
                                 RequirePlcSmokeSuccess(server.Write(states[gun], change == 1), "初始化枪完成位");
+                                RequirePlcSmokeSuccess(server.Write(curveResults[gun], (ushort)(1 + (gun + change) % 2)), "切换枪拉力曲线结果");
                             }
                             var before = log.TextLength;
                             var diagnosticLogPath = Path.Combine(AppContext.BaseDirectory, "Log", "Info", DateTime.Now.ToString("yyyyMMdd") + ".ini");
@@ -410,9 +517,10 @@ namespace SOPMistakeProofing
                             for (var gun = 0; gun < 3; gun++)
                             {
                                 if (cache["枪" + (gun + 1) + "铆钉序号"] != (35000 + gun + change * 10).ToString()
-                                    || cache["枪" + (gun + 1) + "拉铆完成"] != (change == 1).ToString())
+                                    || cache["枪" + (gun + 1) + "拉铆完成"] != (change == 1).ToString()
+                                    || cache["枪" + (gun + 1) + "拉力曲线结果"] != (1 + (gun + change) % 2).ToString())
                                 {
-                                    throw new InvalidOperationException("三枪序号或完成位首次读取/变化未刷新缓存。");
+                                    throw new InvalidOperationException("三枪序号、完成位或拉力曲线结果首次读取/变化未刷新缓存。");
                                 }
                             }
                             if ((change == 0 && log.TextLength <= before) || (change > 0 && log.TextLength != before))
@@ -436,9 +544,16 @@ namespace SOPMistakeProofing
                                 }
                             }
                             if (!gunLog.Contains("枪3铆钉序号 DB500.264 [UInt]=")
-                                || !gunLog.Contains("枪3拉铆完成 DB500.266.2 [Bool]="))
+                                || !gunLog.Contains("枪3拉铆完成 DB500.272.2 [Bool]="))
                             {
                                 throw new InvalidOperationException("三枪成功日志缺少地址或数据类型。");
+                            }
+                            for (var gun = 0; gun < 3; gun++)
+                            {
+                                if (!gunLog.Contains($"枪{gun + 1}拉力曲线结果 {curveResults[gun]} [UInt]={1 + (gun + change) % 2}"))
+                                {
+                                    throw new InvalidOperationException("拉力曲线结果日志缺少枪号、地址、UInt类型或正确读值。");
+                                }
                             }
                             var unchangedLength = log.TextLength;
                             pollGuns.Invoke(form, new[] { runtime });
@@ -446,6 +561,28 @@ namespace SOPMistakeProofing
                             {
                                 throw new InvalidOperationException("三枪值未变化时重复输出成功日志。");
                             }
+                        }
+                        // 单枪地址失败不能中断其他枪读取；重复错误合并，恢复后重新读取成功。
+                        var readErrors = (Dictionary<string, string>)runtimeType.GetProperty("ReadErrors").GetValue(runtime);
+                        variables.GunRivetResultAddress = "INVALID_ADDRESS";
+                        RequirePlcSmokeSuccess(server.Write(curveResults[1], (ushort)2), "错误期间更新枪2结果");
+                        pollGuns.Invoke(form, new[] { runtime });
+                        if (!readErrors.ContainsKey("枪1拉力曲线结果") || cache["枪2拉力曲线结果"] != "2")
+                        {
+                            throw new InvalidOperationException("单枪曲线结果读取失败未记录或阻断其他枪读取。");
+                        }
+                        var failedLogLength = log.TextLength;
+                        pollGuns.Invoke(form, new[] { runtime });
+                        if (log.TextLength != failedLogLength)
+                        {
+                            throw new InvalidOperationException("曲线结果重复读取错误未合并。");
+                        }
+                        variables.GunRivetResultAddress = curveResults[0];
+                        pollGuns.Invoke(form, new[] { runtime });
+                        if (readErrors.ContainsKey("枪1拉力曲线结果") || cache["枪1拉力曲线结果"] != "2"
+                            || log.TextLength != failedLogLength)
+                        {
+                            throw new InvalidOperationException("曲线结果读取恢复或恢复日志规则不正确。");
                         }
                         var displayedSignals = runtimeType.GetProperty("DisplayedReadSignals")?.GetValue(runtime) as HashSet<string>;
                         var displayCount = displayedSignals?.Count ?? 0;
@@ -483,17 +620,18 @@ namespace SOPMistakeProofing
                         RequirePlcSmokeSuccess(server.Write(variables.CycleResultCodeAddress, new byte[] { 77 }), "初始化结果哨兵");
                         RequirePlcSmokeSuccess(server.Write(variables.ResultValidAddress, false), "初始化结果有效");
                         RequirePlcSmokeSuccess(server.Write(variables.VisionReadyAddress, false), "初始化视觉就绪");
-                        RequirePlcSmokeSuccess(server.Write("DB500.269", new byte[] { 0xA0 }), "初始化握手相邻位保护哨兵");
+                        RequirePlcSmokeSuccess(server.Write("DB500.275", new byte[] { 0xA0 }), "初始化握手相邻位保护哨兵");
                     }
                     for (var plcIndex = 0; plcIndex < 2; plcIndex++)
                     {
+                        log = (TextBox)formType.GetField(plcIndex == 0 ? "txt_Log" : "txt_LogB", flags).GetValue(form);
                         var slotId = plcIndex == 0 ? "A" : "B";
                         var server = servers[plcIndex];
                         var otherServer = servers[1 - plcIndex];
-                        var otherCode = otherServer.ReadByte("DB500.268").Content;
-                        var otherHandshake = otherServer.Read("DB500.269", 1).Content[0];
+                        var otherCode = otherServer.ReadByte("DB500.274").Content;
+                        var otherHandshake = otherServer.Read("DB500.275", 1).Content[0];
                         writeResult.Invoke(form, new object[] { new WorkpieceCycleResult { Accepted = false, WorkpieceSlotId = slotId, Status = WorkpieceCycleStatus.Ok } });
-                        if (server.ReadByte("DB500.268").Content != 77 || server.Read("DB500.269", 1).Content[0] != 0xA0)
+                        if (server.ReadByte("DB500.274").Content != 77 || server.Read("DB500.275", 1).Content[0] != 0xA0)
                         {
                             throw new InvalidOperationException("未接受的整件结果仍写入PLC。");
                         }
@@ -501,23 +639,23 @@ namespace SOPMistakeProofing
                         {
                             var logStart = log.TextLength;
                             writeResult.Invoke(form, new object[] { new WorkpieceCycleResult { Accepted = true, WorkpieceSlotId = slotId, Status = status } });
-                            if (server.ReadByte("DB500.268").Content != (status == WorkpieceCycleStatus.Ok ? 1 : 2)
-                                || !server.ReadBool("DB500.269.0").Content || !server.ReadBool("DB500.269.1").Content
+                            if (server.ReadByte("DB500.274").Content != (status == WorkpieceCycleStatus.Ok ? 1 : 2)
+                                || !server.ReadBool("DB500.275.0").Content || !server.ReadBool("DB500.275.1").Content
                                 || log.TextLength <= logStart)
                             {
                                 throw new InvalidOperationException("整件结果码、有效位、就绪位或成功日志不正确：" + status);
                             }
                             var writtenLog = log.Text.Substring(logStart);
-                            var codeLogIndex = writtenLog.IndexOf("写入成功：整件结果 DB500.268 [USInt]", StringComparison.Ordinal);
-                            var validLogIndex = writtenLog.IndexOf("写入成功：结果有效 DB500.269.0 [Bool]=True", StringComparison.Ordinal);
-                            var readyLogIndex = writtenLog.IndexOf("写入成功：视觉准备就绪 DB500.269.1 [Bool]=True", StringComparison.Ordinal);
+                            var codeLogIndex = writtenLog.IndexOf("写入成功：整件结果 DB500.274 [USInt]", StringComparison.Ordinal);
+                            var validLogIndex = writtenLog.IndexOf("写入成功：结果有效 DB500.275.0 [Bool]=True", StringComparison.Ordinal);
+                            var readyLogIndex = writtenLog.IndexOf("写入成功：视觉准备就绪 DB500.275.1 [Bool]=True", StringComparison.Ordinal);
                             if (codeLogIndex < 0 || validLogIndex <= codeLogIndex || readyLogIndex <= validLogIndex
-                                || server.Read("DB500.269", 1).Content[0] != 0xA3)
+                                || server.Read("DB500.275", 1).Content[0] != 0xA3)
                             {
                                 throw new InvalidOperationException("结果发布顺序、写入日志或Bool邻位保护不正确。");
                             }
                             writeStart.Invoke(form, new object[] { slotId });
-                            if (server.Read("DB500.269", 1).Content[0] != 0xA0)
+                            if (server.Read("DB500.275", 1).Content[0] != 0xA0)
                             {
                                 throw new InvalidOperationException("下件开始时未复位结果有效及视觉就绪。");
                             }
@@ -526,13 +664,13 @@ namespace SOPMistakeProofing
                         var variables = (PlcVariables)runtime.GetType().GetProperty("Variables").GetValue(runtime);
                         variables.CycleResultCodeAddress = "INVALID_ADDRESS";
                         writeResult.Invoke(form, new object[] { new WorkpieceCycleResult { Accepted = true, WorkpieceSlotId = slotId, Status = WorkpieceCycleStatus.Ok } });
-                        if (server.Read("DB500.269", 1).Content[0] != 0xA0 || server.ReadByte("DB500.268").Content != 2)
+                        if (server.Read("DB500.275", 1).Content[0] != 0xA0 || server.ReadByte("DB500.274").Content != 2)
                         {
                             throw new InvalidOperationException("结果码写入失败后仍发布结果有效或视觉就绪。");
                         }
-                        variables.CycleResultCodeAddress = "DB500.268";
-                        if (otherServer.ReadByte("DB500.268").Content != otherCode
-                            || otherServer.Read("DB500.269", 1).Content[0] != otherHandshake)
+                        variables.CycleResultCodeAddress = "DB500.274";
+                        if (otherServer.ReadByte("DB500.274").Content != otherCode
+                            || otherServer.Read("DB500.275", 1).Content[0] != otherHandshake)
                         {
                             throw new InvalidOperationException("整件A/B结果或握手写入了另一套PLC。");
                         }
@@ -558,7 +696,7 @@ namespace SOPMistakeProofing
                         sharedContextField.SetValue(null, savedSharedContext);
                     }
                 }
-                Console.WriteLine("PLC_SMOKE_OK;ADDRESS_MIGRATION=PASS;STRING35=PASS;UINT16=PASS;THREE_GUN_CHANGES=PASS;SUCCESS_LOG=PASS;RESULT_1_2=PASS;HANDSHAKE_RESET=PASS;DUAL_PLC_ROUTING=PASS;UNACCEPTED_IGNORED=PASS");
+                Console.WriteLine("PLC_SMOKE_OK;ADDRESS_MIGRATION=PASS;STRING35=PASS;UINT16=PASS;THREE_GUN_CHANGES=PASS;CURVE_RESULTS=PASS;CURVE_READ_RECOVERY=PASS;SUCCESS_LOG=PASS;RESULT_1_2=PASS;HANDSHAKE_RESET=PASS;DUAL_PLC_ROUTING=PASS;UNACCEPTED_IGNORED=PASS");
             }
             finally
             {
@@ -713,11 +851,73 @@ namespace SOPMistakeProofing
             }
         }
 
+        /// <summary>验证三点/四点的正负45度边界、超限拒绝、缺点及乱序匹配，并保留透视缩放兼容性。</summary>
+        private static void VerifyDynamicPositioningRotationLimit()
+        {
+            var reference = new[] { new PointF(0, 0), new PointF(170, 15), new PointF(145, 120), new PointF(-20, 90) };
+            foreach (var angle in new[] { -180D, -90D, -45.01D, -45D, -44.99D, 0D, 44.99D, 45D, 45.01D, 90D, 180D })
+            {
+                var radians = angle * Math.PI / 180D;
+                var live = reference.Select(point => new PointF(
+                    (float)(Math.Cos(radians) * point.X - Math.Sin(radians) * point.Y + 240D),
+                    (float)(Math.Sin(radians) * point.X + Math.Cos(radians) * point.Y + 130D))).ToArray();
+                var expectedSuccess = Math.Abs(angle) <= 45D;
+                // 四点保留对应顺序；三点覆盖四种缺点及六种检测返回顺序。
+                for (var missing = -1; missing < 4; missing++)
+                {
+                    var visible = live.Where((point, index) => index != missing).ToArray();
+                    var permutations = missing < 0
+                        ? new[] { new[] { 0, 1, 2, 3 } }
+                        : new[] { new[] { 0, 1, 2 }, new[] { 0, 2, 1 }, new[] { 1, 0, 2 },
+                            new[] { 1, 2, 0 }, new[] { 2, 0, 1 }, new[] { 2, 1, 0 } };
+                    foreach (var order in permutations)
+                    {
+                        var success = ReferenceToLiveCoordinateMapper.TryCreateDynamic(
+                            reference, order.Select(index => visible[index]).ToArray(), missing < 0 ? 4 : 3,
+                            out var mapper, out var reason);
+                        if (success != expectedSuccess || (!success && (mapper != null || !reason.Contains("45"))))
+                        {
+                            throw new InvalidOperationException($"定位角度限制验证失败：{angle}度，缺点{missing}，{reason}");
+                        }
+                        if (!success)
+                        {
+                            continue;
+                        }
+                        for (var index = 0; index < reference.Length; index++)
+                        {
+                            if (!mapper.TryTransform(reference[index], out var mapped)
+                                || Math.Abs(mapped.X - live[index].X) > 0.001F
+                                || Math.Abs(mapped.Y - live[index].Y) > 0.001F)
+                            {
+                                throw new InvalidOperationException("角度限制内的孔位映射方向或坐标错误。");
+                            }
+                        }
+                    }
+                }
+            }
+            var rectangle = new[] { new PointF(0, 0), new PointF(200, 0), new PointF(200, 100), new PointF(0, 100) };
+            if (!ReferenceToLiveCoordinateMapper.TryCreateDynamic(rectangle, rectangle.Take(3).Reverse().ToArray(), 3,
+                    out var sameDirection, out _)
+                || !sameDirection.TryTransform(new PointF(30, 20), out var samePoint)
+                || Math.Abs(samePoint.X - 30F) > 0.001F || Math.Abs(samePoint.Y - 20F) > 0.001F)
+            {
+                throw new InvalidOperationException("同向矩形三点应排除180度候选，并保持孔位方向。");
+            }
+            var scaled = reference.Select(point => new PointF(point.X * 1.3F + 20F, point.Y * 0.8F + 30F)).ToArray();
+            if (!ReferenceToLiveCoordinateMapper.TryCreateDynamic(reference, scaled, 4, out _, out _)
+                || ReferenceToLiveCoordinateMapper.TryCreateDynamic(reference, reference.Take(2).ToArray(), 3, out _, out _))
+            {
+                throw new InvalidOperationException("四点透视缩放兼容性或最少点数验证失败。");
+            }
+        }
+
         /// <summary>
         /// 在不登录相机的情况下验证四路配置迁移、证据融合和主窗体初始化。
         /// </summary>
         private static void RunSmokeTest()
         {
+            VerifyDynamicPositioningRotationLimit();
+            VerifyCycleLogIsolation();
             VerifyCameraStateAfterParameterSave();
             var parameters = new ProjectParameters();
             ProjectConfigurationNormalizer.Normalize(parameters);
@@ -755,24 +955,30 @@ namespace SOPMistakeProofing
                 || plc2Variables.EndWorkAddress != "DB500.256.1"
                 || plc1Variables.RivetTotalAddress != "DB500.258"
                 || plc2Variables.RivetTotalAddress != "DB500.258"
-                || plc1Variables.GunStateAddress != "DB500.266.0"
-                || plc2Variables.GunStateAddress != "DB500.266.0"
+                || plc1Variables.GunStateAddress != "DB500.272.0"
+                || plc2Variables.GunStateAddress != "DB500.272.0"
                 || plc1Variables.Gun3RivetIndexAddress != "DB500.264"
                 || plc2Variables.Gun3RivetIndexAddress != "DB500.264"
-                || plc1Variables.Gun3StateAddress != "DB500.266.2"
-                || plc2Variables.Gun3StateAddress != "DB500.266.2"
+                || plc1Variables.Gun3StateAddress != "DB500.272.2"
+                || plc2Variables.Gun3StateAddress != "DB500.272.2"
                 || plc1Variables.GunRivetIndexAddress != "DB500.260"
                 || plc2Variables.GunRivetIndexAddress != "DB500.260"
                 || plc1Variables.Gun2RivetIndexAddress != "DB500.262"
                 || plc2Variables.Gun2RivetIndexAddress != "DB500.262"
-                || plc1Variables.Gun2StateAddress != "DB500.266.1"
-                || plc2Variables.Gun2StateAddress != "DB500.266.1"
-                || plc1Variables.CycleResultCodeAddress != "DB500.268"
-                || plc2Variables.CycleResultCodeAddress != "DB500.268"
-                || plc1Variables.ResultValidAddress != "DB500.269.0"
-                || plc2Variables.ResultValidAddress != "DB500.269.0"
-                || plc1Variables.VisionReadyAddress != "DB500.269.1"
-                || plc2Variables.VisionReadyAddress != "DB500.269.1"
+                || plc1Variables.Gun2StateAddress != "DB500.272.1"
+                || plc2Variables.Gun2StateAddress != "DB500.272.1"
+                || plc1Variables.GunRivetResultAddress != "DB500.266"
+                || plc2Variables.GunRivetResultAddress != "DB500.266"
+                || plc1Variables.Gun2RivetResultAddress != "DB500.268"
+                || plc2Variables.Gun2RivetResultAddress != "DB500.268"
+                || plc1Variables.Gun3RivetResultAddress != "DB500.270"
+                || plc2Variables.Gun3RivetResultAddress != "DB500.270"
+                || plc1Variables.CycleResultCodeAddress != "DB500.274"
+                || plc2Variables.CycleResultCodeAddress != "DB500.274"
+                || plc1Variables.ResultValidAddress != "DB500.275.0"
+                || plc2Variables.ResultValidAddress != "DB500.275.0"
+                || plc1Variables.VisionReadyAddress != "DB500.275.1"
+                || plc2Variables.VisionReadyAddress != "DB500.275.1"
                 || parameters.ProductionConfig.DetectionSampleIntervalMilliseconds != 200
                  || !parameters.ProductionConfig.AutomaticWorkpieceCaptureEnabled
                  || parameters.ProductionConfig.AutomaticPresenceCheckIntervalSeconds != 5
@@ -883,6 +1089,12 @@ namespace SOPMistakeProofing
             parameters.PlcVariables.Gun3StateAddress = "DB10.266.2";
             parameters.Plc2Variables.Gun3RivetIndexAddress = "DB20.264";
             parameters.Plc2Variables.Gun3StateAddress = "DB20.266.2";
+            parameters.PlcVariables.GunRivetResultAddress = "DB10.264";
+            parameters.PlcVariables.Gun2RivetResultAddress = "DB10.266";
+            parameters.PlcVariables.Gun3RivetResultAddress = "DB10.268";
+            parameters.Plc2Variables.GunRivetResultAddress = "DB20.264";
+            parameters.Plc2Variables.Gun2RivetResultAddress = "DB20.266";
+            parameters.Plc2Variables.Gun3RivetResultAddress = "DB20.268";
             var integrationClone = parameters.Clone();
             var integrationWorkpieceA = integrationClone.WorkpieceSlots.First(item => item.SlotId == "A");
             integrationWorkpieceA.PositioningMode = WorkpiecePositioningMode.固定坐标定位;
@@ -898,6 +1110,9 @@ namespace SOPMistakeProofing
                 nameof(PlcVariables.Gun2StateAddress),
                 nameof(PlcVariables.Gun3RivetIndexAddress),
                 nameof(PlcVariables.Gun3StateAddress),
+                nameof(PlcVariables.GunRivetResultAddress),
+                nameof(PlcVariables.Gun2RivetResultAddress),
+                nameof(PlcVariables.Gun3RivetResultAddress),
                 nameof(PlcVariables.CycleResultCodeAddress),
                 nameof(PlcVariables.ResultValidAddress),
                 nameof(PlcVariables.VisionReadyAddress)
@@ -933,7 +1148,8 @@ namespace SOPMistakeProofing
                 new object[] { integrationClone.PlcVariables, integrationClone.Plc2Variables }) as string;
             foreach (var plcIndex in new[] { 1, 2 })
             {
-                foreach (var addressName in new[] { nameof(PlcVariables.Gun3RivetIndexAddress), nameof(PlcVariables.Gun3StateAddress) })
+                foreach (var addressName in new[] { nameof(PlcVariables.Gun3RivetIndexAddress), nameof(PlcVariables.Gun3StateAddress),
+                    nameof(PlcVariables.GunRivetResultAddress), nameof(PlcVariables.Gun2RivetResultAddress), nameof(PlcVariables.Gun3RivetResultAddress) })
                 {
                     var changedPlc1 = integrationClone.PlcVariables.Clone();
                     var changedPlc2 = integrationClone.Plc2Variables.Clone();
@@ -962,6 +1178,12 @@ namespace SOPMistakeProofing
                      || reloadedParameters.PlcVariables.Gun3StateAddress != "DB10.266.2"
                      || reloadedParameters.Plc2Variables.Gun3RivetIndexAddress != "DB20.264"
                      || reloadedParameters.Plc2Variables.Gun3StateAddress != "DB20.266.2"
+                     || reloadedParameters.PlcVariables.GunRivetResultAddress != "DB10.264"
+                     || reloadedParameters.PlcVariables.Gun2RivetResultAddress != "DB10.266"
+                     || reloadedParameters.PlcVariables.Gun3RivetResultAddress != "DB10.268"
+                     || reloadedParameters.Plc2Variables.GunRivetResultAddress != "DB20.264"
+                     || reloadedParameters.Plc2Variables.Gun2RivetResultAddress != "DB20.266"
+                     || reloadedParameters.Plc2Variables.Gun3RivetResultAddress != "DB20.268"
                      || reloadedParameters.PlcVariables.CycleResultCodeAddress != "DB10.14"
                       || reloadedParameters.Plc2Variables.CycleResultCodeAddress != "DB10.14"
                       || reloadedParameters.ProductionConfig.AidtRuntimePackageDirectory != @"D:\AIDT\CUSTOM"
@@ -1810,7 +2032,7 @@ namespace SOPMistakeProofing
                 }
 
                 var appendLog = form.GetType().GetMethod("AppendLog", flags);
-                var detectionLog = form.GetType().GetField("txt_Log", flags)?.GetValue(form) as TextBox;
+                var detectionLog = form.GetType().GetField("txt_SystemLog", flags)?.GetValue(form) as TextBox;
                 appendLog?.Invoke(form, new object[] { "时间戳冒烟测试" });
                 if (appendLog == null
                     || detectionLog == null
