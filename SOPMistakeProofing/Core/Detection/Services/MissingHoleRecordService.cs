@@ -1,0 +1,81 @@
+using System;
+using System.IO;
+using System.Text;
+using SOPMistakeProofing.Core.Detection.Models;
+
+namespace SOPMistakeProofing.Core.Detection.Services
+{
+    /// <summary>
+    /// 将每个已完成工件周期的漏检孔位写入独立CSV文件，避免混入检测日志。
+    /// </summary>
+    internal static class MissingHoleRecordService
+    {
+        private static readonly object FileSync = new object();
+        private static readonly UTF8Encoding Utf8WithBom = new UTF8Encoding(true);
+
+        /// <summary>
+        /// 按结束日期追加一条周期记录，并返回实际写入的漏检统计文件路径。
+        /// </summary>
+        internal static string AppendCycleRecord(
+            string applicationDirectory,
+            string projectName,
+            WorkpieceCycleResult result,
+            int totalHoleCount)
+        {
+            if (result == null || !result.Accepted)
+            {
+                throw new ArgumentException("只能记录已接收并完成结算的工件周期。", nameof(result));
+            }
+
+            var endTime = result.EndTimestamp.Kind == DateTimeKind.Utc
+                ? result.EndTimestamp.ToLocalTime()
+                : result.EndTimestamp;
+            var startTime = result.StartTimestamp.Kind == DateTimeKind.Utc
+                ? result.StartTimestamp.ToLocalTime()
+                : result.StartTimestamp;
+            var outputDirectory = Path.Combine(
+                string.IsNullOrWhiteSpace(applicationDirectory) ? AppDomain.CurrentDomain.BaseDirectory : applicationDirectory,
+                "MissingHoleRecords",
+                endTime.ToString("yyyyMMdd"));
+            var outputPath = Path.Combine(outputDirectory, "漏检孔位统计.csv");
+            var missingHoleIds = string.IsNullOrWhiteSpace(result.PendingHoleId)
+                ? Array.Empty<string>()
+                : result.PendingHoleId.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
+
+            lock (FileSync)
+            {
+                Directory.CreateDirectory(outputDirectory);
+                var writeHeader = !File.Exists(outputPath) || new FileInfo(outputPath).Length == 0;
+                using var writer = new StreamWriter(outputPath, true, Utf8WithBom);
+                if (writeHeader)
+                {
+                    writer.WriteLine("项目,工件位,开始时间,结束时间,检测结果,总孔数,漏检数量,漏检孔位");
+                }
+                writer.WriteLine(string.Join(",", new[]
+                {
+                    EscapeCsv(projectName),
+                    EscapeCsv(result.WorkpieceSlotId),
+                    EscapeCsv(startTime.ToString("yyyy-MM-dd HH:mm:ss.fff")),
+                    EscapeCsv(endTime.ToString("yyyy-MM-dd HH:mm:ss.fff")),
+                    EscapeCsv(result.Status.ToString().ToUpperInvariant()),
+                    Math.Max(0, totalHoleCount).ToString(),
+                    missingHoleIds.Length.ToString(),
+                    EscapeCsv(string.Join("|", missingHoleIds))
+                }));
+            }
+
+            return outputPath;
+        }
+
+        /// <summary>
+        /// 转义CSV字段中的引号、逗号和换行，保证项目名或孔位名不会破坏列结构。
+        /// </summary>
+        private static string EscapeCsv(string value)
+        {
+            var safeValue = value ?? string.Empty;
+            return safeValue.IndexOfAny(new[] { ',', '"', '\r', '\n' }) < 0
+                ? safeValue
+                : "\"" + safeValue.Replace("\"", "\"\"") + "\"";
+        }
+    }
+}

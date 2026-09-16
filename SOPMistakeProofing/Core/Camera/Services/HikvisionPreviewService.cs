@@ -4,6 +4,7 @@ using System.ComponentModel;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
 using SOPMistakeProofing.Common.Models;
@@ -32,6 +33,7 @@ namespace SOPMistakeProofing.Core.Camera.Services
         private readonly HikvisionPlayCtrlNative.DecodeCallback _decodeCallback;
         private readonly HikvisionPlayCtrlNative.DrawCallback _drawCallback;
         private List<YoloDetectionBox> _overlayDetections = new List<YoloDetectionBox>();
+        private List<SopHoleOverlayItem> _sopHoleOverlays = new List<SopHoleOverlayItem>();
         private PointF? _overlayGunTip;
         private DateTime _overlayGunTipUpdatedAtUtc;
         private int _overlaySourceWidth;
@@ -191,12 +193,35 @@ namespace SOPMistakeProofing.Core.Camera.Services
         }
 
         /// <summary>
+        /// 原子替换当前映射孔位状态，使PlayCtrl直接绘制灰、黄、绿、红孔位轮廓。
+        /// </summary>
+        public void UpdateSopHoleOverlay(
+            IEnumerable<SopHoleOverlayItem> overlayItems,
+            int sourceWidth,
+            int sourceHeight)
+        {
+            lock (_overlaySync)
+            {
+                _sopHoleOverlays = (overlayItems ?? new SopHoleOverlayItem[0])
+                    .Where(item => item != null)
+                    .Select(item => item.Clone())
+                    .ToList();
+                if (sourceWidth > 0 && sourceHeight > 0)
+                {
+                    _overlaySourceWidth = sourceWidth;
+                    _overlaySourceHeight = sourceHeight;
+                }
+            }
+        }
+
+        /// <summary>
         /// 清除所有检测框，防止停止检测后保留过期结果。
         /// </summary>
         public void ClearDetectionOverlay()
         {
             UpdateDetectionOverlay(null, 0, 0);
             UpdateGunTipOverlay(null, 0, 0);
+            UpdateSopHoleOverlay(null, 0, 0);
         }
 
         /// <summary>
@@ -493,12 +518,15 @@ namespace SOPMistakeProofing.Core.Camera.Services
             }
 
             List<YoloDetectionBox> detections;
+            List<SopHoleOverlayItem> holeOverlays;
             int sourceWidth;
             int sourceHeight;
             PointF? gunTip;
             lock (_overlaySync)
             {
                 detections = new List<YoloDetectionBox>(_overlayDetections);
+                // 更新时已经深复制为不可变快照；绘制帧只复制列表引用，避免视频帧率下反复分配多边形。
+                holeOverlays = new List<SopHoleOverlayItem>(_sopHoleOverlays);
                 sourceWidth = _overlaySourceWidth;
                 sourceHeight = _overlaySourceHeight;
                 gunTip = _overlayGunTip;
@@ -509,7 +537,7 @@ namespace SOPMistakeProofing.Core.Camera.Services
             }
 
             NativeRect clientRect;
-            if ((detections.Count == 0 && !gunTip.HasValue)
+            if ((detections.Count == 0 && holeOverlays.Count == 0 && !gunTip.HasValue)
                 || sourceWidth <= 0
                 || sourceHeight <= 0
                 || !GetClientRect(_renderWindowHandle, out clientRect))
@@ -529,6 +557,7 @@ namespace SOPMistakeProofing.Core.Camera.Services
             using (var labelBrush = new SolidBrush(Color.Lime))
             using (var crossPen = new Pen(Color.OrangeRed, 3F))
             {
+                SopHoleOverlayRenderer.Draw(graphics, holeOverlays, scaleX, scaleY);
                 foreach (var detection in detections)
                 {
                     var rectangle = new RectangleF(

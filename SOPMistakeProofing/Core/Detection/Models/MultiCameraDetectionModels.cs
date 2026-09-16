@@ -153,6 +153,8 @@ namespace SOPMistakeProofing.Core.Detection.Models
 
         public string PendingHoleId { get; set; }
 
+        public string SequenceErrorHoleIds { get; set; }
+
         public string Reason { get; set; }
     }
 }

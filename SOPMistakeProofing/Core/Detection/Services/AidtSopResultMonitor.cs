@@ -92,7 +92,7 @@ namespace SOPMistakeProofing.Core.Detection.Services
                     .FirstOrDefault(item => !(item is OperationCanceledException));
                 if (unexpected != null)
                 {
-                    RaiseMonitorFailed("shutdown", unexpected);
+                    RaiseMonitorFailed("shutdown", string.Empty, 1, false, unexpected);
                 }
             }
             foreach (var client in _clients.Values)
@@ -109,6 +109,7 @@ namespace SOPMistakeProofing.Core.Detection.Services
             AidtSopFullResultClient client,
             CancellationToken cancellationToken)
         {
+            var consecutiveFailureCount = 0;
             while (!cancellationToken.IsCancellationRequested)
             {
                 try
@@ -116,6 +117,7 @@ namespace SOPMistakeProofing.Core.Detection.Services
                     var initial = await ReadInitialSnapshotAsync(client, cancellationToken).ConfigureAwait(false);
                     ValidateDeviceId(expectedDeviceId, initial);
                     await PublishAsync(initial, cancellationToken).ConfigureAwait(false);
+                    consecutiveFailureCount = 0;
                     if (string.IsNullOrWhiteSpace(initial.FeedBootId))
                     {
                         await MonitorLegacySnapshotsAsync(
@@ -144,6 +146,7 @@ namespace SOPMistakeProofing.Core.Detection.Services
                             update.StateJson);
                         ValidateDeviceId(expectedDeviceId, state);
                         await PublishAsync(state, cancellationToken).ConfigureAwait(false);
+                        consecutiveFailureCount = 0;
                         lastBootId = state.FeedBootId;
                         lastCursor = state.Cursor;
                     }
@@ -154,9 +157,36 @@ namespace SOPMistakeProofing.Core.Detection.Services
                 }
                 catch (Exception exception)
                 {
-                    RaiseMonitorFailed(expectedDeviceId, exception);
+                    consecutiveFailureCount++;
+                    var healthAvailable = await IsHealthAvailableAsync(client, cancellationToken).ConfigureAwait(false);
+                    RaiseMonitorFailed(
+                        expectedDeviceId,
+                        client.ResultUrl,
+                        consecutiveFailureCount,
+                        healthAvailable,
+                        exception);
                     await Task.Delay(TimeSpan.FromSeconds(2), cancellationToken).ConfigureAwait(false);
                 }
+            }
+        }
+
+        /// <summary>监听失败后独立请求健康接口，区分瞬时结果异常和服务真实离线。</summary>
+        private static async Task<bool> IsHealthAvailableAsync(
+            AidtSopFullResultClient client,
+            CancellationToken cancellationToken)
+        {
+            try
+            {
+                await client.GetHealthJsonAsync(cancellationToken).ConfigureAwait(false);
+                return true;
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch
+            {
+                return false;
             }
         }
 
@@ -263,12 +293,22 @@ namespace SOPMistakeProofing.Core.Detection.Services
         }
 
         /// <summary>向上层发布单个设备的监听异常。</summary>
-        private void RaiseMonitorFailed(string deviceId, Exception exception)
+        private void RaiseMonitorFailed(
+            string deviceId,
+            string resultUrl,
+            int consecutiveFailureCount,
+            bool healthAvailable,
+            Exception exception)
         {
             var handler = MonitorFailed;
             if (handler != null)
             {
-                handler(this, new AidtSopMonitorErrorEventArgs(deviceId, exception));
+                handler(this, new AidtSopMonitorErrorEventArgs(
+                    deviceId,
+                    resultUrl,
+                    consecutiveFailureCount,
+                    healthAvailable,
+                    exception));
             }
         }
 
@@ -334,13 +374,27 @@ namespace SOPMistakeProofing.Core.Detection.Services
     public sealed class AidtSopMonitorErrorEventArgs : EventArgs
     {
         /// <summary>创建包含设备编号和异常的监听失败事件。</summary>
-        public AidtSopMonitorErrorEventArgs(string deviceId, Exception exception)
+        public AidtSopMonitorErrorEventArgs(
+            string deviceId,
+            string resultUrl,
+            int consecutiveFailureCount,
+            bool healthAvailable,
+            Exception exception)
         {
             DeviceId = deviceId ?? string.Empty;
+            ResultUrl = resultUrl ?? string.Empty;
+            ConsecutiveFailureCount = Math.Max(1, consecutiveFailureCount);
+            HealthAvailable = healthAvailable;
             Exception = exception;
         }
 
         public string DeviceId { get; private set; }
+
+        public string ResultUrl { get; private set; }
+
+        public int ConsecutiveFailureCount { get; private set; }
+
+        public bool HealthAvailable { get; private set; }
 
         public Exception Exception { get; private set; }
     }

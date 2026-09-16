@@ -137,7 +137,10 @@ namespace SOPMistakeProofing.Common.Services
                 if (_currentContext != null && string.Equals(_currentContext.CurrentProjectName, projectName, StringComparison.OrdinalIgnoreCase))
                 {
                     _currentContext.CurrentProjectParameters = parameters.Clone();
-                    _currentContext.CurrentCameraState = BuildCameraState(parameters.CameraConfig, parameters.Camera1Config);
+                    // 参数保存只更新配置摘要，连接标志继续由相机服务维护，不能因PLC等参数变更而清零。
+                    var cameraState = BuildCameraState(parameters.CameraConfig, parameters.Camera1Config);
+                    cameraState.IsConnected = _currentContext.CurrentCameraState?.IsConnected == true;
+                    _currentContext.CurrentCameraState = cameraState;
                     _currentContext.CurrentDetectionState.CurrentActionName = BuildCurrentActionName(parameters);
                     RaiseRuntimeContextChanged(_currentContext.Clone());
                 }

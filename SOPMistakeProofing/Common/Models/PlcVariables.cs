@@ -42,52 +42,67 @@ namespace SOPMistakeProofing.Common.Models
 
         /// <summary>PLC 下发车型编码的起始地址。</summary>
         [Category("公共输入变量"), DisplayName("车型型号地址")]
-        [Description("HSL Siemens字节地址，例如DB500.0，对应TIA地址DB500.DBB0。")]
+        [Description("Siemens String车型，最多35字节正文，加2字节长度头；例如DB500.0，对应TIA地址DB500.DBB0。")]
         public string CarModelAddress { get; set; } = "DB500.0";
 
         /// <summary>PLC 下发当前车型铆钉总数的地址。</summary>
         [Category("公共输入变量"), DisplayName("铆钉总数地址")]
-        [Description("HSL Siemens字地址，例如DB500.24，对应TIA地址DB500.DBW24。")]
-        public string RivetTotalAddress { get; set; } = "DB500.24";
+        [Description("UInt（2字节），整件开始时读取；例如DB500.258，对应TIA地址DB500.DBW258。")]
+        public string RivetTotalAddress { get; set; } = "DB500.258";
 
         /// <summary>当前 PLC 控制工件的整件开始信号地址。</summary>
         [Category("动作输入变量"), DisplayName("整件开始地址")]
-        [Description("HSL Siemens布尔地址，例如DB500.22.0，对应TIA地址DB500.DBX22.0。")]
-        public string StartWorkAddress { get; set; } = "DB500.22.0";
+        [Description("HSL Siemens布尔地址，例如DB500.256.0，对应TIA地址DB500.DBX256.0。")]
+        public string StartWorkAddress { get; set; } = "DB500.256.0";
 
         /// <summary>当前 PLC 控制工件的整件结束信号地址。</summary>
         [Category("动作输入变量"), DisplayName("整件结束地址")]
-        public string EndWorkAddress { get; set; } = "DB500.22.1";
+        public string EndWorkAddress { get; set; } = "DB500.256.1";
 
         /// <summary>当前 PLC 控制枪1的铆钉序号地址。</summary>
         [Category("动作输入变量"), DisplayName("枪1当前铆钉序号地址")]
-        public string GunRivetIndexAddress { get; set; } = "DB500.26";
+        [Description("UInt（2字节），首次及变化时记录读取值；例如DB500.260，对应TIA地址DB500.DBW260。")]
+        public string GunRivetIndexAddress { get; set; } = "DB500.260";
 
-        /// <summary>当前 PLC 控制枪1的动作状态地址。</summary>
+        /// <summary>当前 PLC 控制枪1的单次拉铆完成布尔地址。</summary>
         [Category("动作输入变量"), DisplayName("枪1状态地址")]
-        public string GunStateAddress { get; set; } = "DB500.28";
+        [Description("Bool单次拉铆完成信号，需填写位地址，例如DB500.266.0。")]
+        public string GunStateAddress { get; set; } = "DB500.266.0";
 
         /// <summary>当前 PLC 控制枪2的铆钉序号地址。</summary>
         [Category("动作输入变量"), DisplayName("枪2当前铆钉序号地址")]
-        [Description("HSL Siemens字地址，例如DB500.30，对应TIA地址DB500.DBW30。")]
-        public string Gun2RivetIndexAddress { get; set; } = "DB500.30";
+        [Description("UInt（2字节），首次及变化时记录读取值；例如DB500.262，对应TIA地址DB500.DBW262。")]
+        public string Gun2RivetIndexAddress { get; set; } = "DB500.262";
 
-        /// <summary>当前 PLC 控制枪2的动作状态地址。</summary>
+        /// <summary>当前 PLC 控制枪2的单次拉铆完成布尔地址。</summary>
         [Category("动作输入变量"), DisplayName("枪2状态地址")]
-        [Description("HSL Siemens字节地址，例如DB500.32，对应TIA地址DB500.DBB32。")]
-        public string Gun2StateAddress { get; set; } = "DB500.32";
+        [Description("Bool单次拉铆完成信号，需填写位地址，例如DB500.266.1。")]
+        public string Gun2StateAddress { get; set; } = "DB500.266.1";
+
+        /// <summary>当前 PLC 控制枪3的UInt铆钉序号地址。</summary>
+        [Category("动作输入变量"), DisplayName("枪3当前铆钉序号地址")]
+        [Description("UInt（2字节）铆钉序号，例如DB500.264，对应TIA地址DB500.DBW264。")]
+        public string Gun3RivetIndexAddress { get; set; } = "DB500.264";
+
+        /// <summary>当前 PLC 控制枪3的单次拉铆完成布尔地址。</summary>
+        [Category("动作输入变量"), DisplayName("枪3状态地址")]
+        [Description("Bool单次拉铆完成信号，需填写位地址，例如DB500.266.2。")]
+        public string Gun3StateAddress { get; set; } = "DB500.266.2";
 
         /// <summary>视觉 PC 写入当前工件整件结果码的地址。</summary>
         [Category("视觉输出变量"), DisplayName("整件结果码地址")]
-        public string CycleResultCodeAddress { get; set; } = "DB500.50";
+        [Description("单字节结果码：检测OK写1，NG或检测异常写2。例如DB500.268，对应TIA地址DB500.DBB268。")]
+        public string CycleResultCodeAddress { get; set; } = "DB500.268";
 
         /// <summary>视觉 PC 写入当前工件结果有效状态的地址。</summary>
         [Category("视觉输出变量"), DisplayName("结果有效地址")]
-        public string ResultValidAddress { get; set; } = "DB500.51.0";
+        [Description("Bool，整件结果码写入成功后写True，下一件开始被接受后写False。")]
+        public string ResultValidAddress { get; set; } = "DB500.269.0";
 
         /// <summary>视觉 PC 写入当前工件视觉就绪状态的地址。</summary>
         [Category("视觉输出变量"), DisplayName("视觉就绪地址")]
-        public string VisionReadyAddress { get; set; } = "DB500.51.1";
+        [Description("Bool，整件结果码及结果有效写入成功后写True，下一件开始被接受后写False。")]
+        public string VisionReadyAddress { get; set; } = "DB500.269.1";
 
         /// <summary>预留布尔信号地址 1。</summary>
         [Category("预留变量"), DisplayName("预留布尔地址1")]
@@ -96,6 +111,29 @@ namespace SOPMistakeProofing.Common.Models
         /// <summary>预留布尔信号地址 2。</summary>
         [Category("预留变量"), DisplayName("预留布尔地址2")]
         public string ReservedSignal2Address { get; set; } = string.Empty;
+
+        /// <summary>将旧信号表的默认地址迁移到现场DB500布局；自定义地址和空地址保持不变。</summary>
+        public void MigrateLegacyAddresses()
+        {
+            RivetTotalAddress = MigrateLegacyAddress(RivetTotalAddress, "DB500.24", "DB500.258");
+            StartWorkAddress = MigrateLegacyAddress(StartWorkAddress, "DB500.22.0", "DB500.256.0");
+            EndWorkAddress = MigrateLegacyAddress(EndWorkAddress, "DB500.22.1", "DB500.256.1");
+            GunRivetIndexAddress = MigrateLegacyAddress(GunRivetIndexAddress, "DB500.26", "DB500.260");
+            GunStateAddress = MigrateLegacyAddress(GunStateAddress, "DB500.28", "DB500.266.0");
+            Gun2RivetIndexAddress = MigrateLegacyAddress(Gun2RivetIndexAddress, "DB500.30", "DB500.262");
+            Gun2StateAddress = MigrateLegacyAddress(Gun2StateAddress, "DB500.32", "DB500.266.1");
+            CycleResultCodeAddress = MigrateLegacyAddress(CycleResultCodeAddress, "DB500.50", "DB500.268");
+            ResultValidAddress = MigrateLegacyAddress(ResultValidAddress, "DB500.51.0", "DB500.269.0");
+            VisionReadyAddress = MigrateLegacyAddress(VisionReadyAddress, "DB500.51.1", "DB500.269.1");
+        }
+
+        /// <summary>仅替换匹配的历史默认值，防止迁移覆盖现场自定义地址。</summary>
+        private static string MigrateLegacyAddress(string address, string legacyAddress, string currentAddress)
+        {
+            return string.Equals(address?.Trim(), legacyAddress, System.StringComparison.OrdinalIgnoreCase)
+                ? currentAddress
+                : address;
+        }
 
         /// <summary>
         /// 创建PLC参数副本，供配置保存和运行时安全切换使用。
@@ -120,6 +158,8 @@ namespace SOPMistakeProofing.Common.Models
                 GunStateAddress = GunStateAddress,
                 Gun2RivetIndexAddress = Gun2RivetIndexAddress,
                 Gun2StateAddress = Gun2StateAddress,
+                Gun3RivetIndexAddress = Gun3RivetIndexAddress,
+                Gun3StateAddress = Gun3StateAddress,
                 CycleResultCodeAddress = CycleResultCodeAddress,
                 ResultValidAddress = ResultValidAddress,
                 VisionReadyAddress = VisionReadyAddress,

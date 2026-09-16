@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
 using SOPMistakeProofing.Core.Camera.Models;
@@ -21,6 +22,7 @@ namespace SOPMistakeProofing.Core.Camera.Services
         private readonly HikvisionPlayCtrlNative.DrawCallback _drawCallback;
         private readonly HikvisionPlayCtrlNative.FileEndCallback _fileEndCallback;
         private List<YoloDetectionBox> _overlayDetections = new List<YoloDetectionBox>();
+        private List<SopHoleOverlayItem> _sopHoleOverlays = new List<SopHoleOverlayItem>();
         private PointF? _overlayGunTip;
         private DateTime _overlayGunTipUpdatedAtUtc;
         private int _overlaySourceWidth;
@@ -133,6 +135,28 @@ namespace SOPMistakeProofing.Core.Camera.Services
             }
         }
 
+        /// <summary>
+        /// 原子替换离线画面的映射孔位状态，不改变视频播放和200ms抽帧节拍。
+        /// </summary>
+        public void UpdateSopHoleOverlay(
+            IEnumerable<SopHoleOverlayItem> overlayItems,
+            int sourceWidth,
+            int sourceHeight)
+        {
+            lock (_overlaySync)
+            {
+                _sopHoleOverlays = (overlayItems ?? new SopHoleOverlayItem[0])
+                    .Where(item => item != null)
+                    .Select(item => item.Clone())
+                    .ToList();
+                if (sourceWidth > 0 && sourceHeight > 0)
+                {
+                    _overlaySourceWidth = sourceWidth;
+                    _overlaySourceHeight = sourceHeight;
+                }
+            }
+        }
+
         /// <summary>停止本地视频、关闭文件并释放PlayCtrl端口。</summary>
         public void Stop()
         {
@@ -153,6 +177,7 @@ namespace SOPMistakeProofing.Core.Camera.Services
             HikvisionPlayCtrlNative.PlayM4_FreePort(port);
             UpdateDetectionOverlay(null, 0, 0);
             UpdateGunTipOverlay(null, 0, 0);
+            UpdateSopHoleOverlay(null, 0, 0);
         }
 
         /// <summary>按视频时间戳每200毫秒复制一帧，避免在原生解码线程中积压检测任务。</summary>
@@ -206,12 +231,15 @@ namespace SOPMistakeProofing.Core.Camera.Services
             }
 
             List<YoloDetectionBox> detections;
+            List<SopHoleOverlayItem> holeOverlays;
             int sourceWidth;
             int sourceHeight;
             PointF? gunTip;
             lock (_overlaySync)
             {
                 detections = new List<YoloDetectionBox>(_overlayDetections);
+                // 更新时已经深复制为不可变快照；绘制帧只复制列表引用，避免视频帧率下反复分配多边形。
+                holeOverlays = new List<SopHoleOverlayItem>(_sopHoleOverlays);
                 sourceWidth = _overlaySourceWidth;
                 sourceHeight = _overlaySourceHeight;
                 gunTip = _overlayGunTip;
@@ -220,7 +248,9 @@ namespace SOPMistakeProofing.Core.Camera.Services
                     gunTip = null;
                 }
             }
-            if ((detections.Count == 0 && !gunTip.HasValue) || sourceWidth <= 0 || sourceHeight <= 0)
+            if ((detections.Count == 0 && holeOverlays.Count == 0 && !gunTip.HasValue)
+                || sourceWidth <= 0
+                || sourceHeight <= 0)
             {
                 return;
             }
@@ -235,6 +265,7 @@ namespace SOPMistakeProofing.Core.Camera.Services
                 var clip = graphics.VisibleClipBounds;
                 var scaleX = Math.Max(1F, clip.Width) / sourceWidth;
                 var scaleY = Math.Max(1F, clip.Height) / sourceHeight;
+                SopHoleOverlayRenderer.Draw(graphics, holeOverlays, scaleX, scaleY);
                 foreach (var detection in detections)
                 {
                     var rectangle = new RectangleF(

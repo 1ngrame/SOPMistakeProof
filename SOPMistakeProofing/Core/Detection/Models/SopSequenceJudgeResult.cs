@@ -10,7 +10,8 @@ namespace SOPMistakeProofing.Core.Detection.Models
         Completed = 2,
         WrongSequence = 3,
         Repeated = 4,
-        InvalidAction = 5
+        InvalidAction = 5,
+        TentativeSequence = 6
     }
 
     /// <summary>
@@ -30,6 +31,12 @@ namespace SOPMistakeProofing.Core.Detection.Models
             get { return ResultType == SopSequenceResultType.WrongSequence || ResultType == SopSequenceResultType.Repeated || ResultType == SopSequenceResultType.InvalidAction; }
         }
 
+        /// <summary>表示孔位已提前取得停留证据，但尚未轮到该孔位，因此只作为顺序候选。</summary>
+        public bool IsTentative
+        {
+            get { return ResultType == SopSequenceResultType.TentativeSequence; }
+        }
+
         public string ExpectedHoleId { get; set; }
 
         public string ActualHoleId { get; set; }
@@ -46,7 +53,12 @@ namespace SOPMistakeProofing.Core.Detection.Models
         public bool ActionAccepted { get; set; }
 
         /// <summary>
-        /// 乱序向前恢复时被跨过的漏检孔位。
+        /// 表示本次有效停留属于此前被跨过孔位的补检。
+        /// </summary>
+        public bool IsSupplementalStay { get; set; }
+
+        /// <summary>
+        /// 顺序向前跳跃时被跨过、仍等待有效停留的孔位。
         /// </summary>
         public List<string> SkippedHoleIds { get; set; }
 

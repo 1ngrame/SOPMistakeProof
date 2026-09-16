@@ -29,6 +29,9 @@ namespace SOPMistakeProofing.Core.Detection.Models
 
         public int HoldMilliseconds { get; set; }
 
+        /// <summary>本次有效连续停留期间枪嘴到孔位中心的最小像素距离。</summary>
+        public double MinimumCenterDistancePixels { get; set; } = double.NaN;
+
         public int GunRunMilliseconds
         {
             get

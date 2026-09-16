@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Drawing.Design;
 using System.IO;
+using SOPMistakeProofing.Common.Controls;
 
 namespace SOPMistakeProofing.Common.Models
 {
@@ -13,7 +15,6 @@ namespace SOPMistakeProofing.Common.Models
     {
         public ProjectParameters()
         {
-            RuntimeMode = new RuntimeModeConfig();
             PlcVariables = new PlcVariables();
             Plc2Variables = new PlcVariables();
             ProductionConfig = new ProductionConfig();
@@ -25,11 +26,6 @@ namespace SOPMistakeProofing.Common.Models
             WorkpieceSlots = new List<WorkpieceSlotDefinition>();
             SopActions = new List<SopActionItem>();
         }
-
-        /// <summary>
-        /// 软件在线/离线运行模式配置。
-        /// </summary>
-        public RuntimeModeConfig RuntimeMode { get; set; }
 
         /// <summary>
         /// 第一套 Siemens S7-1500 通讯参数与通用动作变量地址。
@@ -79,7 +75,6 @@ namespace SOPMistakeProofing.Common.Models
         {
             return new ProjectParameters
             {
-                RuntimeMode = RuntimeMode == null ? new RuntimeModeConfig() : RuntimeMode.Clone(),
                 PlcVariables = PlcVariables == null ? new PlcVariables() : PlcVariables.Clone(),
                 Plc2Variables = Plc2Variables == null ? new PlcVariables() : Plc2Variables.Clone(),
                 ProductionConfig = ProductionConfig == null ? new ProductionConfig() : ProductionConfig.Clone(),
@@ -192,6 +187,15 @@ namespace SOPMistakeProofing.Common.Models
     }
 
     /// <summary>
+    /// 定义工件位使用四角点动态映射，还是直接使用项目中保存的固定ROI坐标。
+    /// </summary>
+    public enum WorkpiecePositioningMode
+    {
+        四角点动态定位 = 0,
+        固定坐标定位 = 1
+    }
+
+    /// <summary>
     /// 定义一个工件执行实例及其独立拉铆枪信号来源。
     /// </summary>
     public class WorkpieceSlotDefinition
@@ -222,6 +226,10 @@ namespace SOPMistakeProofing.Common.Models
         [Category("相机绑定"), DisplayName("相机编号")]
         public List<string> CameraIds { get; set; }
 
+        [Category("定位策略"), DisplayName("定位模式")]
+        [Description("四角点动态定位会按当前画面角点映射ROI；固定坐标定位直接使用已保存的相机ROI，角点仅作为无PLC时的自动开始和离开信号。")]
+        public WorkpiecePositioningMode PositioningMode { get; set; } = WorkpiecePositioningMode.四角点动态定位;
+
         [Category("安全策略"), DisplayName("相机断线停止工件")]
         public bool StopWhenAnyCameraOffline { get; set; } = true;
 
@@ -237,6 +245,7 @@ namespace SOPMistakeProofing.Common.Models
                 DisplayName = DisplayName,
                 ToolId = ToolId,
                 CameraIds = CameraIds == null ? new List<string>() : new List<string>(CameraIds),
+                PositioningMode = PositioningMode,
                 StopWhenAnyCameraOffline = StopWhenAnyCameraOffline
             };
         }
@@ -367,21 +376,32 @@ namespace SOPMistakeProofing.Common.Models
     /// </summary>
     public class ProductionConfig
     {
+        internal const string DefaultAidtRuntimePackageDirectory = @"E:\Project\SOPMistakeProofing\AIDT_SOP_windows-x86_64_portable-test-r92_30d"; // 旧项目缺少配置项时使用的兼容默认目录。
+
         public ProductionConfig()
         {
             SaveImageEnabled = true;
             SaveImageRetentionDays = 30;
             SaveImagePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Images");
             SaveVideoPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Media", "Recordings");
+            AidtRuntimePackageDirectory = DefaultAidtRuntimePackageDirectory;
             DetectionSampleIntervalMilliseconds = 200;
             AutomaticWorkpieceCaptureEnabled = true;
             AutomaticPresenceCheckIntervalSeconds = 5;
+            FixedCoordinateStartMinimumCornerCount = 3;
+            DynamicPositioningMinimumCornerCount = 4;
             AutomaticDepartureConfirmationSeconds = 5;
             MaximumAutomaticRecordingMinutes = 4;
             HoleRoiRadiusPixels = 30;
+            GlobalHoleMinimumStayMilliseconds = 800;
+            DualCameraHoleMinimumStayMilliseconds = 400;
             WorkpieceBoundaryTolerancePixels = 50;
+            CornerMinimumConfidence = 0.50D;
             GunDetectionMinimumConfidence = 0.50D;
             GunKeypointMinimumConfidence = 0.50D;
+            RequireSopSequenceCheck = true;
+            NearHoleGroupModeEnabled = false;
+            NearHoleGroupMaximumCenterDistancePixels = 30;
         }
 
         [Category("检测参数")]
@@ -389,19 +409,35 @@ namespace SOPMistakeProofing.Common.Models
         [Description("在线模式下每台相机进入推理队列的最小时间间隔，建议使用200ms。")]
         public int DetectionSampleIntervalMilliseconds { get; set; }
 
+        [Category("AIDT服务")]
+        [DisplayName("AIDT运行包目录")]
+        [Description("包含control\\sop_control.ps1的AIDT运行包根目录；修改保存后在下次软件启动时生效。")]
+        [Editor(typeof(FolderPathEditor), typeof(UITypeEditor))]
+        public string AidtRuntimePackageDirectory { get; set; }
+
         [Category("无PLC自动采集")]
         [DisplayName("启用自动到位录像")]
-        [Description("在线模式且对应PLC关闭时，两台相机均检测到4个角点后自动开始录像和SOP检测。")]
+        [Description("在线模式且对应PLC关闭时，根据定位模式使用角点信号自动开始录像和SOP检测。")]
         public bool AutomaticWorkpieceCaptureEnabled { get; set; }
 
         [Category("无PLC自动采集")]
         [DisplayName("工件到位检测间隔(s)")]
-        [Description("等待工件期间检测四角点的时间间隔，默认5秒。")]
+        [Description("等待工件期间调用AIDT检测角点的间隔，默认5秒。")]
         public int AutomaticPresenceCheckIntervalSeconds { get; set; }
 
         [Category("无PLC自动采集")]
+        [DisplayName("固定坐标开始最少角点")]
+        [Description("固定坐标模式下，任意一台相机在SOP参考角点100px范围内同时检测到不少于该数量的有效角点时开始检测；角点只作为存在信号，不参与ROI透视变换，范围1到4。")]
+        public int FixedCoordinateStartMinimumCornerCount { get; set; }
+
+        [Category("动态定位")]
+        [DisplayName("动态定位最少jd数量")]
+        [Description("四点动态定位单台相机最少需要的jd数量，仅允许3或4，默认4。无PLC自动模式下任一相机定位成功即可开始，其他相机定位成功后加入；未定位相机不参与孔位判断。4点使用透视映射；仅3点时自动匹配并进行无缩放的旋转和平移定位，匹配歧义或误差过大时不定位。三点模式要求图像符合平面刚性运动；参考图仍须保存4点。")]
+        public int DynamicPositioningMinimumCornerCount { get; set; }
+
+        [Category("无PLC自动采集")]
         [DisplayName("工件离开确认时间(s)")]
-        [Description("周期开始后，两台相机均无法检测到已知4个角点并持续该时间，判定工件离开。")]
+        [Description("周期开始后，两台相机均未检测到有效角点并持续该时间，判定工件已经移走。")]
         public int AutomaticDepartureConfirmationSeconds { get; set; }
 
         [Category("无PLC自动采集")]
@@ -411,13 +447,28 @@ namespace SOPMistakeProofing.Common.Models
 
         [Category("检测参数")]
         [DisplayName("孔位ROI扩散像素")]
-        [Description("所有孔位以标记中心向四周扩散的统一像素值，修改后对本项目全部孔位生效。")]
+        [Description("新建孔位的默认扩散像素；在参数设置中修改并确认后，会以现有中心批量覆盖本项目全部孔位ROI。单孔例外请在SOP编辑界面修改。")]
         public int HoleRoiRadiusPixels { get; set; }
+
+        [Category("SOP判定")]
+        [DisplayName("全局最短停留时间(ms)")]
+        [Description("修改并确认后统一覆盖当前配方全部孔位及相机视角的最短停留时间；单个孔位的例外值请在SOP编辑界面修改。")]
+        public int GlobalHoleMinimumStayMilliseconds { get; set; }
+
+        [Category("SOP判定")]
+        [DisplayName("双相机同孔最短停留时间(ms)")]
+        [Description("两个相机各自检测到同一孔位，且停留覆盖区间重叠达到该时长时判定完成；不会把两个相机的零散时间相加。")]
+        public int DualCameraHoleMinimumStayMilliseconds { get; set; }
 
         [Category("检测过滤")]
         [DisplayName("工件边界外扩像素")]
         [Description("枪嘴关键点允许超出四角点工件边界的最大距离；超出扩展区域后不参与孔位和停留判断。")]
         public int WorkpieceBoundaryTolerancePixels { get; set; }
+
+        [Category("检测过滤")]
+        [DisplayName("角点最低置信度")]
+        [Description("仅使用目标框和关键点置信度均达到该阈值的jd角点建立工件映射，范围0到1。")]
+        public double CornerMinimumConfidence { get; set; }
 
         [Category("检测过滤")]
         [DisplayName("铆枪目标框最低置信度")]
@@ -429,6 +480,21 @@ namespace SOPMistakeProofing.Common.Models
         [Description("仅保留关键点置信度达到该阈值的铆枪检测，范围0到1。")]
         public double GunKeypointMinimumConfidence { get; set; }
 
+        [Category("SOP判定")]
+        [DisplayName("校验SOP顺序")]
+        [Description("开启时按每条通路的配置顺序判定；关闭时不限制顺序，只检查所有配置孔位是否完成。")]
+        public bool RequireSopSequenceCheck { get; set; }
+
+        [Category("SOP判定")]
+        [DisplayName("启用近孔组合模式")]
+        [Description("开启后，同一通路内顺序相邻且中心距小于设定值的孔位按独立停留次数依次完成；该模式不再区分组合内每次动作的精确物理孔位。")]
+        public bool NearHoleGroupModeEnabled { get; set; }
+
+        [Category("SOP判定")]
+        [DisplayName("近孔组合最大中心距(px)")]
+        [Description("同一通路内顺序相邻孔位在任一共同相机视角下小于等于该中心距时，自动归入同一近孔组合。")]
+        public int NearHoleGroupMaximumCenterDistancePixels { get; set; }
+
         [Category("图像保存")]
         [DisplayName("是否保存")]
         [Description("是否保存检测图像。")]
@@ -437,11 +503,13 @@ namespace SOPMistakeProofing.Common.Models
         [Category("图像保存")]
         [DisplayName("抓图保存路径")]
         [Description("手动同步抓图和检测图片的根目录；每天自动创建日期子目录。")]
+        [Editor(typeof(FolderPathEditor), typeof(UITypeEditor))]
         public string SaveImagePath { get; set; }
 
         [Category("图像保存")]
         [DisplayName("录像保存路径")]
-        [Description("手动同步录像和工件周期录像的根目录；每天自动创建日期子目录。")]
+        [Description("手动录像保存到日期目录；工件周期录像结算后保存到日期下的OK、NG或INVALID目录。")]
+        [Editor(typeof(FolderPathEditor), typeof(UITypeEditor))]
         public string SaveVideoPath { get; set; }
 
         [Category("图像保存")]
@@ -457,15 +525,24 @@ namespace SOPMistakeProofing.Common.Models
                 SaveImagePath = SaveImagePath,
                 SaveVideoPath = SaveVideoPath,
                 SaveImageRetentionDays = SaveImageRetentionDays,
+                AidtRuntimePackageDirectory = AidtRuntimePackageDirectory,
                 DetectionSampleIntervalMilliseconds = DetectionSampleIntervalMilliseconds,
                 AutomaticWorkpieceCaptureEnabled = AutomaticWorkpieceCaptureEnabled,
                 AutomaticPresenceCheckIntervalSeconds = AutomaticPresenceCheckIntervalSeconds,
+                FixedCoordinateStartMinimumCornerCount = FixedCoordinateStartMinimumCornerCount,
+                DynamicPositioningMinimumCornerCount = DynamicPositioningMinimumCornerCount,
                 AutomaticDepartureConfirmationSeconds = AutomaticDepartureConfirmationSeconds,
                 MaximumAutomaticRecordingMinutes = MaximumAutomaticRecordingMinutes,
                 HoleRoiRadiusPixels = HoleRoiRadiusPixels,
+                GlobalHoleMinimumStayMilliseconds = GlobalHoleMinimumStayMilliseconds,
+                DualCameraHoleMinimumStayMilliseconds = DualCameraHoleMinimumStayMilliseconds,
                 WorkpieceBoundaryTolerancePixels = WorkpieceBoundaryTolerancePixels,
+                CornerMinimumConfidence = CornerMinimumConfidence,
                 GunDetectionMinimumConfidence = GunDetectionMinimumConfidence,
-                GunKeypointMinimumConfidence = GunKeypointMinimumConfidence
+                GunKeypointMinimumConfidence = GunKeypointMinimumConfidence,
+                RequireSopSequenceCheck = RequireSopSequenceCheck,
+                NearHoleGroupModeEnabled = NearHoleGroupModeEnabled,
+                NearHoleGroupMaximumCenterDistancePixels = NearHoleGroupMaximumCenterDistancePixels
             };
         }
     }

@@ -62,18 +62,10 @@ namespace SOPMistakeProofing.Forms
         private System.Windows.Forms.NumericUpDown numAngleMax;
         private System.Windows.Forms.Label lblMinStay;
         private System.Windows.Forms.NumericUpDown numMinStay;
-        private System.Windows.Forms.PictureBox picRoiImage;
-        private System.Windows.Forms.Label lblRoiStatus;
-        private System.Windows.Forms.Label lblRoiX;
-        private System.Windows.Forms.NumericUpDown numRoiX;
-        private System.Windows.Forms.Label lblRoiY;
-        private System.Windows.Forms.NumericUpDown numRoiY;
-        private System.Windows.Forms.Label lblRoiWidth;
-        private System.Windows.Forms.NumericUpDown numRoiWidth;
-        private System.Windows.Forms.Label lblRoiHeight;
-        private System.Windows.Forms.NumericUpDown numRoiHeight;
         private System.Windows.Forms.Label lblRoiRadius;
         private System.Windows.Forms.NumericUpDown numRoiRadius;
+        private System.Windows.Forms.PictureBox picRoiImage;
+        private System.Windows.Forms.Label lblRoiStatus;
 
         protected override void Dispose(bool disposing)
         {
@@ -128,14 +120,6 @@ namespace SOPMistakeProofing.Forms
             numMinStay = new System.Windows.Forms.NumericUpDown();
             lblRoiRadius = new System.Windows.Forms.Label();
             numRoiRadius = new System.Windows.Forms.NumericUpDown();
-            lblRoiX = new System.Windows.Forms.Label();
-            numRoiX = new System.Windows.Forms.NumericUpDown();
-            lblRoiY = new System.Windows.Forms.Label();
-            numRoiY = new System.Windows.Forms.NumericUpDown();
-            lblRoiWidth = new System.Windows.Forms.Label();
-            numRoiWidth = new System.Windows.Forms.NumericUpDown();
-            lblRoiHeight = new System.Windows.Forms.Label();
-            numRoiHeight = new System.Windows.Forms.NumericUpDown();
             btnApply = new System.Windows.Forms.Button();
             groupBoxEditor = new System.Windows.Forms.GroupBox();
             editorLayout = new System.Windows.Forms.TableLayoutPanel();
@@ -172,10 +156,6 @@ namespace SOPMistakeProofing.Forms
             ((System.ComponentModel.ISupportInitialize)numAngleMax).BeginInit();
             ((System.ComponentModel.ISupportInitialize)numMinStay).BeginInit();
             ((System.ComponentModel.ISupportInitialize)numRoiRadius).BeginInit();
-            ((System.ComponentModel.ISupportInitialize)numRoiX).BeginInit();
-            ((System.ComponentModel.ISupportInitialize)numRoiY).BeginInit();
-            ((System.ComponentModel.ISupportInitialize)numRoiWidth).BeginInit();
-            ((System.ComponentModel.ISupportInitialize)numRoiHeight).BeginInit();
             groupBoxEditor.SuspendLayout();
             editorLayout.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)numTimeout).BeginInit();
@@ -435,7 +415,7 @@ namespace SOPMistakeProofing.Forms
             lblRoiStatus.Name = "lblRoiStatus";
             lblRoiStatus.Size = new System.Drawing.Size(584, 26);
             lblRoiStatus.TabIndex = 2;
-            lblRoiStatus.Text = "选择左侧孔位后，在图中单击放置红色顺序标记；ROI按标记点向外扩散指定像素。";
+            lblRoiStatus.Text = "选择左侧孔位后，在图中单击放置红色顺序标记；扩散像素只修改当前相机的当前孔位。";
             lblRoiStatus.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
             // 
             // roiToolbar
@@ -648,14 +628,13 @@ namespace SOPMistakeProofing.Forms
             lblRoiRadius.Location = new System.Drawing.Point(6, 78);
             lblRoiRadius.Margin = new System.Windows.Forms.Padding(3, 8, 3, 0);
             lblRoiRadius.Name = "lblRoiRadius";
-            lblRoiRadius.Size = new System.Drawing.Size(120, 17);
+            lblRoiRadius.Size = new System.Drawing.Size(112, 17);
             lblRoiRadius.TabIndex = 20;
-            lblRoiRadius.Text = "全局ROI扩散像素(N)";
+            lblRoiRadius.Text = "当前孔位扩散像素";
             // 
             // numRoiRadius
             // 
-            numRoiRadius.Increment = new decimal(new int[] { 5, 0, 0, 0 });
-            numRoiRadius.Location = new System.Drawing.Point(132, 73);
+            numRoiRadius.Location = new System.Drawing.Point(124, 73);
             numRoiRadius.Maximum = new decimal(new int[] { 2000, 0, 0, 0 });
             numRoiRadius.Minimum = new decimal(new int[] { 1, 0, 0, 0 });
             numRoiRadius.Name = "numRoiRadius";
@@ -663,82 +642,6 @@ namespace SOPMistakeProofing.Forms
             numRoiRadius.TabIndex = 21;
             numRoiRadius.Value = new decimal(new int[] { 30, 0, 0, 0 });
             numRoiRadius.ValueChanged += NumRoiRadius_ValueChanged;
-            // 
-            // lblRoiX
-            // 
-            lblRoiX.AutoSize = true;
-            lblRoiX.Location = new System.Drawing.Point(6, 78);
-            lblRoiX.Margin = new System.Windows.Forms.Padding(3, 8, 3, 0);
-            lblRoiX.Name = "lblRoiX";
-            lblRoiX.Size = new System.Drawing.Size(42, 17);
-            lblRoiX.TabIndex = 12;
-            lblRoiX.Text = "ROI X";
-            // 
-            // numRoiX
-            // 
-            numRoiX.Location = new System.Drawing.Point(54, 73);
-            numRoiX.Maximum = new decimal(new int[] { 100000, 0, 0, 0 });
-            numRoiX.Name = "numRoiX";
-            numRoiX.Size = new System.Drawing.Size(72, 23);
-            numRoiX.TabIndex = 13;
-            numRoiX.ValueChanged += RoiNumeric_ValueChanged;
-            // 
-            // lblRoiY
-            // 
-            lblRoiY.AutoSize = true;
-            lblRoiY.Location = new System.Drawing.Point(132, 78);
-            lblRoiY.Margin = new System.Windows.Forms.Padding(3, 8, 3, 0);
-            lblRoiY.Name = "lblRoiY";
-            lblRoiY.Size = new System.Drawing.Size(15, 17);
-            lblRoiY.TabIndex = 14;
-            lblRoiY.Text = "Y";
-            // 
-            // numRoiY
-            // 
-            numRoiY.Location = new System.Drawing.Point(153, 73);
-            numRoiY.Maximum = new decimal(new int[] { 100000, 0, 0, 0 });
-            numRoiY.Name = "numRoiY";
-            numRoiY.Size = new System.Drawing.Size(72, 23);
-            numRoiY.TabIndex = 15;
-            numRoiY.ValueChanged += RoiNumeric_ValueChanged;
-            // 
-            // lblRoiWidth
-            // 
-            lblRoiWidth.AutoSize = true;
-            lblRoiWidth.Location = new System.Drawing.Point(231, 78);
-            lblRoiWidth.Margin = new System.Windows.Forms.Padding(3, 8, 3, 0);
-            lblRoiWidth.Name = "lblRoiWidth";
-            lblRoiWidth.Size = new System.Drawing.Size(20, 17);
-            lblRoiWidth.TabIndex = 16;
-            lblRoiWidth.Text = "宽";
-            // 
-            // numRoiWidth
-            // 
-            numRoiWidth.Location = new System.Drawing.Point(257, 73);
-            numRoiWidth.Maximum = new decimal(new int[] { 100000, 0, 0, 0 });
-            numRoiWidth.Name = "numRoiWidth";
-            numRoiWidth.Size = new System.Drawing.Size(72, 23);
-            numRoiWidth.TabIndex = 17;
-            numRoiWidth.ValueChanged += RoiNumeric_ValueChanged;
-            // 
-            // lblRoiHeight
-            // 
-            lblRoiHeight.AutoSize = true;
-            lblRoiHeight.Location = new System.Drawing.Point(335, 78);
-            lblRoiHeight.Margin = new System.Windows.Forms.Padding(3, 8, 3, 0);
-            lblRoiHeight.Name = "lblRoiHeight";
-            lblRoiHeight.Size = new System.Drawing.Size(20, 17);
-            lblRoiHeight.TabIndex = 18;
-            lblRoiHeight.Text = "高";
-            // 
-            // numRoiHeight
-            // 
-            numRoiHeight.Location = new System.Drawing.Point(361, 73);
-            numRoiHeight.Maximum = new decimal(new int[] { 100000, 0, 0, 0 });
-            numRoiHeight.Name = "numRoiHeight";
-            numRoiHeight.Size = new System.Drawing.Size(72, 23);
-            numRoiHeight.TabIndex = 19;
-            numRoiHeight.ValueChanged += RoiNumeric_ValueChanged;
             // 
             // btnApply
             // 
@@ -1050,10 +953,6 @@ namespace SOPMistakeProofing.Forms
             ((System.ComponentModel.ISupportInitialize)numAngleMax).EndInit();
             ((System.ComponentModel.ISupportInitialize)numMinStay).EndInit();
             ((System.ComponentModel.ISupportInitialize)numRoiRadius).EndInit();
-            ((System.ComponentModel.ISupportInitialize)numRoiX).EndInit();
-            ((System.ComponentModel.ISupportInitialize)numRoiY).EndInit();
-            ((System.ComponentModel.ISupportInitialize)numRoiWidth).EndInit();
-            ((System.ComponentModel.ISupportInitialize)numRoiHeight).EndInit();
             groupBoxEditor.ResumeLayout(false);
             editorLayout.ResumeLayout(false);
             editorLayout.PerformLayout();

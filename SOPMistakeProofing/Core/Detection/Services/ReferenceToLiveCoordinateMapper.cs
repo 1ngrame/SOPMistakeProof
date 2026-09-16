@@ -7,7 +7,7 @@ using SOPMistakeProofing.Common.Models;
 namespace SOPMistakeProofing.Core.Detection.Services
 {
     /// <summary>
-    /// 使用四组对应点计算参考图到实际图的单应变换，并映射孔位ROI。
+    /// 使用四点单应变换或三点刚性匹配计算参考图到实际图的映射，并映射孔位ROI。
     /// </summary>
     public sealed class ReferenceToLiveCoordinateMapper
     {
@@ -16,6 +16,149 @@ namespace SOPMistakeProofing.Core.Detection.Services
         private ReferenceToLiveCoordinateMapper(double[] matrix)
         {
             _matrix = matrix;
+        }
+
+        /// <summary>四点沿用有序单应变换；允许三点时枚举参考点对应关系，拒绝误差过大或存在歧义的刚性匹配。</summary>
+        public static bool TryCreateDynamic(
+            IReadOnlyList<PointF> referencePoints,
+            IReadOnlyList<PointF> livePoints,
+            int minimumCornerCount,
+            out ReferenceToLiveCoordinateMapper mapper,
+            out string reason)
+        {
+            mapper = null;
+            reason = string.Empty;
+            if (minimumCornerCount != 3 && minimumCornerCount != 4)
+            {
+                reason = "动态定位最少匹配jd数量只能设置为3或4。";
+                return false;
+            }
+            if (referencePoints == null || referencePoints.Count != 4 || livePoints == null
+                || livePoints.Count < minimumCornerCount || livePoints.Count > 4)
+            {
+                reason = $"参考图必须提供4个基准点，实际图至少需要{minimumCornerCount}个且不超过4个jd。";
+                return false;
+            }
+            if (livePoints.Count == 4)
+            {
+                return TryCreate(referencePoints, livePoints, out mapper, out reason);
+            }
+            if (referencePoints.Any(point => !float.IsFinite(point.X) || !float.IsFinite(point.Y))
+                || livePoints.Any(point => !float.IsFinite(point.X) || !float.IsFinite(point.Y))
+                || Math.Abs(CalculatePolygonArea(livePoints)) < 1D)
+            {
+                reason = "三点定位需要有限坐标且不共线的jd点。";
+                return false;
+            }
+
+            double scale = 0D;
+            for (var first = 0; first < 3; first++)
+            {
+                for (var second = first + 1; second < 3; second++)
+                {
+                    scale = Math.Max(scale, Math.Sqrt(SquaredDistance(livePoints[first], livePoints[second])));
+                }
+            }
+            // 三点RMS容差取可见点最大间距的1%，限制在1~5像素；候选差距不足容差的1/4（至少0.5像素）视为歧义。
+            var tolerance = Math.Max(1D, Math.Min(5D, scale * 0.01D));
+            var ambiguityMargin = Math.Max(0.5D, tolerance * 0.25D);
+            var bestError = double.PositiveInfinity;
+            var secondError = double.PositiveInfinity;
+            ReferenceToLiveCoordinateMapper bestMapper = null;
+            for (var first = 0; first < 4; first++)
+            {
+                for (var second = 0; second < 4; second++)
+                {
+                    for (var third = 0; third < 4; third++)
+                    {
+                        if (first == second || first == third || second == third)
+                        {
+                            continue;
+                        }
+                        var source = new[] { referencePoints[first], referencePoints[second], referencePoints[third] };
+                        if (!TryFitRigid(source, livePoints, out var candidate, out var error))
+                        {
+                            continue;
+                        }
+                        if (error < bestError)
+                        {
+                            secondError = bestError;
+                            bestError = error;
+                            bestMapper = candidate;
+                        }
+                        else if (error < secondError)
+                        {
+                            secondError = error;
+                        }
+                    }
+                }
+            }
+            if (bestMapper == null || bestError > tolerance)
+            {
+                reason = "三个jd无法与参考点形成可靠的无缩放刚性匹配，请检查点位或等待4个jd。";
+                return false;
+            }
+            if (secondError - bestError <= ambiguityMargin)
+            {
+                reason = "三个jd存在多个近似匹配，对应关系不确定，请等待4个jd。";
+                return false;
+            }
+            mapper = bestMapper;
+            return true;
+        }
+
+        /// <summary>通过去中心化点积与叉积拟合仅旋转和平移的变换，并计算三个对应点的RMS残差。</summary>
+        private static bool TryFitRigid(IReadOnlyList<PointF> source, IReadOnlyList<PointF> target,
+            out ReferenceToLiveCoordinateMapper mapper, out double error)
+        {
+            mapper = null;
+            error = double.PositiveInfinity;
+            if (Math.Abs(CalculatePolygonArea(source)) < 1D)
+            {
+                return false;
+            }
+            var sourceX = source.Average(point => (double)point.X);
+            var sourceY = source.Average(point => (double)point.Y);
+            var targetX = target.Average(point => (double)point.X);
+            var targetY = target.Average(point => (double)point.Y);
+            double dot = 0D;
+            double cross = 0D;
+            for (var index = 0; index < 3; index++)
+            {
+                var sx = source[index].X - sourceX;
+                var sy = source[index].Y - sourceY;
+                var tx = target[index].X - targetX;
+                var ty = target[index].Y - targetY;
+                dot += sx * tx + sy * ty;
+                cross += sx * ty - sy * tx;
+            }
+            var magnitude = Math.Sqrt(dot * dot + cross * cross);
+            if (magnitude < 1E-9)
+            {
+                return false;
+            }
+            var cosine = dot / magnitude;
+            var sine = cross / magnitude;
+            var offsetX = targetX - cosine * sourceX + sine * sourceY;
+            var offsetY = targetY - sine * sourceX - cosine * sourceY;
+            double sum = 0D;
+            for (var index = 0; index < 3; index++)
+            {
+                var dx = cosine * source[index].X - sine * source[index].Y + offsetX - target[index].X;
+                var dy = sine * source[index].X + cosine * source[index].Y + offsetY - target[index].Y;
+                sum += dx * dx + dy * dy;
+            }
+            error = Math.Sqrt(sum / 3D);
+            mapper = new ReferenceToLiveCoordinateMapper(new[] { cosine, -sine, offsetX, sine, cosine, offsetY, 0D, 0D, 1D });
+            return double.IsFinite(error);
+        }
+
+        /// <summary>使用双精度计算两点距离平方，供三点匹配的尺度容差使用。</summary>
+        private static double SquaredDistance(PointF first, PointF second)
+        {
+            var dx = (double)first.X - second.X;
+            var dy = (double)first.Y - second.Y;
+            return dx * dx + dy * dy;
         }
 
         /// <summary>按左上、右上、右下、左下顺序创建四点单应变换。</summary>

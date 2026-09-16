@@ -37,6 +37,9 @@ namespace Aidt.Sop.Integration
             };
         }
 
+        /// <summary>返回当前完整结果服务的本机基础地址，供连接状态诊断使用。</summary>
+        public string ResultUrl => _http.BaseAddress?.ToString().TrimEnd('/') ?? string.Empty;
+
         /// <summary>返回GET /health的完整UTF-8 JSON正文。</summary>
         public Task<string> GetHealthJsonAsync(CancellationToken cancellationToken = default(CancellationToken))
         {
@@ -150,21 +153,34 @@ namespace Aidt.Sop.Integration
         /// <summary>请求本机结果服务并返回未经裁剪的JSON正文。</summary>
         private async Task<string> GetJsonAsync(string path, CancellationToken cancellationToken)
         {
-            using (var response = await _http.GetAsync(path, cancellationToken).ConfigureAwait(false))
+            try
             {
-                var content = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-                if (!response.IsSuccessStatusCode)
+                using (var response = await _http.GetAsync(path, cancellationToken).ConfigureAwait(false))
                 {
-                    throw new HttpRequestException(
-                        string.Format("AIDT结果接口请求失败：{0} {1}", (int)response.StatusCode, content),
-                        null,
-                        response.StatusCode);
+                    var content = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+                    if (!response.IsSuccessStatusCode)
+                    {
+                        throw new HttpRequestException(
+                            string.Format("AIDT结果接口请求失败：{0} {1}", (int)response.StatusCode, content),
+                            null,
+                            response.StatusCode);
+                    }
+                    if (string.IsNullOrWhiteSpace(content))
+                    {
+                        throw new InvalidDataException("AIDT结果接口返回空数据：" + path);
+                    }
+                    return content;
                 }
-                if (string.IsNullOrWhiteSpace(content))
-                {
-                    throw new InvalidDataException("AIDT结果接口返回空数据：" + path);
-                }
-                return content;
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception exception)
+            {
+                throw new HttpRequestException(
+                    string.Format("AIDT完整结果请求异常：GET {0}/{1}", ResultUrl, path),
+                    exception);
             }
         }
 

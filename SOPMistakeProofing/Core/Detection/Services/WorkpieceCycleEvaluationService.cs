@@ -4,12 +4,12 @@ using SOPMistakeProofing.Core.Detection.Models;
 namespace SOPMistakeProofing.Core.Detection.Services
 {
     /// <summary>
-    /// 根据SOP完成状态和周期内画面有效性结算一个完整工件。
+    /// 根据SOP完成状态和顺序结果结算一个完整工件。
     /// </summary>
     public sealed class WorkpieceCycleEvaluationService
     {
         /// <summary>
-        /// 已完成全部步骤判OK；有动作判定且步骤缺失判NG；画面或动作证据不足判Invalid。
+        /// 全部孔位已停留且顺序正常判OK；正常结束但未停留或顺序提前判NG；周期时间非法判Invalid。
         /// </summary>
         public WorkpieceCycleResult Evaluate(
             string workpieceSlotId,
@@ -18,7 +18,10 @@ namespace SOPMistakeProofing.Core.Detection.Services
             bool sequenceCompleted,
             bool hasValidVisibility,
             bool hasActionEvaluation,
-            string pendingHoleId)
+            string pendingHoleId,
+            bool requireSequenceCheck = true,
+            bool hasSequenceError = false,
+            string sequenceErrorHoleIds = "")
         {
             var result = new WorkpieceCycleResult
             {
@@ -26,7 +29,8 @@ namespace SOPMistakeProofing.Core.Detection.Services
                 WorkpieceSlotId = workpieceSlotId ?? string.Empty,
                 StartTimestamp = startTimestamp,
                 EndTimestamp = endTimestamp,
-                PendingHoleId = pendingHoleId ?? string.Empty
+                PendingHoleId = pendingHoleId ?? string.Empty,
+                SequenceErrorHoleIds = sequenceErrorHoleIds ?? string.Empty
             };
 
             if (endTimestamp < startTimestamp)
@@ -38,29 +42,33 @@ namespace SOPMistakeProofing.Core.Detection.Services
 
             if (sequenceCompleted)
             {
+                if (requireSequenceCheck && hasSequenceError)
+                {
+                    result.Status = WorkpieceCycleStatus.Ng;
+                    result.Reason = string.IsNullOrWhiteSpace(result.SequenceErrorHoleIds)
+                        ? "全部孔位均已完成，但周期内存在顺序提前。"
+                        : string.Format("全部孔位均已完成，但以下孔位发生顺序提前：{0}。", result.SequenceErrorHoleIds);
+                    return result;
+                }
                 result.Status = WorkpieceCycleStatus.Ok;
-                result.Reason = "全部SOP孔位已按顺序完成。";
-                return result;
-            }
-
-            if (!hasValidVisibility)
-            {
-                result.Status = WorkpieceCycleStatus.Invalid;
-                result.Reason = "周期内没有获得可判定画面，无法确认SOP结果。";
-                return result;
-            }
-
-            if (!hasActionEvaluation)
-            {
-                result.Status = WorkpieceCycleStatus.Invalid;
-                result.Reason = "周期内没有产生拉铆动作判定证据，无法确认是否漏拉。";
+                result.Reason = requireSequenceCheck
+                    ? "全部SOP孔位已按顺序完成。"
+                    : "全部SOP孔位均已完成，完整性检查通过。";
                 return result;
             }
 
             result.Status = WorkpieceCycleStatus.Ng;
-            result.Reason = string.IsNullOrWhiteSpace(result.PendingHoleId)
-                ? "工件结束时SOP尚未完成。"
-                : string.Format("工件结束时孔位{0}及后续步骤尚未完成。", result.PendingHoleId);
+            var missingText = string.IsNullOrWhiteSpace(result.PendingHoleId)
+                ? string.Empty
+                : string.Format("工件结束时以下孔位未满足停留条件：{0}。", result.PendingHoleId);
+            var sequenceText = requireSequenceCheck && hasSequenceError
+                ? string.IsNullOrWhiteSpace(result.SequenceErrorHoleIds)
+                    ? "工件结束时仍存在未按正确顺序复检的提前停留孔位。"
+                    : string.Format("工件结束时以下孔位只有提前停留、未按正确顺序再次停留：{0}。", result.SequenceErrorHoleIds)
+                : string.Empty;
+            result.Reason = string.IsNullOrWhiteSpace(missingText + sequenceText)
+                ? "工件结束时仍存在未完成孔位。"
+                : missingText + sequenceText;
             return result;
         }
     }

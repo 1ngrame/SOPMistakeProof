@@ -20,9 +20,10 @@ namespace SOPMistakeProofing.Common.Services
                 return;
             }
 
-            parameters.RuntimeMode = parameters.RuntimeMode ?? new RuntimeModeConfig();
             parameters.PlcVariables = parameters.PlcVariables ?? new PlcVariables();
             parameters.Plc2Variables = parameters.Plc2Variables ?? new PlcVariables();
+            parameters.PlcVariables.MigrateLegacyAddresses();
+            parameters.Plc2Variables.MigrateLegacyAddresses();
             parameters.ProductionConfig = parameters.ProductionConfig ?? new ProductionConfig();
             parameters.ProductionConfig.SaveImagePath = string.IsNullOrWhiteSpace(parameters.ProductionConfig.SaveImagePath)
                 ? System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Images")
@@ -30,6 +31,9 @@ namespace SOPMistakeProofing.Common.Services
             parameters.ProductionConfig.SaveVideoPath = string.IsNullOrWhiteSpace(parameters.ProductionConfig.SaveVideoPath)
                 ? System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Media", "Recordings")
                 : parameters.ProductionConfig.SaveVideoPath.Trim();
+            parameters.ProductionConfig.AidtRuntimePackageDirectory = string.IsNullOrWhiteSpace(parameters.ProductionConfig.AidtRuntimePackageDirectory)
+                ? ProductionConfig.DefaultAidtRuntimePackageDirectory
+                : parameters.ProductionConfig.AidtRuntimePackageDirectory.Trim();
             parameters.ProductionConfig.DetectionSampleIntervalMilliseconds =
                 parameters.ProductionConfig.DetectionSampleIntervalMilliseconds <= 0
                     ? 200
@@ -38,6 +42,14 @@ namespace SOPMistakeProofing.Common.Services
                 parameters.ProductionConfig.AutomaticPresenceCheckIntervalSeconds <= 0
                     ? 5
                     : Math.Max(1, Math.Min(60, parameters.ProductionConfig.AutomaticPresenceCheckIntervalSeconds));
+            parameters.ProductionConfig.FixedCoordinateStartMinimumCornerCount =
+                parameters.ProductionConfig.FixedCoordinateStartMinimumCornerCount <= 0
+                    ? 3
+                    : Math.Max(1, Math.Min(4, parameters.ProductionConfig.FixedCoordinateStartMinimumCornerCount));
+            parameters.ProductionConfig.DynamicPositioningMinimumCornerCount =
+                parameters.ProductionConfig.DynamicPositioningMinimumCornerCount <= 0
+                    ? 4
+                    : Math.Max(3, Math.Min(4, parameters.ProductionConfig.DynamicPositioningMinimumCornerCount));
             parameters.ProductionConfig.AutomaticDepartureConfirmationSeconds =
                 parameters.ProductionConfig.AutomaticDepartureConfirmationSeconds <= 0
                     ? 5
@@ -49,9 +61,24 @@ namespace SOPMistakeProofing.Common.Services
             parameters.ProductionConfig.HoleRoiRadiusPixels = parameters.ProductionConfig.HoleRoiRadiusPixels <= 0
                 ? 30
                 : Math.Max(1, Math.Min(2000, parameters.ProductionConfig.HoleRoiRadiusPixels));
+            parameters.ProductionConfig.GlobalHoleMinimumStayMilliseconds =
+                parameters.ProductionConfig.GlobalHoleMinimumStayMilliseconds <= 0
+                    ? 800
+                    : Math.Max(100, Math.Min(60000, parameters.ProductionConfig.GlobalHoleMinimumStayMilliseconds));
+            parameters.ProductionConfig.DualCameraHoleMinimumStayMilliseconds =
+                parameters.ProductionConfig.DualCameraHoleMinimumStayMilliseconds <= 0
+                    ? 400
+                    : Math.Max(100, Math.Min(60000, parameters.ProductionConfig.DualCameraHoleMinimumStayMilliseconds));
+            parameters.ProductionConfig.NearHoleGroupMaximumCenterDistancePixels =
+                parameters.ProductionConfig.NearHoleGroupMaximumCenterDistancePixels <= 0
+                    ? 30
+                    : Math.Max(1, Math.Min(500, parameters.ProductionConfig.NearHoleGroupMaximumCenterDistancePixels));
             parameters.ProductionConfig.WorkpieceBoundaryTolerancePixels = Math.Max(
                 0,
                 Math.Min(1000, parameters.ProductionConfig.WorkpieceBoundaryTolerancePixels));
+            parameters.ProductionConfig.CornerMinimumConfidence = Math.Max(
+                0D,
+                Math.Min(1D, parameters.ProductionConfig.CornerMinimumConfidence));
             parameters.ProductionConfig.GunDetectionMinimumConfidence = Math.Max(
                 0D,
                 Math.Min(1D, parameters.ProductionConfig.GunDetectionMinimumConfidence));
@@ -79,6 +106,8 @@ namespace SOPMistakeProofing.Common.Services
 
             var workpieceA = parameters.WorkpieceSlots.First(item => item != null && string.Equals(item.SlotId, "A", StringComparison.OrdinalIgnoreCase));
             var workpieceB = parameters.WorkpieceSlots.First(item => item != null && string.Equals(item.SlotId, "B", StringComparison.OrdinalIgnoreCase));
+            NormalizePositioningMode(workpieceA);
+            NormalizePositioningMode(workpieceB);
             workpieceA.Enabled = IsCameraEnabled(parameters, "CAM1") && IsCameraEnabled(parameters, "CAM2");
             workpieceB.Enabled = IsCameraEnabled(parameters, "CAM3") && IsCameraEnabled(parameters, "CAM4");
             workpieceA.CameraIds = new List<string> { "CAM1", "CAM2" };
@@ -109,17 +138,77 @@ namespace SOPMistakeProofing.Common.Services
                 {
                     camera1Observation.Roi = action.Roi.Clone();
                 }
-                ResizeConfiguredRoi(action.Roi, parameters.ProductionConfig.HoleRoiRadiusPixels);
-                foreach (var observation in action.CameraObservations.Where(item => item != null))
-                {
-                    ResizeConfiguredRoi(observation.Roi, parameters.ProductionConfig.HoleRoiRadiusPixels);
-                }
             }
 
             NormalizeSopLanes(parameters.SopActions);
             NormalizeSopHoleIdentities(parameters.SopActions);
 
             SynchronizeLegacyFields(parameters);
+        }
+
+        /// <summary>
+        /// 将项目级最短停留时间批量写入全部孔位及相机观察ROI，并同步动作超时时间。
+        /// </summary>
+        public static void ApplyGlobalHoleMinimumStayMilliseconds(ProjectParameters parameters, int milliseconds)
+        {
+            if (parameters == null)
+            {
+                return;
+            }
+
+            parameters.ProductionConfig = parameters.ProductionConfig ?? new ProductionConfig();
+            var safeMilliseconds = Math.Max(100, Math.Min(60000, milliseconds));
+            parameters.ProductionConfig.GlobalHoleMinimumStayMilliseconds = safeMilliseconds;
+            foreach (var action in (parameters.SopActions ?? new List<SopActionItem>()).Where(item => item != null))
+            {
+                action.Roi = action.Roi ?? new HoleRoiDefinition();
+                action.Roi.MinStayMs = safeMilliseconds;
+                action.CameraObservations = action.CameraObservations ?? new List<CameraObservationDefinition>();
+                foreach (var observation in action.CameraObservations.Where(item => item != null))
+                {
+                    observation.Roi = observation.Roi ?? new HoleRoiDefinition();
+                    observation.Roi.MinStayMs = safeMilliseconds;
+                }
+                action.TimeoutSeconds = Math.Max(1, (safeMilliseconds + 999) / 1000 + 4);
+            }
+        }
+
+        /// <summary>
+        /// 用户在参数设置中明确修改全局扩散像素时，保持孔位中心不变并批量调整全部相机ROI。
+        /// </summary>
+        public static void ApplyGlobalHoleRoiRadiusPixels(ProjectParameters parameters, int radiusPixels)
+        {
+            if (parameters == null)
+            {
+                return;
+            }
+
+            parameters.ProductionConfig = parameters.ProductionConfig ?? new ProductionConfig();
+            var safeRadius = Math.Max(1, Math.Min(2000, radiusPixels));
+            parameters.ProductionConfig.HoleRoiRadiusPixels = safeRadius;
+            foreach (var action in (parameters.SopActions ?? new List<SopActionItem>()).Where(item => item != null))
+            {
+                ResizeConfiguredRoi(action.Roi, safeRadius);
+                foreach (var observation in (action.CameraObservations ?? new List<CameraObservationDefinition>())
+                             .Where(item => item != null))
+                {
+                    ResizeConfiguredRoi(observation.Roi, safeRadius);
+                }
+            }
+        }
+
+        /// <summary>
+        /// 将旧项目缺失值或无效定位模式恢复为四角点动态定位，避免升级后意外切换固定坐标。
+        /// </summary>
+        private static void NormalizePositioningMode(WorkpieceSlotDefinition workpiece)
+        {
+            if (workpiece == null
+                || Enum.IsDefined(typeof(WorkpiecePositioningMode), workpiece.PositioningMode))
+            {
+                return;
+            }
+
+            workpiece.PositioningMode = WorkpiecePositioningMode.四角点动态定位;
         }
 
         /// <summary>
@@ -336,7 +425,7 @@ namespace SOPMistakeProofing.Common.Services
         }
 
         /// <summary>
-        /// 保持孔位中心不变，并按项目级扩散像素统一重建正方形ROI。
+        /// 保持孔位中心不变，并按用户明确设置的全局扩散像素重建正方形ROI。
         /// </summary>
         private static void ResizeConfiguredRoi(HoleRoiDefinition roi, int radius)
         {
