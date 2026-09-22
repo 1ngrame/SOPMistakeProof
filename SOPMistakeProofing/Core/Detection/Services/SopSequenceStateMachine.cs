@@ -18,7 +18,7 @@ namespace SOPMistakeProofing.Core.Detection.Services
         private readonly bool _requireSequenceCheck;
 
         /// <summary>
-        /// 使用启用且至少配置一路相机ROI的步骤初始化两条独立通路。
+        /// 使用启用且至少配置一路相机ROI的步骤初始化最多三条独立通路。
         /// </summary>
         public SopSequenceStateMachine(IEnumerable<SopActionItem> actions, bool requireSequenceCheck = true)
         {
@@ -135,6 +135,20 @@ namespace SOPMistakeProofing.Core.Detection.Services
             return pending.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         }
 
+        /// <summary>只读返回实际孔位之前被跨过的未完成孔位；只比较本通路，完整性模式或已完成孔重拉不报跳孔。</summary>
+        public IReadOnlyList<string> GetSkippedHoleIds(string actualHoleId)
+        {
+            if (!_requireSequenceCheck || _completedHoleIds.Contains(actualHoleId ?? string.Empty)) return Array.Empty<string>();
+            var actualStep = FindStep(actualHoleId);
+            if (actualStep == null) return Array.Empty<string>();
+            var steps = _laneSteps[actualStep.LaneId];
+            var actualIndex = steps.FindIndex(step => string.Equals(GetHoleId(step), actualHoleId, StringComparison.OrdinalIgnoreCase));
+            var currentIndex = _laneIndices[actualStep.LaneId];
+            if (actualIndex <= currentIndex) return Array.Empty<string>();
+            return steps.Skip(currentIndex).Take(actualIndex - currentIndex).Select(GetHoleId)
+                .Where(holeId => !_completedHoleIds.Contains(holeId)).ToArray();
+        }
+
         /// <summary>返回曾提前停留但尚未在正确顺序再次停留的孔位。</summary>
         public IReadOnlyList<string> GetTentativeHoleIds()
         {
@@ -153,7 +167,7 @@ namespace SOPMistakeProofing.Core.Detection.Services
         }
 
         /// <summary>
-        /// 清空两条通路的完成记录，并分别回到各自第一步。
+        /// 清空各通路的完成记录，并分别回到各自第一步。
         /// </summary>
         public void Reset()
         {
@@ -186,7 +200,7 @@ namespace SOPMistakeProofing.Core.Detection.Services
             {
                 return CreateResult(SopSequenceResultType.StepOk, actionEvent, laneId, actualStep,
                     _requireSequenceCheck
-                        ? "SOP两条通路均已完成，后续重复停留不改变已确认顺序。"
+                        ? "SOP所有已配置通路均已完成，后续重复停留不改变已确认顺序。"
                         : "完整性模式已记录全部孔位停留，后续重复停留已忽略。");
             }
 
@@ -341,7 +355,7 @@ namespace SOPMistakeProofing.Core.Detection.Services
         /// </summary>
         private static int NormalizeLaneId(int laneId)
         {
-            return laneId == 2 ? 2 : 1;
+            return laneId >= 1 && laneId <= 3 ? laneId : 1;
         }
 
         /// <summary>

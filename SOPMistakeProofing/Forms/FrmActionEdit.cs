@@ -33,6 +33,11 @@ namespace SOPMistakeProofing.Forms
         private bool _switchingCameraObservation;
         private bool _switchingViewFilter;
         private int _selectedLaneId = 1;
+        private readonly Dictionary<string, int> _gunCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        private int _editingGunNumberA;
+        private int _editingGunNumberB;
+        private int _selectedGunFilter = -1;
+        private bool _loadingGunSelectors;
         private int _defaultRoiRadiusPixels = 30; // 参数设置提供的新孔位默认ROI扩散像素。
         private int _globalMinimumStayMilliseconds = 800; // 新增孔位默认使用的项目级最短停留时间。
         private bool _definingReferenceCorners; // 设置后左键依次采集左上、右上、右下、左下四个基准点。
@@ -43,6 +48,7 @@ namespace SOPMistakeProofing.Forms
             public int StepNo { get; set; }
             public int LaneId { get; set; }
             public int LaneOrder { get; set; }
+            public string GunAssignment { get; set; }
             public string ActionName { get; set; }
             public int StayTimeMs { get; set; }
             public string RoiRectangleText { get; set; }
@@ -86,12 +92,131 @@ namespace SOPMistakeProofing.Forms
             }
         }
 
+        /// <summary>按固定相机拓扑取得当前编辑的工位，使A/B枪孔分工各自保存。</summary>
+        private string GetEditingWorkpieceSlotId()
+        {
+            return _selectedCameraId == "CAM3" || _selectedCameraId == "CAM4" ? "B" : "A";
+        }
+
+        /// <summary>按当前工位枪数显示可分配枪号，并在跨相机切换时复位枪筛选。</summary>
+        private void RefreshGunSelectors(bool resetFilter)
+        {
+            _loadingGunSelectors = true;
+            try
+            {
+                var slotId = GetEditingWorkpieceSlotId();
+                int count;
+                if (!_gunCounts.TryGetValue(slotId, out count))
+                {
+                    count = 2;
+                }
+                count = Math.Max(2, Math.Min(3, count));
+                lblGunNumber.Text = "工位" + slotId + "所属枪";
+                cmbGunNumber.Items.Clear();
+                cmbGunNumber.Items.Add("未绑定");
+                for (var number = 1; number <= count; number++)
+                {
+                    cmbGunNumber.Items.Add("枪" + number);
+                }
+                var assignedGun = slotId == "A" ? _editingGunNumberA : _editingGunNumberB;
+                cmbGunNumber.SelectedIndex = assignedGun >= 0 && assignedGun <= count ? assignedGun : 0;
+                if (resetFilter)
+                {
+                    _selectedGunFilter = -1;
+                    cmbGunFilter.Items.Clear();
+                    cmbGunFilter.Items.Add("全部枪孔位");
+                    cmbGunFilter.Items.Add("未绑定孔位");
+                    for (var number = 1; number <= count; number++)
+                    {
+                        cmbGunFilter.Items.Add("只看枪" + number);
+                    }
+                    cmbGunFilter.SelectedIndex = 0;
+                }
+            }
+            finally
+            {
+                _loadingGunSelectors = false;
+            }
+        }
+
+        /// <summary>先保存当前孔位，再按当前工位的枪号筛选列表，筛选不改变顺序通路。</summary>
+        private void CmbGunFilter_SelectedIndexChanged(object sender, EventArgs e)
+        {
+            if (_loadingGunSelectors || cmbGunFilter.SelectedIndex < 0)
+            {
+                return;
+            }
+            var nextFilter = cmbGunFilter.SelectedIndex - 1;
+            if (!CommitPendingEditor(false))
+            {
+                _loadingGunSelectors = true;
+                cmbGunFilter.SelectedIndex = _selectedGunFilter + 1;
+                _loadingGunSelectors = false;
+                return;
+            }
+            _selectedGunFilter = nextFilter;
+            RefreshActionList();
+            ResetEditorForNewItem();
+            RefreshSummary();
+        }
+
+        /// <summary>将当前列表中在本工位有ROI的孔位批量归属给所选枪，不修改另一工位。</summary>
+        private void BtnAssignVisibleGun_Click(object sender, EventArgs e)
+        {
+            var gunNumber = cmbGunNumber.SelectedIndex;
+            if (gunNumber <= 0)
+            {
+                MessageBox.Show(this, "请先选择要分配的枪号。", "孔位枪分工", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            if (!CommitPendingEditor(false))
+            {
+                return;
+            }
+            var slotId = GetEditingWorkpieceSlotId();
+            var cameraIds = slotId == "A" ? new[] { "CAM1", "CAM2" } : new[] { "CAM3", "CAM4" };
+            var targets = _visibleActions.Select(row => row.Action)
+                .Where(action => action.Enabled && cameraIds.Any(cameraId =>
+                {
+                    var observation = GetCameraObservationForDisplay(action, cameraId);
+                    return observation != null && observation.Enabled && observation.Roi != null && observation.Roi.IsConfigured;
+                })).Distinct().ToList();
+            if (targets.Count == 0)
+            {
+                MessageBox.Show(this, "当前列表没有在本工位配置ROI的启用孔位。", "孔位枪分工", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            if (MessageBox.Show(this, string.Format("将工位{0}当前列表的{1}个孔位全部分配给枪{2}？\n仅修改当前通路及筛选范围内的孔位，另一工位保持不变。",
+                    slotId, targets.Count, gunNumber), "批量分配孔位", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+            {
+                return;
+            }
+            foreach (var action in targets)
+            {
+                if (slotId == "A")
+                {
+                    action.GunNumberA = gunNumber;
+                }
+                else
+                {
+                    action.GunNumberB = gunNumber;
+                }
+            }
+            RefreshActionList();
+            ResetEditorForNewItem();
+            lblRoiStatus.Text = string.Format("工位{0}：{1}个孔位已分配给枪{2}，请点击“保存”写入项目。", slotId, targets.Count, gunNumber);
+        }
+
         private void InitializeActionEditor()
         {
             var parameters = string.Equals(_projectName, RuntimeContextService.CurrentProjectName, StringComparison.OrdinalIgnoreCase)
                 ? RuntimeContextService.CurrentProjectParameters
                 : ProjectManagerService.LoadProjectParameters(_projectName);
             ProjectConfigurationNormalizer.Normalize(parameters);
+            foreach (var slot in parameters.WorkpieceSlots.Where(item => item != null))
+            {
+                _gunCounts[slot.SlotId] = slot.GunCount;
+            }
             LoadCameraReferenceImagePaths(parameters);
             LoadCameraReferenceCorners(parameters);
             _defaultRoiRadiusPixels = parameters.ProductionConfig.HoleRoiRadiusPixels;
@@ -108,6 +233,7 @@ namespace SOPMistakeProofing.Forms
             picRoiImage.Paint += PicRoiImage_Paint;
 
             InitializeCameraSelector();
+            RefreshGunSelectors(true);
 
             LoadActionsFromStorage();
             RefreshSummary();
@@ -299,6 +425,8 @@ namespace SOPMistakeProofing.Forms
             {
                 var action = _actions[selectedIndex];
                 action.LaneId = editorItem.LaneId;
+                action.GunNumberA = editorItem.GunNumberA;
+                action.GunNumberB = editorItem.GunNumberB;
                 action.ActionName = editorItem.ActionName;
                 action.ActionType = editorItem.ActionType;
                 action.Device = editorItem.Device;
@@ -326,6 +454,11 @@ namespace SOPMistakeProofing.Forms
             }
 
             RefreshSummary();
+            // 当前孔位改枪后可能离开筛选列表，及时清理编辑缓存，防止再次保存生成重复孔位。
+            if (selectedIndex >= 0 && _selectedGunFilter >= 0 && GetSelectedAction() == null)
+            {
+                ResetEditorForNewItem();
+            }
             return true;
         }
 
@@ -345,9 +478,20 @@ namespace SOPMistakeProofing.Forms
                 return false;
             }
 
+            if (GetEditingWorkpieceSlotId() == "A")
+            {
+                _editingGunNumberA = Math.Max(0, cmbGunNumber.SelectedIndex);
+            }
+            else
+            {
+                _editingGunNumberB = Math.Max(0, cmbGunNumber.SelectedIndex);
+            }
+
             item = new SopActionItem
             {
-                LaneId = cmbLane.SelectedIndex == 1 ? 2 : 1,
+                LaneId = cmbLane.SelectedIndex >= 0 && cmbLane.SelectedIndex <= 2 ? cmbLane.SelectedIndex + 1 : 1,
+                GunNumberA = _editingGunNumberA,
+                GunNumberB = _editingGunNumberB,
                 ActionName = holeName,
                 ActionType = "拉铆",
                 Device = "拉铆枪",
@@ -442,7 +586,7 @@ namespace SOPMistakeProofing.Forms
             {
                 var action = _actions[i];
                 action.StepNo = i + 1;
-                action.LaneId = action.LaneId == 2 ? 2 : 1;
+                action.LaneId = action.LaneId >= 1 && action.LaneId <= 3 ? action.LaneId : 1;
                 int laneOrder;
                 laneOrders.TryGetValue(action.LaneId, out laneOrder);
                 action.LaneOrder = laneOrder + 1;
@@ -496,13 +640,14 @@ namespace SOPMistakeProofing.Forms
 
         private void RefreshSummary()
         {
-            lblSummary.Text = string.Format("通路{0}物理孔位：{1} 个；当前编辑 {2} ROI；项目共 {3} 个孔位（通路1：{4}，通路2：{5}），相机ROI {6} 个",
+            lblSummary.Text = string.Format("通路{0}物理孔位：{1} 个；当前编辑 {2} ROI；项目共 {3} 个孔位（通路1：{4}，通路2：{5}，通路3：{6}），相机ROI {7} 个",
                 _selectedLaneId,
                 _visibleActions.Count,
                 _selectedCameraId,
                 _actions.Count,
                 _actions.Count(item => item.LaneId == 1),
                 _actions.Count(item => item.LaneId == 2),
+                _actions.Count(item => item.LaneId == 3),
                 _actions.Sum(item => item.CameraObservations == null
                     ? 0
                     : item.CameraObservations.Count(observation => observation != null
@@ -626,8 +771,11 @@ namespace SOPMistakeProofing.Forms
 
         private void LoadEditor(SopActionItem action)
         {
+            _editingGunNumberA = action.GunNumberA;
+            _editingGunNumberB = action.GunNumberB;
+            RefreshGunSelectors(false);
             txtStepNo.Text = action.StepNo.ToString();
-            cmbLane.SelectedIndex = action.LaneId == 2 ? 1 : 0;
+            cmbLane.SelectedIndex = action.LaneId >= 1 && action.LaneId <= 3 ? action.LaneId - 1 : 0;
             _editingHoleId = action.HoleId;
             _editingCameraObservations = action.CameraObservations == null
                 ? new List<CameraObservationDefinition>()
@@ -670,12 +818,15 @@ namespace SOPMistakeProofing.Forms
             _switchingViewFilter = true;
             try
             {
-                cmbLane.SelectedIndex = _selectedLaneId == 2 ? 1 : 0;
+                cmbLane.SelectedIndex = _selectedLaneId - 1;
             }
             finally
             {
                 _switchingViewFilter = false;
             }
+            _editingGunNumberA = 0;
+            _editingGunNumberB = 0;
+            RefreshGunSelectors(false);
             _editingHoleId = GetNextHoleId();
             _editingCameraObservations = new List<CameraObservationDefinition>();
             SelectCamera(_selectedCameraId);
@@ -701,7 +852,8 @@ namespace SOPMistakeProofing.Forms
             try
             {
                 _visibleActions.Clear();
-                foreach (var action in _actions.Where(item => item != null && item.LaneId == _selectedLaneId))
+                foreach (var action in _actions.Where(item => item != null && item.LaneId == _selectedLaneId
+                    && (_selectedGunFilter < 0 || item.GetGunNumber(GetEditingWorkpieceSlotId()) == _selectedGunFilter)))
                 {
                     var observation = GetCameraObservationForDisplay(action, _selectedCameraId);
                     _visibleActions.Add(CreateActionListRow(action, observation));
@@ -737,6 +889,9 @@ namespace SOPMistakeProofing.Forms
                 LaneId = action.LaneId,
                 LaneOrder = action.LaneOrder,
                 ActionName = action.ActionName,
+                GunAssignment = string.Format("A:{0} / B:{1}",
+                    action.GunNumberA == 0 ? "未绑定" : "枪" + action.GunNumberA,
+                    action.GunNumberB == 0 ? "未绑定" : "枪" + action.GunNumberB),
                 StayTimeMs = roi == null ? 0 : roi.MinStayMs,
                 RoiRectangleText = roi == null || !roi.IsConfigured
                     ? "-"
@@ -879,7 +1034,7 @@ namespace SOPMistakeProofing.Forms
 
         private bool IsEditorEmpty()
         {
-            return !_editingRoi.IsConfigured;
+            return !_editingRoi.IsConfigured && GetSelectedAction() == null;
         }
 
         private string GetNextHoleId()
@@ -1042,6 +1197,7 @@ namespace SOPMistakeProofing.Forms
             }
 
             _selectedCameraId = targetCameraId;
+            RefreshGunSelectors(true);
             _definingReferenceCorners = false;
             _sharedReferenceImagePath = GetCameraReferenceImagePath(targetCameraId);
             LoadReferenceImage(_sharedReferenceImagePath, false);
@@ -1067,7 +1223,7 @@ namespace SOPMistakeProofing.Forms
                 return;
             }
 
-            var targetLaneId = cmbLane.SelectedIndex == 1 ? 2 : 1;
+            var targetLaneId = cmbLane.SelectedIndex >= 0 && cmbLane.SelectedIndex <= 2 ? cmbLane.SelectedIndex + 1 : 1;
             if (targetLaneId == _selectedLaneId)
             {
                 return;
@@ -1077,7 +1233,7 @@ namespace SOPMistakeProofing.Forms
             _switchingViewFilter = true;
             try
             {
-                cmbLane.SelectedIndex = previousLaneId == 2 ? 1 : 0;
+                cmbLane.SelectedIndex = previousLaneId - 1;
             }
             finally
             {
@@ -1093,7 +1249,7 @@ namespace SOPMistakeProofing.Forms
             _switchingViewFilter = true;
             try
             {
-                cmbLane.SelectedIndex = targetLaneId == 2 ? 1 : 0;
+                cmbLane.SelectedIndex = targetLaneId - 1;
             }
             finally
             {

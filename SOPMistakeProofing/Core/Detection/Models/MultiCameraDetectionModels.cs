@@ -143,6 +143,9 @@ namespace SOPMistakeProofing.Core.Detection.Models
     {
         public bool Accepted { get; set; }
 
+        /// <summary>标识本件仅做视觉检测；为false时采用PLC拉铆起止及拉力联合判定。</summary>
+        public bool IsVisualOnly { get; set; }
+
         public string WorkpieceSlotId { get; set; }
 
         public DateTime StartTimestamp { get; set; }

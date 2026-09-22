@@ -11,6 +11,53 @@ namespace SOPMistakeProofing.Common.Services
     public static class ProjectConfigurationNormalizer
     {
         /// <summary>
+        /// 校验指定工位的可检测孔位均已互斥分配给有效物理枪；不修改旧项目的未绑定状态。
+        /// </summary>
+        public static string ValidateGunAssignments(ProjectParameters parameters, string workpieceSlotId)
+        {
+            var slot = parameters?.WorkpieceSlots?.FirstOrDefault(item => item != null
+                && string.Equals(item.SlotId, workpieceSlotId, StringComparison.OrdinalIgnoreCase));
+            if (slot == null || !slot.Enabled)
+            {
+                return "工位" + workpieceSlotId + "不存在或未启用。";
+            }
+            if (slot.GunCount < 2 || slot.GunCount > 3)
+            {
+                return "工位" + workpieceSlotId + "的拉铆枪数量必须为2或3。";
+            }
+
+            var cameraIds = new HashSet<string>((parameters.Cameras ?? new List<CameraSlotDefinition>())
+                .Where(camera => camera != null && camera.Enabled
+                    && string.Equals(camera.WorkpieceSlotId, workpieceSlotId, StringComparison.OrdinalIgnoreCase))
+                .Select(camera => camera.CameraId), StringComparer.OrdinalIgnoreCase);
+            var actions = (parameters.SopActions ?? new List<SopActionItem>())
+                .Where(action => action != null && action.Enabled
+                    && (action.CameraObservations ?? new List<CameraObservationDefinition>()).Any(observation =>
+                        observation != null && observation.Enabled && cameraIds.Contains(observation.CameraId)
+                        && observation.Roi != null && observation.Roi.IsConfigured)).ToList();
+            if (actions.Count == 0)
+            {
+                return "工位" + workpieceSlotId + "没有已启用且配置ROI的孔位。";
+            }
+
+            var holeIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var action in actions)
+            {
+                if (string.IsNullOrWhiteSpace(action.HoleId) || !holeIds.Add(action.HoleId.Trim()))
+                {
+                    return "工位" + workpieceSlotId + "存在空白或重复孔位编号，不能保证枪的孔位归属互斥。";
+                }
+                var gunNumber = action.GetGunNumber(workpieceSlotId);
+                if (gunNumber < 1 || gunNumber > slot.GunCount)
+                {
+                    return string.Format("工位{0}孔位{1}未分配有效拉铆枪，请在SOP中选择枪1至枪{2}。",
+                        workpieceSlotId, action.HoleId, slot.GunCount);
+                }
+            }
+            return string.Empty;
+        }
+
+        /// <summary>
         /// 补齐相机、工件位和多视角ROI，同时保留旧字段供已有窗口继续读取。
         /// </summary>
         public static void Normalize(ProjectParameters parameters)
@@ -212,7 +259,7 @@ namespace SOPMistakeProofing.Common.Services
         }
 
         /// <summary>
-        /// 将旧项目步骤归入通路1，并补齐两条通路各自连续的执行顺序。
+        /// 将旧项目步骤归入通路1，并补齐三条通路各自连续的执行顺序。
         /// </summary>
         private static void NormalizeSopLanes(IEnumerable<SopActionItem> actions)
         {
@@ -221,7 +268,7 @@ namespace SOPMistakeProofing.Common.Services
                          .Where(item => item != null)
                          .OrderBy(item => item.StepNo))
             {
-                action.LaneId = action.LaneId == 2 ? 2 : 1;
+                action.LaneId = action.LaneId >= 1 && action.LaneId <= 3 ? action.LaneId : 1;
                 int currentOrder;
                 laneOrders.TryGetValue(action.LaneId, out currentOrder);
                 action.LaneOrder = currentOrder + 1;

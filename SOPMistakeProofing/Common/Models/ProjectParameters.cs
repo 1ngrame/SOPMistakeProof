@@ -223,6 +223,10 @@ namespace SOPMistakeProofing.Common.Models
         [Category("工具信号"), DisplayName("拉铆枪编号")]
         public string ToolId { get; set; }
 
+        [Category("工具信号"), DisplayName("拉铆枪数量")]
+        [Description("当前工位使用的物理枪数量，只允许2或3把；枪号与顺序通路独立，同一工位每孔只能归属一把枪。")]
+        public int GunCount { get; set; } = 2;
+
         [Category("相机绑定"), DisplayName("相机编号")]
         public List<string> CameraIds { get; set; }
 
@@ -244,6 +248,7 @@ namespace SOPMistakeProofing.Common.Models
                 SlotId = SlotId,
                 DisplayName = DisplayName,
                 ToolId = ToolId,
+                GunCount = GunCount,
                 CameraIds = CameraIds == null ? new List<string>() : new List<string>(CameraIds),
                 PositioningMode = PositioningMode,
                 StopWhenAnyCameraOffline = StopWhenAnyCameraOffline
@@ -486,8 +491,13 @@ namespace SOPMistakeProofing.Common.Models
         public bool RequireSopSequenceCheck { get; set; }
 
         [Category("SOP判定")]
+        [DisplayName("漏孔立即返回NG")]
+        [Description("默认关闭：发现漏孔或顺序错误后继续检测，收到PLC工件结束信号再返回整件结果。开启：确认顺序漏孔后立即返回NG并停止本件后续拉铆判定，等待下一工件开始。保存后下一工件生效，A/B共用此策略；不改变原有顺序判定规则。仅在启用SOP顺序检查时有效。")]
+        public bool ImmediateMissingHoleNgEnabled { get; set; } = false;
+
+        [Category("SOP判定")]
         [DisplayName("启用近孔组合模式")]
-        [Description("开启后，同一通路内顺序相邻且中心距小于设定值的孔位按独立停留次数依次完成；该模式不再区分组合内每次动作的精确物理孔位。")]
+        [Description("开启后，在线检测将同一工位、同一把枪、同一通路内顺序相邻且中心距不大于设定值的孔位组成近孔组；命中组内任一孔ROI时优先绑定组内当前期望孔，每次独立PLC拉铆须起止及拉力OK才完成一孔，NG不推进。组区域为成员ROI并集，不扩展间隙；不能区分组内真实漏拉、重复拉铆及错序。下一工件生效；离线仍按独立停留分配。")]
         public bool NearHoleGroupModeEnabled { get; set; }
 
         [Category("SOP判定")]
@@ -513,6 +523,12 @@ namespace SOPMistakeProofing.Common.Models
         public string SaveVideoPath { get; set; }
 
         [Category("图像保存")]
+        [DisplayName("录像时保存AIDT回放数据")]
+        [Description("工件周期录像始终保存配套JSONL。此开关仅控制周期外手动录像，默认关闭；开启后随下一次手动录像保存AIDT原始结果，写入异常不阻塞检测。")]
+        [DefaultValue(false)]
+        public bool SaveAidtReplayDataEnabled { get; set; }
+
+        [Category("图像保存")]
         [DisplayName("保存时效(天)")]
         [Description("检测图像保留天数。")]
         public int SaveImageRetentionDays { get; set; }
@@ -524,6 +540,7 @@ namespace SOPMistakeProofing.Common.Models
                 SaveImageEnabled = SaveImageEnabled,
                 SaveImagePath = SaveImagePath,
                 SaveVideoPath = SaveVideoPath,
+                SaveAidtReplayDataEnabled = SaveAidtReplayDataEnabled,
                 SaveImageRetentionDays = SaveImageRetentionDays,
                 AidtRuntimePackageDirectory = AidtRuntimePackageDirectory,
                 DetectionSampleIntervalMilliseconds = DetectionSampleIntervalMilliseconds,
@@ -541,6 +558,7 @@ namespace SOPMistakeProofing.Common.Models
                 GunDetectionMinimumConfidence = GunDetectionMinimumConfidence,
                 GunKeypointMinimumConfidence = GunKeypointMinimumConfidence,
                 RequireSopSequenceCheck = RequireSopSequenceCheck,
+                ImmediateMissingHoleNgEnabled = ImmediateMissingHoleNgEnabled,
                 NearHoleGroupModeEnabled = NearHoleGroupModeEnabled,
                 NearHoleGroupMaximumCenterDistancePixels = NearHoleGroupMaximumCenterDistancePixels
             };
@@ -692,6 +710,22 @@ namespace SOPMistakeProofing.Common.Models
         /// </summary>
         public int LaneOrder { get; set; }
 
+        /// <summary>工位A的物理枪号；0表示尚未分配，不能用于正式拉铆判定。</summary>
+        public int GunNumberA { get; set; }
+
+        /// <summary>工位B的物理枪号，与工位A独立分配；0表示尚未分配。</summary>
+        public int GunNumberB { get; set; }
+
+        /// <summary>读取指定工位的物理枪号，未知工位返回未绑定，避免误用另一工位的枪。</summary>
+        public int GetGunNumber(string workpieceSlotId)
+        {
+            if (string.Equals(workpieceSlotId, "A", StringComparison.OrdinalIgnoreCase))
+            {
+                return GunNumberA;
+            }
+            return string.Equals(workpieceSlotId, "B", StringComparison.OrdinalIgnoreCase) ? GunNumberB : 0;
+        }
+
         /// <summary>
         /// 动作名称。
         /// </summary>
@@ -786,6 +820,8 @@ namespace SOPMistakeProofing.Common.Models
                 StepNo = StepNo,
                 LaneId = LaneId,
                 LaneOrder = LaneOrder,
+                GunNumberA = GunNumberA,
+                GunNumberB = GunNumberB,
                 ActionName = ActionName,
                 ActionType = ActionType,
                 Device = Device,

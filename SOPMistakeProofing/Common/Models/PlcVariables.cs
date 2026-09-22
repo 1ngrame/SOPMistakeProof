@@ -1,4 +1,4 @@
-using System.ComponentModel;
+﻿using System.ComponentModel;
 
 namespace SOPMistakeProofing.Common.Models
 {
@@ -40,9 +40,9 @@ namespace SOPMistakeProofing.Common.Models
         [Category("轮询参数"), DisplayName("有效电平")]
         public bool ActiveValue { get; set; } = true;
 
-        /// <summary>PLC 下发车型编码的起始地址。</summary>
-        [Category("公共输入变量"), DisplayName("车型型号地址")]
-        [Description("Siemens String车型，最多35字节正文，加2字节长度头；例如DB500.0，对应TIA地址DB500.DBB0。")]
+        /// <summary>PLC 下发工件SN的起始地址；保留旧属性名以兼容已有项目配置。</summary>
+        [Category("公共输入变量"), DisplayName("工件SN地址")]
+        [Description("Siemens String工件SN，最多35字节正文，加2字节长度头；例如DB500.0，对应TIA地址DB500.DBB0。")]
         public string CarModelAddress { get; set; } = "DB500.0";
 
         /// <summary>PLC 下发当前车型铆钉总数的地址。</summary>

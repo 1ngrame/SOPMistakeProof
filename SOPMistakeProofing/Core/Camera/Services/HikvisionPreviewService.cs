@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
@@ -10,6 +11,7 @@ using System.Threading;
 using SOPMistakeProofing.Common.Models;
 using SOPMistakeProofing.Core.Camera.Models;
 using SOPMistakeProofing.Core.Detection.Models;
+using SOPMistakeProofing.Core.Replay;
 
 namespace SOPMistakeProofing.Core.Camera.Services
 {
@@ -44,7 +46,13 @@ namespace SOPMistakeProofing.Core.Camera.Services
         private int _channel;
         private HikCameraParameterInfo _connectedConfiguration;
         private string _recordingFilePath = string.Empty;
+        private string _streamSessionId = string.Empty;
+        private ReplayCaptureSession _replayCapture;
+        private long _latestStreamTimestampMs;
+        private long _latestStreamFrameNumber;
+        private long _latestFrameClockTicks;
         private byte[] _latestDecodedFrame;
+        private DateTime _latestFrameCapturedAtUtc;
         private long _lastSampleTicks;
         private IntPtr _playWindowHandle;
         private IntPtr _renderWindowHandle;
@@ -128,6 +136,7 @@ namespace SOPMistakeProofing.Core.Camera.Services
             lock (_latestFrameSync)
             {
                 _latestDecodedFrame = null;
+                _latestFrameCapturedAtUtc = DateTime.MinValue;
                 LastFrameWidth = 0;
                 LastFrameHeight = 0;
             }
@@ -225,6 +234,31 @@ namespace SOPMistakeProofing.Core.Camera.Services
         }
 
         /// <summary>
+        /// 复制最新解码帧和同帧接收时间；允许断流后读取有效缓存，返回位图由调用方释放。
+        /// </summary>
+        public Bitmap CaptureLatestFrameBitmap(out DateTime capturedAtUtc)
+        {
+            ThrowIfDisposed();
+            byte[] frameData;
+            int width;
+            int height;
+            lock (_latestFrameSync)
+            {
+                if (_latestDecodedFrame == null || LastFrameWidth <= 0 || LastFrameHeight <= 0)
+                {
+                    throw new InvalidOperationException("尚未收到可保存工件结束效果图的解码画面。");
+                }
+
+                frameData = (byte[])_latestDecodedFrame.Clone();
+                width = LastFrameWidth;
+                height = LastFrameHeight;
+                capturedAtUtc = _latestFrameCapturedAtUtc;
+            }
+
+            return ConvertYv12ToBitmap(frameData, width, height);
+        }
+
+        /// <summary>
         /// 抓取 PlayCtrl 最新解码画面并保存为 BMP 文件，兼容码流回调预览模式。
         /// </summary>
         public string CaptureSnapshot(string filePath)
@@ -261,6 +295,13 @@ namespace SOPMistakeProofing.Core.Camera.Services
         /// </summary>
         public void StartRecording(string filePath)
         {
+            StartRecording(filePath, false);
+        }
+
+        /// <summary>保存原始码流，并按显式开关为此次录像创建独立后台AIDT记录。</summary>
+        public void StartRecording(string filePath, bool saveAidtReplayData,
+            string replaySessionId = null, string cameraId = null, Action<string> replayWarning = null)
+        {
             ThrowIfDisposed();
             EnsurePreviewIsRunning();
             if (IsRecording)
@@ -269,6 +310,8 @@ namespace SOPMistakeProofing.Core.Camera.Services
             }
 
             EnsureOutputDirectory(filePath);
+            var recordingStartedUtc = DateTime.UtcNow;
+            var recordingStartedClock = Stopwatch.GetTimestamp();
             HikvisionNetSdkNative.NET_DVR_MakeKeyFrame(_userId, _channel);
             if (!HikvisionNetSdkNative.NET_DVR_SaveRealData_V30(_realHandle, Stream3Gpp, filePath))
             {
@@ -276,6 +319,45 @@ namespace SOPMistakeProofing.Core.Camera.Services
             }
 
             _recordingFilePath = filePath;
+            if (saveAidtReplayData)
+            {
+                try
+                {
+                    long? anchorTimestamp, anchorFrameNumber, anchorClockTicks;
+                    lock (_latestFrameSync)
+                    {
+                        // 同一把锁复制三项锚，避免起录与解码并发时混入不同帧。
+                        anchorTimestamp = _latestFrameClockTicks == 0 ? null : _latestStreamTimestampMs;
+                        anchorFrameNumber = _latestFrameClockTicks == 0 ? null : _latestStreamFrameNumber;
+                        anchorClockTicks = _latestFrameClockTicks == 0 ? null : _latestFrameClockTicks;
+                    }
+                    // 起录调用时间只作为估算锚；不冒充文件第一帧时间。
+                    _replayCapture = new ReplayCaptureSession(filePath, new ReplayRecordingHeader
+                    {
+                        SessionId = replaySessionId ?? Guid.NewGuid().ToString("N"),
+                        CameraId = cameraId ?? string.Empty,
+                        VideoFileName = Path.GetFileName(filePath),
+                        ClockSessionId = ReplayCaptureSession.ClockSessionId,
+                        ClockFrequency = Stopwatch.Frequency,
+                        StartedClockTicks = recordingStartedClock,
+                        StartedUtc = recordingStartedUtc,
+                        StreamSessionId = _streamSessionId,
+                        AnchorStreamTimestampMs = anchorTimestamp,
+                        AnchorFrameNumber = anchorFrameNumber,
+                        AnchorClockTicks = anchorClockTicks
+                    }, replayWarning);
+                }
+                catch (Exception exception)
+                {
+                    // 记录初始化失败不得改变已成功启动的原始录像。
+                    Trace.TraceWarning("AIDT回放记录初始化失败：" + exception.Message);
+                    _ = System.Threading.Tasks.Task.Run(() =>
+                    {
+                        try { replayWarning?.Invoke("AIDT回放记录初始化失败：" + exception.Message); }
+                        catch { /* 告警不得影响相机录像。 */ }
+                    });
+                }
+            }
         }
 
         /// <summary>
@@ -400,6 +482,13 @@ namespace SOPMistakeProofing.Core.Camera.Services
                 }
 
                 _playPort = port;
+                _streamSessionId = Guid.NewGuid().ToString("N");
+                lock (_latestFrameSync)
+                {
+                    _latestFrameClockTicks = 0;
+                    _latestStreamTimestampMs = 0;
+                    _latestStreamFrameNumber = 0;
+                }
                 try
                 {
                     EnsurePlayerCall(
@@ -478,7 +567,9 @@ namespace SOPMistakeProofing.Core.Camera.Services
                 return;
             }
 
-            var nowTicks = DateTime.UtcNow.Ticks;
+            var frameClockTicks = Stopwatch.GetTimestamp();
+            var frameUtc = DateTime.UtcNow;
+            var nowTicks = frameUtc.Ticks;
             var previousTicks = Interlocked.Read(ref _lastSampleTicks);
             if (nowTicks - previousTicks < SampleIntervalTicks
                 || Interlocked.CompareExchange(ref _lastSampleTicks, nowTicks, previousTicks) != previousTicks)
@@ -491,6 +582,10 @@ namespace SOPMistakeProofing.Core.Camera.Services
             lock (_latestFrameSync)
             {
                 _latestDecodedFrame = frameData;
+                _latestFrameCapturedAtUtc = frameUtc;
+                _latestStreamTimestampMs = frameInfo.Timestamp;
+                _latestStreamFrameNumber = frameInfo.FrameNumber;
+                _latestFrameClockTicks = frameClockTicks;
                 LastFrameWidth = frameInfo.Width;
                 LastFrameHeight = frameInfo.Height;
             }
@@ -503,7 +598,10 @@ namespace SOPMistakeProofing.Core.Camera.Services
                         frameData,
                         frameInfo.Width,
                         frameInfo.Height,
-                        DateTime.UtcNow));
+                        DateTime.UtcNow, frameInfo.Timestamp, frameInfo.FrameNumber, frameClockTicks, _streamSessionId)
+                    {
+                        ReplayCapture = Volatile.Read(ref _replayCapture)
+                    });
             }
         }
 
@@ -714,7 +812,12 @@ namespace SOPMistakeProofing.Core.Camera.Services
 
             var filePath = _recordingFilePath;
             _recordingFilePath = string.Empty;
+            var replayCapture = Interlocked.Exchange(ref _replayCapture, null);
             var succeeded = _realHandle >= 0 && HikvisionNetSdkNative.NET_DVR_StopSaveRealData(_realHandle);
+            if (replayCapture != null)
+            {
+                ReplayFileCoordinator.TrackClose(filePath, replayCapture.StopAsync(succeeded), replayCapture.Warning);
+            }
             if (!succeeded && throwOnFailure)
             {
                 throw CreateSdkException("停止并封装录像失败");

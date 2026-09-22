@@ -1,4 +1,4 @@
-namespace SOPMistakeProofing.Forms
+﻿namespace SOPMistakeProofing.Forms
 {
     partial class FrmActionEdit
     {
@@ -54,6 +54,11 @@ namespace SOPMistakeProofing.Forms
         private System.Windows.Forms.ComboBox cmbRoiCamera;
         private System.Windows.Forms.Label lblLane;
         private System.Windows.Forms.ComboBox cmbLane;
+        private System.Windows.Forms.Label lblGunNumber;
+        private System.Windows.Forms.ComboBox cmbGunNumber;
+        private System.Windows.Forms.ComboBox cmbGunFilter;
+        private System.Windows.Forms.Button btnAssignVisibleGun;
+        private System.Windows.Forms.DataGridViewTextBoxColumn colGunAssignment;
         private System.Windows.Forms.Label lblHoleName;
         private System.Windows.Forms.TextBox txtHoleName;
         private System.Windows.Forms.Label lblAngleMin;
@@ -110,6 +115,11 @@ namespace SOPMistakeProofing.Forms
             cmbRoiCamera = new System.Windows.Forms.ComboBox();
             lblLane = new System.Windows.Forms.Label();
             cmbLane = new System.Windows.Forms.ComboBox();
+            lblGunNumber = new System.Windows.Forms.Label();
+            cmbGunNumber = new System.Windows.Forms.ComboBox();
+            cmbGunFilter = new System.Windows.Forms.ComboBox();
+            btnAssignVisibleGun = new System.Windows.Forms.Button();
+            colGunAssignment = new System.Windows.Forms.DataGridViewTextBoxColumn();
             lblHoleName = new System.Windows.Forms.Label();
             txtHoleName = new System.Windows.Forms.TextBox();
             lblAngleMin = new System.Windows.Forms.Label();
@@ -298,7 +308,7 @@ namespace SOPMistakeProofing.Forms
             dataGridViewCellStyle1.ForeColor = System.Drawing.Color.FromArgb(225, 235, 242);
             dgvActions.ColumnHeadersDefaultCellStyle = dataGridViewCellStyle1;
             dgvActions.ColumnHeadersHeightSizeMode = System.Windows.Forms.DataGridViewColumnHeadersHeightSizeMode.AutoSize;
-            dgvActions.Columns.AddRange(new System.Windows.Forms.DataGridViewColumn[] { colStepNo, colLaneId, colLaneOrder, colActionName, colActionType, colDevice, colTriggerCondition, colEnabled, colRoiStatus });
+            dgvActions.Columns.AddRange(new System.Windows.Forms.DataGridViewColumn[] { colStepNo, colLaneId, colLaneOrder, colActionName, colGunAssignment, colActionType, colDevice, colTriggerCondition, colEnabled, colRoiStatus });
             dataGridViewCellStyle2.Alignment = System.Windows.Forms.DataGridViewContentAlignment.MiddleLeft;
             dataGridViewCellStyle2.BackColor = System.Drawing.Color.FromArgb(18, 32, 43);
             dataGridViewCellStyle2.Font = new System.Drawing.Font("Microsoft YaHei UI", 9F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, 134);
@@ -399,9 +409,9 @@ namespace SOPMistakeProofing.Forms
             picRoiImage.BorderStyle = System.Windows.Forms.BorderStyle.FixedSingle;
             picRoiImage.Cursor = System.Windows.Forms.Cursors.Cross;
             picRoiImage.Dock = System.Windows.Forms.DockStyle.Fill;
-            picRoiImage.Location = new System.Drawing.Point(0, 160);
+            picRoiImage.Location = new System.Drawing.Point(0, 200);
             picRoiImage.Name = "picRoiImage";
-            picRoiImage.Size = new System.Drawing.Size(584, 473);
+            picRoiImage.Size = new System.Drawing.Size(584, 433);
             picRoiImage.TabIndex = 1;
             picRoiImage.TabStop = false;
             picRoiImage.Paint += PicRoiImage_Paint;
@@ -430,6 +440,10 @@ namespace SOPMistakeProofing.Forms
             roiToolbar.Controls.Add(cmbRoiCamera);
             roiToolbar.Controls.Add(lblLane);
             roiToolbar.Controls.Add(cmbLane);
+            roiToolbar.Controls.Add(lblGunNumber);
+            roiToolbar.Controls.Add(cmbGunNumber);
+            roiToolbar.Controls.Add(cmbGunFilter);
+            roiToolbar.Controls.Add(btnAssignVisibleGun);
             roiToolbar.Controls.Add(lblHoleName);
             roiToolbar.Controls.Add(txtHoleName);
             roiToolbar.Controls.Add(lblAngleMin);
@@ -444,7 +458,7 @@ namespace SOPMistakeProofing.Forms
             roiToolbar.Location = new System.Drawing.Point(0, 0);
             roiToolbar.Name = "roiToolbar";
             roiToolbar.Padding = new System.Windows.Forms.Padding(3);
-            roiToolbar.Size = new System.Drawing.Size(584, 160);
+            roiToolbar.Size = new System.Drawing.Size(584, 200);
             roiToolbar.TabIndex = 0;
             // 
             // btnLoadRoiImage
@@ -532,13 +546,64 @@ namespace SOPMistakeProofing.Forms
             cmbLane.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
             cmbLane.ForeColor = System.Drawing.Color.FromArgb(225, 235, 242);
             cmbLane.FormattingEnabled = true;
-            cmbLane.Items.AddRange(new object[] { "通路1", "通路2" });
+            cmbLane.Items.AddRange(new object[] { "通路1", "通路2", "通路3" });
             cmbLane.Location = new System.Drawing.Point(420, 8);
             cmbLane.Margin = new System.Windows.Forms.Padding(3, 5, 3, 3);
             cmbLane.Name = "cmbLane";
             cmbLane.Size = new System.Drawing.Size(82, 25);
             cmbLane.TabIndex = 5;
             cmbLane.SelectedIndexChanged += CmbLane_SelectedIndexChanged;
+            //
+            // lblGunNumber
+            //
+            lblGunNumber.AutoSize = true;
+            lblGunNumber.Margin = new System.Windows.Forms.Padding(3, 8, 3, 0);
+            lblGunNumber.Name = "lblGunNumber";
+            lblGunNumber.Text = "工位A所属枪";
+            //
+            // cmbGunNumber
+            //
+            cmbGunNumber.BackColor = System.Drawing.Color.FromArgb(12, 24, 33);
+            cmbGunNumber.ForeColor = System.Drawing.Color.FromArgb(225, 235, 242);
+            cmbGunNumber.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
+            cmbGunNumber.Items.AddRange(new object[] { "未绑定", "枪1", "枪2" });
+            cmbGunNumber.Margin = new System.Windows.Forms.Padding(3, 5, 3, 3);
+            cmbGunNumber.Name = "cmbGunNumber";
+            cmbGunNumber.Size = new System.Drawing.Size(76, 25);
+            cmbGunNumber.TabIndex = 6;
+            //
+            // cmbGunFilter
+            //
+            cmbGunFilter.BackColor = System.Drawing.Color.FromArgb(12, 24, 33);
+            cmbGunFilter.ForeColor = System.Drawing.Color.FromArgb(225, 235, 242);
+            cmbGunFilter.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
+            cmbGunFilter.Items.AddRange(new object[] { "全部枪孔位", "未绑定孔位", "只看枪1", "只看枪2" });
+            cmbGunFilter.Margin = new System.Windows.Forms.Padding(3, 5, 3, 3);
+            cmbGunFilter.Name = "cmbGunFilter";
+            cmbGunFilter.Size = new System.Drawing.Size(104, 25);
+            cmbGunFilter.TabIndex = 7;
+            cmbGunFilter.SelectedIndexChanged += CmbGunFilter_SelectedIndexChanged;
+            //
+            // btnAssignVisibleGun
+            //
+            btnAssignVisibleGun.BackColor = System.Drawing.Color.FromArgb(25, 47, 61);
+            btnAssignVisibleGun.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
+            btnAssignVisibleGun.Margin = new System.Windows.Forms.Padding(3);
+            btnAssignVisibleGun.Name = "btnAssignVisibleGun";
+            btnAssignVisibleGun.Size = new System.Drawing.Size(120, 30);
+            btnAssignVisibleGun.TabIndex = 8;
+            btnAssignVisibleGun.Text = "当前列表分配枪";
+            btnAssignVisibleGun.UseVisualStyleBackColor = false;
+            btnAssignVisibleGun.Click += BtnAssignVisibleGun_Click;
+            //
+            // colGunAssignment
+            //
+            colGunAssignment.DataPropertyName = "GunAssignment";
+            colGunAssignment.FillWeight = 145F;
+            colGunAssignment.HeaderText = "工位枪分工";
+            colGunAssignment.MinimumWidth = 100;
+            colGunAssignment.Name = "colGunAssignment";
+            colGunAssignment.ReadOnly = true;
             // 
             // lblHoleName
             // 

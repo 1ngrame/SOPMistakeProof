@@ -9,7 +9,7 @@ namespace SOPMistakeProofing.Core.Detection.Services
     public sealed class WorkpieceCycleEvaluationService
     {
         /// <summary>
-        /// 全部孔位已停留且顺序正常判OK；正常结束但未停留或顺序提前判NG；周期时间非法判Invalid。
+        /// 正常结束只判OK/NG：全部孔位合格且顺序正常为OK，漏孔、遮挡证据不足或错序为NG；非法周期时间保留Invalid。
         /// </summary>
         public WorkpieceCycleResult Evaluate(
             string workpieceSlotId,

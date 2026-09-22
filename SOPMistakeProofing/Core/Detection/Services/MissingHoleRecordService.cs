@@ -1,5 +1,7 @@
 using System;
 using System.IO;
+using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using SOPMistakeProofing.Core.Detection.Models;
 
@@ -12,6 +14,7 @@ namespace SOPMistakeProofing.Core.Detection.Services
     {
         private static readonly object FileSync = new object();
         private static readonly UTF8Encoding Utf8WithBom = new UTF8Encoding(true);
+        private const string CsvHeader = "项目,工件位,开始时间,结束时间,检测结果,总孔数,漏检数量,漏检孔位,录像文件名,录像完整路径";
 
         /// <summary>
         /// 按结束日期追加一条周期记录，并返回实际写入的漏检统计文件路径。
@@ -20,7 +23,8 @@ namespace SOPMistakeProofing.Core.Detection.Services
             string applicationDirectory,
             string projectName,
             WorkpieceCycleResult result,
-            int totalHoleCount)
+            int totalHoleCount,
+            IEnumerable<string> recordingPaths = null)
         {
             if (result == null || !result.Accepted)
             {
@@ -42,14 +46,25 @@ namespace SOPMistakeProofing.Core.Detection.Services
                 ? Array.Empty<string>()
                 : result.PendingHoleId.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
 
+            var videos = (recordingPaths ?? Array.Empty<string>())
+                .Where(path => !string.IsNullOrWhiteSpace(path))
+                .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+
             lock (FileSync)
             {
                 Directory.CreateDirectory(outputDirectory);
+                // 当日旧表保持原样，新格式另表追加，避免旧表头与新数据列数不一致。
+                if (File.Exists(outputPath) && new FileInfo(outputPath).Length > 0)
+                {
+                    using var reader = new StreamReader(outputPath, Encoding.UTF8);
+                    if (!string.Equals(reader.ReadLine(), CsvHeader, StringComparison.Ordinal))
+                        outputPath = Path.Combine(outputDirectory, "漏检孔位统计_含录像.csv");
+                }
                 var writeHeader = !File.Exists(outputPath) || new FileInfo(outputPath).Length == 0;
                 using var writer = new StreamWriter(outputPath, true, Utf8WithBom);
                 if (writeHeader)
                 {
-                    writer.WriteLine("项目,工件位,开始时间,结束时间,检测结果,总孔数,漏检数量,漏检孔位");
+                    writer.WriteLine(CsvHeader);
                 }
                 writer.WriteLine(string.Join(",", new[]
                 {
@@ -57,10 +72,12 @@ namespace SOPMistakeProofing.Core.Detection.Services
                     EscapeCsv(result.WorkpieceSlotId),
                     EscapeCsv(startTime.ToString("yyyy-MM-dd HH:mm:ss.fff")),
                     EscapeCsv(endTime.ToString("yyyy-MM-dd HH:mm:ss.fff")),
-                    EscapeCsv(result.Status.ToString().ToUpperInvariant()),
+                    EscapeCsv((result.IsVisualOnly ? "VISUAL_" : string.Empty) + result.Status.ToString().ToUpperInvariant()),
                     Math.Max(0, totalHoleCount).ToString(),
                     missingHoleIds.Length.ToString(),
-                    EscapeCsv(string.Join("|", missingHoleIds))
+                    EscapeCsv(string.Join("|", missingHoleIds)),
+                    EscapeCsv(videos.Length == 0 ? "无录像记录" : string.Join("|", videos.Select(Path.GetFileName))),
+                    EscapeCsv(string.Join("|", videos))
                 }));
             }
 

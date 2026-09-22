@@ -132,8 +132,31 @@ namespace SOPMistakeProofing.Core.Detection.Services
                 throw new ArgumentNullException(nameof(frame));
             }
 
-            var bgr = ConvertYv12ToBgr(frame);
-            return DetectBgr(bgr, frame.Width, frame.Height, frame.Width * 3, requestPrepared);
+            var capture = frame.ReplayCapture?.BeginRequest(frame);
+            var hasDetectionArray = false;
+            try
+            {
+                var bgr = ConvertYv12ToBgr(frame);
+                // 关闭保存时走原调用路径，不分配记录DTO或序列化结果。
+                var detections = capture == null
+                    ? DetectBgr(bgr, frame.Width, frame.Height, frame.Width * 3, requestPrepared)
+                    : DetectBgr(bgr, frame.Width, frame.Height, frame.Width * 3,
+                        requestId =>
+                        {
+                            capture.RequestId = requestId;
+                            requestPrepared?.Invoke(requestId);
+                        }, raw => capture.RawResponse = raw ?? string.Empty,
+                        hasArray => hasDetectionArray = hasArray);
+                // 通用回执缺少detections时只能表示未取得结果，不能伪装成成功零目标。
+                capture?.Complete(hasDetectionArray ? "ok" : "error",
+                    hasDetectionArray ? null : "AIDT响应缺少detections数组，未取得完整检测结果。");
+                return detections;
+            }
+            catch (Exception exception)
+            {
+                capture?.Complete("error", exception.Message);
+                throw;
+            }
         }
 
         /// <summary>把24位BGR位图发送到AIDT，供单张图片离线诊断复用同一请求与结果解析链路。</summary>
@@ -162,7 +185,9 @@ namespace SOPMistakeProofing.Core.Detection.Services
             int width,
             int height,
             int stride,
-            Action<string> requestPrepared)
+            Action<string> requestPrepared,
+            Action<string> responseReceived = null,
+            Action<bool> detectionArrayValidated = null)
         {
             if (width <= 0 || height <= 0 || stride < width * 3 || bgr == null || bgr.Length < stride * height)
             {
@@ -177,12 +202,15 @@ namespace SOPMistakeProofing.Core.Detection.Services
             lock (_syncRoot)
             {
                 json = _imageClient.SendBgr(bgr, width, height, stride, requestId);
+                responseReceived?.Invoke(json);
                 json = ReadFullRuntimeResult(requestId, resultCursor, json);
+                // 在应用层解析/过滤之前截取本次原始响应，解析失败同样可追溯。
+                responseReceived?.Invoke(json);
                 LastRequestId = requestId;
                 LastRawResponse = json ?? string.Empty;
             }
 
-            return ParseDetections(json, width, height, requestId);
+            return ParseDetections(json, width, height, requestId, detectionArrayValidated);
         }
 
         /// <summary>
@@ -363,7 +391,8 @@ namespace SOPMistakeProofing.Core.Detection.Services
             string json,
             int imageWidth,
             int imageHeight,
-            string expectedRequestId)
+            string expectedRequestId,
+            Action<bool> detectionArrayValidated = null)
         {
             using (var document = JsonDocument.Parse(json))
             {
@@ -386,8 +415,10 @@ namespace SOPMistakeProofing.Core.Detection.Services
                 if (!root.TryGetProperty("detections", out detections)
                     || detections.ValueKind != JsonValueKind.Array)
                 {
+                    detectionArrayValidated?.Invoke(false);
                     return Array.Empty<YoloDetectionBox>();
                 }
+                detectionArrayValidated?.Invoke(true);
 
                 var results = new List<YoloDetectionBox>();
                 var classId = 0;

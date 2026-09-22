@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 
 namespace SOPMistakeProofing.Core.Detection.Models
 {
@@ -11,6 +11,22 @@ namespace SOPMistakeProofing.Core.Detection.Models
         public string HoleId { get; set; }
 
         public int StepNo { get; set; }
+
+        /// <summary>真实PLC事件的物理枪号；视觉调试事件保持0。</summary>
+        public int GunNumber { get; set; }
+
+        /// <summary>启动时读取的PLC计数，仅用于诊断，不作为动作关联键。</summary>
+        public ushort PlcRivetIndex { get; set; }
+
+        /// <summary>工件内由软件分配的唯一动作编号，用于关联晚到视觉和已缓存拉力结果。</summary>
+        public long ActionId { get; set; }
+
+        /// <summary>收到结束信号后读取的拉力结果，1为OK、2为NG、0为未确认。</summary>
+        public ushort PlcResultCode { get; set; }
+
+        /// <summary>线上正式完成必须有合法枪号、真实起止时序及本次拉力OK。</summary>
+        public bool HasPlcRivetingConfirmation => GunNumber >= 1 && GunNumber <= 3
+            && HasGunStartStopSignal && GunStopTime >= GunStartTime && PlcResultCode == 1;
 
         public DateTime StartTime { get; set; }
 

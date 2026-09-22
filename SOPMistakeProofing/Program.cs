@@ -197,57 +197,128 @@ namespace SOPMistakeProofing
             }
         }
 
-        /// <summary>验证A/B独立日志页、清屏隔离、启动日志保留、旧排队消息过滤和完整文件日志。</summary>
-        private static void VerifyCycleLogIsolation()
+        /// <summary>验证三通路配置持久化、交叉推进、通路内跳序、末通路漏孔及界面统计。</summary>
+        private static void VerifyThreeLaneSequence()
         {
+            var parameters = new ProjectParameters();
+            parameters.SopActions = Enumerable.Range(1, 6).Select(index => new SopActionItem
+            {
+                StepNo = index, LaneId = (index - 1) % 3 + 1, LaneOrder = (index - 1) / 3 + 1,
+                Enabled = true, ActionName = "H" + index.ToString("00"),
+                GunNumberA = (index - 1) % 3 + 1, GunNumberB = (index - 1) % 3 + 1,
+                Roi = new SOPMistakeProofing.Common.Models.HoleRoiDefinition
+                { HoleId = "H" + index.ToString("00"), X = index * 50, Y = 20, Width = 20, Height = 20 }
+            }).ToList();
+            ProjectConfigurationNormalizer.Normalize(parameters);
+            var restored = Newtonsoft.Json.JsonConvert.DeserializeObject<ProjectParameters>(
+                Newtonsoft.Json.JsonConvert.SerializeObject(parameters.Clone()));
+            ProjectConfigurationNormalizer.Normalize(restored);
+            if (!restored.SopActions.Select(action => action.LaneId).SequenceEqual(new[] { 1, 2, 3, 1, 2, 3 })
+                || !restored.SopActions.Select(action => action.LaneOrder).SequenceEqual(new[] { 1, 1, 1, 2, 2, 2 }))
+                throw new InvalidOperationException("三通路配置保存加载后被归并或顺序错乱。");
+            var machine = new SopSequenceStateMachine(restored.SopActions);
+            var thirdFirst = restored.SopActions[2].HoleId;
+            var thirdLast = restored.SopActions[5].HoleId;
+            if (machine.CurrentSteps.Count != 3 || !machine.GetSkippedHoleIds(thirdLast).SequenceEqual(new[] { thirdFirst }))
+                throw new InvalidOperationException("通路3跳序校验没有独立于通路1/2。");
+            var premature = machine.ProcessAction(new RivetingActionEvent { HoleId = thirdLast, IsValid = true });
+            if (premature.ActionAccepted || !premature.IsTentative)
+                throw new InvalidOperationException("通路3内跳序未被拒绝。");
+            machine.Reset();
+            foreach (var index in new[] { 2, 1, 0, 4, 3 })
+            {
+                var hole = restored.SopActions[index].HoleId;
+                if (machine.GetSkippedHoleIds(hole).Count != 0
+                    || !machine.ProcessAction(new RivetingActionEvent { HoleId = hole, IsValid = true }).ActionAccepted)
+                    throw new InvalidOperationException("三通路交叉执行被误判为顺序错误。");
+            }
+            var evaluation = new WorkpieceCycleEvaluationService();
+            if (machine.IsCompleted || !machine.GetMissingHoleIds().SequenceEqual(new[] { thirdLast })
+                || evaluation.Evaluate("A", DateTime.UnixEpoch, DateTime.UnixEpoch.AddSeconds(1), machine.IsCompleted,
+                    true, true, thirdLast).Status != WorkpieceCycleStatus.Ng)
+                throw new InvalidOperationException("通路3未完成时整件被提前判为OK。");
+            machine.ProcessAction(new RivetingActionEvent { HoleId = thirdLast, IsValid = true });
+            if (!machine.IsCompleted || evaluation.Evaluate("A", DateTime.UnixEpoch, DateTime.UnixEpoch.AddSeconds(1),
+                    machine.IsCompleted, true, true, string.Empty).Status != WorkpieceCycleStatus.Ok)
+                throw new InvalidOperationException("三通路完成后整件未判OK。");
+            machine.Reset();
+            if (machine.CurrentSteps.Count != 3 || machine.GetMissingHoleIds().Count != 6)
+                throw new InvalidOperationException("新周期未复位三条通路。");
             using (var form = new FrmMain())
             {
                 _ = form.Handle;
                 var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
-                var type = typeof(FrmMain);
-                var append = type.GetMethod("AppendWorkpieceLog", flags);
-                var reset = type.GetMethod("ResetCycleDisplayLog", flags);
-                var queued = type.GetMethod("AppendSequencedLog", flags);
-                var sequence = type.GetField("_displayLogSequence", flags);
-                var a = (TextBox)type.GetField("txt_Log", flags).GetValue(form);
-                var b = (TextBox)type.GetField("txt_LogB", flags).GetValue(form);
-                var system = (TextBox)type.GetField("txt_SystemLog", flags).GetValue(form);
-                var token = Guid.NewGuid().ToString("N");
-                append.Invoke(form, new object[] { "A", token + "旧A" });
-                append.Invoke(form, new object[] { "B", token + "旧B" });
-                append.Invoke(form, new object[] { null, token + "系统" });
-                var boundary = (long)sequence.GetValue(form);
-                append.Invoke(form, new object[] { "A", token + "开始信号" });
-                append.Invoke(form, new object[] { "A", token + "车型" });
-                reset.Invoke(form, new object[] { "A", boundary });
-                if (a.Text.Contains("旧A") || !a.Text.Contains(token + "开始信号") || !a.Text.Contains(token + "车型")
-                    || !b.Text.Contains(token + "旧B") || !system.Text.Contains(token + "系统")
-                    || a.Parent == b.Parent || b.Parent == system.Parent || !a.ReadOnly || !b.ReadOnly)
+                typeof(FrmMain).GetMethod("PopulateSopSequenceList", flags).Invoke(form, new object[] { restored.SopActions });
+                var rows = (ListView)typeof(FrmMain).GetField("listView1", flags).GetValue(form);
+                var tab = (TabPage)typeof(FrmMain).GetField("tabPage1", flags).GetValue(form);
+                var summary = (string)typeof(FrmMain).GetMethod("BuildActionSummary", flags).Invoke(form, new object[] { restored });
+                if (rows.Items.Cast<ListViewItem>().Count(row => row.SubItems[2].Text == "通路3") != 2
+                    || tab.Text != "工件A" || !summary.Contains("通路3：2孔 = 总孔数：6"))
+                    throw new InvalidOperationException("主界面三通路显示或总数不正确。");
+            }
+        }
+
+        /// <summary>验证前台只显示摘要，而A/B明细在提交时即保留于文件及独立工件捕获缓冲。</summary>
+        private static void VerifyCycleLogIsolation()
+        {
+            using var form = new FrmMain();
+            _ = form.Handle;
+            var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            var append = typeof(FrmMain).GetMethod("AppendWorkpieceLog", flags);
+            var system = (TextBox)typeof(FrmMain).GetField("txt_SystemLog", flags).GetValue(form);
+            var token = Guid.NewGuid().ToString("N");
+            append.Invoke(form, new object[] { "A", "枪1 动作1 明细" + token });
+            append.Invoke(form, new object[] { "B", "PLC2读取成功：整件开始=True " + token });
+            append.Invoke(form, new object[] { "A", "工件A周期开始：" + token });
+            append.Invoke(form, new object[] { "B", "工件B周期结束：NG " + token });
+            append.Invoke(form, new object[] { null, "系统初始化完成 " + token });
+            Task.Run(() => append.Invoke(form, new object[] { "A", "后台明细 " + token })).GetAwaiter().GetResult();
+            var a = new SmokeLogEvidence(form, "A");
+            var b = new SmokeLogEvidence(form, "B");
+            if (!a.Text.Contains("后台明细 " + token) || !b.Text.Contains("PLC2读取成功") || a.Text.Contains("PLC2读取成功"))
+                throw new InvalidOperationException("UI执行前的工件日志捕获或A/B归属错误。");
+            var path = Path.Combine(AppContext.BaseDirectory, "Log", "Info", DateTime.Now.ToString("yyyyMMdd") + ".ini");
+            using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            using (var reader = new StreamReader(stream, System.Text.Encoding.UTF8))
+            {
+                var history = reader.ReadToEnd();
+                if (!history.Contains("后台明细 " + token) || !history.Contains("枪1 动作1 明细" + token)
+                    || !history.Contains("PLC2读取成功：整件开始=True " + token))
+                    throw new InvalidOperationException("前台过滤或排队导致完整文件日志缺失。");
+            }
+            Application.DoEvents();
+            if (!system.Text.Contains("[工件A] 工件A周期开始：" + token)
+                || !system.Text.Contains("[工件B] 工件B周期结束：NG " + token)
+                || !system.Text.Contains("系统初始化完成 " + token)
+                || system.Text.Contains("枪1 动作1 明细" + token) || system.Text.Contains("PLC2读取成功")
+                || system.Text.Contains("后台明细 " + token) || !system.ReadOnly)
+                throw new InvalidOperationException("整体日志摘要筛选、工件前缀或只读状态错误。");
+        }
+
+        /// <summary>烟雾验证直接读取提交时的独立证据缓冲，不依赖已移除的工件文本控件。</summary>
+        private sealed class SmokeLogEvidence
+        {
+            private readonly FrmMain _form;
+            private readonly string _slot;
+            /// <summary>保存被测窗体和明确工位，读取时获取该工位当前捕获快照。</summary>
+            internal SmokeLogEvidence(FrmMain form, string slot) { _form = form; _slot = slot; }
+            internal string Text
+            {
+                get
                 {
-                    throw new InvalidOperationException("A/B日志页或单周期清理隔离错误。");
-                }
-                var aText = a.Text;
-                queued.Invoke(form, new object[] { token + "排队旧A", boundary, "A" });
-                if (a.Text != aText)
-                {
-                    throw new InvalidOperationException("旧排队日志污染新周期。");
-                }
-                reset.Invoke(form, new object[] { "B", (long)sequence.GetValue(form) });
-                if (b.TextLength != 0 || a.Text != aText || !system.Text.Contains(token + "系统"))
-                {
-                    throw new InvalidOperationException("B周期清理影响了A或系统日志。");
-                }
-                var path = Path.Combine(AppContext.BaseDirectory, "Log", "Info", DateTime.Now.ToString("yyyyMMdd") + ".ini");
-                using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
-                using (var reader = new StreamReader(stream, System.Text.Encoding.UTF8))
-                {
-                    var text = reader.ReadToEnd();
-                    if (!text.Contains(token + "旧A") || !text.Contains(token + "旧B") || !text.Contains(token + "排队旧A"))
-                    {
-                        throw new InvalidOperationException("界面清屏丢失了历史文件日志。");
-                    }
+                    var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+                    var entries = ((long Sequence, DateTime Time, string Message)[])typeof(FrmMain)
+                        .GetMethod("CaptureCycleLogPrelude", flags).Invoke(_form, new object[] { _slot, 0L });
+                    return string.Join(Environment.NewLine, entries.Select(entry => entry.Message));
                 }
             }
+            internal int TextLength => Text.Length;
+        }
+
+        /// <summary>获取具体周期的日志快照，保证重启测试验证的是会话隔离而非显示清屏。</summary>
+        private static string SnapshotCycleSmokeLog(object cycle)
+        {
+            return ((WorkpieceCycleLog)cycle.GetType().GetProperty("CycleLog").GetValue(cycle)).Snapshot();
         }
 
         /// <summary>用内存相机在线标记验证PLC重启活跃周期、手动重复开始保护、另一工件隔离及旧帧过滤。</summary>
@@ -294,8 +365,6 @@ namespace SOPMistakeProofing
                         throw new InvalidOperationException("隔离模拟PLC周期开始失败。");
                     }
                     var appendCycleLog = typeof(FrmMain).GetMethod("AppendWorkpieceLog", flags);
-                    var logA = (TextBox)typeof(FrmMain).GetField("txt_Log", flags).GetValue(form);
-                    var logB = (TextBox)typeof(FrmMain).GetField("txt_LogB", flags).GetValue(form);
                     appendCycleLog.Invoke(form, new object[] { "A", "旧周期A日志验证" });
                     appendCycleLog.Invoke(form, new object[] { "B", "当前周期B日志验证" });
                     var originalA = cycles["A"];
@@ -305,7 +374,7 @@ namespace SOPMistakeProofing
                     cycleType.GetProperty("HasActionEvaluation").SetValue(originalA, true);
                     cycleType.GetProperty("HasValidVisibility").SetValue(originalA, true);
                     if (form.RegisterWorkpieceStartSignal("A", firstTimestamp.AddSeconds(1)) || !ReferenceEquals(cycles["A"], originalA)
-                        || !logA.Text.Contains("旧周期A日志验证"))
+                        || !SnapshotCycleSmokeLog(originalA).Contains("旧周期A日志验证"))
                     {
                         throw new InvalidOperationException("手动重复开始未保留原活动周期。");
                     }
@@ -320,8 +389,8 @@ namespace SOPMistakeProofing
                     {
                         throw new InvalidOperationException("PLC重新开始未清空旧周期或误改工件B。");
                     }
-                    if (logA.Text.Contains("旧周期A日志验证") || !logB.Text.Contains("当前周期B日志验证")
-                        || !logA.Text.Contains("周期开始"))
+                    if (SnapshotCycleSmokeLog(cycles["A"]).Contains("旧周期A日志验证") || !SnapshotCycleSmokeLog(originalB).Contains("当前周期B日志验证")
+                        || !SnapshotCycleSmokeLog(cycles["A"]).Contains("周期开始"))
                     {
                         throw new InvalidOperationException("实际PLC重启没有独立清理A周期日志。");
                     }
@@ -369,7 +438,7 @@ namespace SOPMistakeProofing
             var abort = formType.GetMethod("AbortWorkpieceCycle", flags);
             var plcEnd = formType.GetMethod("RegisterPlcWorkpieceEndSignal", flags);
             var statistics = (IWorkResultStatisticsRepository)formType.GetField("_workResultStatisticsRepository", flags).GetValue(form);
-            var log = (TextBox)formType.GetField("txt_Log", flags).GetValue(form);
+            var log = new SmokeLogEvidence(form, "A");
             if (pending == null || abort == null || plcEnd == null)
             {
                 throw new InvalidOperationException("PLC结束反馈测试入口缺失。");
@@ -449,7 +518,7 @@ namespace SOPMistakeProofing
                     var pollGuns = formType.GetMethod("PollPlcGunVariables", flags);
                     var readValue = formType.GetMethod("TryReadPlcValue", flags)?.MakeGenericMethod(typeof(ushort));
                     var pollSignal = formType.GetMethod("PollPlcSignal", flags);
-                    var log = formType.GetField("txt_Log", flags)?.GetValue(form) as TextBox;
+                    var log = new SmokeLogEvidence(form, "A");
                     if (writeResult == null || writeStart == null || readModel == null || pollGuns == null
                         || readValue == null || pollSignal == null || log == null)
                     {
@@ -458,7 +527,7 @@ namespace SOPMistakeProofing
                     // 此版本模拟器的DB4以上共享缓冲区，因此用两个独立实例验证PLC1/PLC2隔离。
                     for (var plcIndex = 0; plcIndex < 2; plcIndex++)
                     {
-                        log = (TextBox)formType.GetField(plcIndex == 0 ? "txt_Log" : "txt_LogB", flags).GetValue(form);
+                        log = new SmokeLogEvidence(form, plcIndex == 0 ? "A" : "B");
                         var server = StartPlcSmokeServer();
                         servers.Add(server);
                         var client = new HslCommunication.Profinet.Siemens.SiemensS7Net(
@@ -490,7 +559,7 @@ namespace SOPMistakeProofing
                         var repeatedModelLogLength = log.TextLength;
                         if ((string)readModel.Invoke(form, new[] { runtime }) != model || log.TextLength <= repeatedModelLogLength)
                         {
-                            throw new InvalidOperationException("重复读取车型未刷新界面日志。");
+                            throw new InvalidOperationException("重复读取车型未捕获独立日志。");
                         }
                         RequirePlcSmokeSuccess(server.Write(variables.RivetTotalAddress, ushort.MaxValue), "初始化铆钉总数");
                         Func<string, HslCommunication.OperateResult<ushort>> totalReader = address => client.ReadUInt16(address);
@@ -523,9 +592,9 @@ namespace SOPMistakeProofing
                                     throw new InvalidOperationException("三枪序号、完成位或拉力曲线结果首次读取/变化未刷新缓存。");
                                 }
                             }
-                            if ((change == 0 && log.TextLength <= before) || (change > 0 && log.TextLength != before))
+                            if (log.TextLength <= before)
                             {
-                                throw new InvalidOperationException("三枪读取成功未遵循首次显示、后续变化仅写文件的日志规则。");
+                                throw new InvalidOperationException("三枪首次读取或变化没有捕获独立日志。");
                             }
                             string gunLog;
                             if (change == 0)
@@ -580,7 +649,7 @@ namespace SOPMistakeProofing
                         variables.GunRivetResultAddress = curveResults[0];
                         pollGuns.Invoke(form, new[] { runtime });
                         if (readErrors.ContainsKey("枪1拉力曲线结果") || cache["枪1拉力曲线结果"] != "2"
-                            || log.TextLength != failedLogLength)
+                            || log.TextLength <= failedLogLength)
                         {
                             throw new InvalidOperationException("曲线结果读取恢复或恢复日志规则不正确。");
                         }
@@ -596,9 +665,9 @@ namespace SOPMistakeProofing
                         runtimeType.GetField("Connected").SetValue(runtime, true);
                         var afterReconnectLogLength = log.TextLength;
                         pollGuns.Invoke(form, new[] { runtime });
-                        if (log.TextLength != afterReconnectLogLength || cache["枪3铆钉序号"] != "35012")
+                        if (log.TextLength <= afterReconnectLogLength || cache["枪3铆钉序号"] != "35012")
                         {
-                            throw new InvalidOperationException("PLC重连后重复显示读取成功或没有恢复读值缓存。");
+                            throw new InvalidOperationException("PLC重连后没有重新捕获读值或恢复读值缓存。");
                         }
                         foreach (var address in new[] { variables.StartWorkAddress, variables.EndWorkAddress })
                         {
@@ -624,7 +693,7 @@ namespace SOPMistakeProofing
                     }
                     for (var plcIndex = 0; plcIndex < 2; plcIndex++)
                     {
-                        log = (TextBox)formType.GetField(plcIndex == 0 ? "txt_Log" : "txt_LogB", flags).GetValue(form);
+                        log = new SmokeLogEvidence(form, plcIndex == 0 ? "A" : "B");
                         var slotId = plcIndex == 0 ? "A" : "B";
                         var server = servers[plcIndex];
                         var otherServer = servers[1 - plcIndex];
@@ -918,6 +987,7 @@ namespace SOPMistakeProofing
         {
             VerifyDynamicPositioningRotationLimit();
             VerifyCycleLogIsolation();
+            VerifyThreeLaneSequence();
             VerifyCameraStateAfterParameterSave();
             var parameters = new ProjectParameters();
             ProjectConfigurationNormalizer.Normalize(parameters);
@@ -2034,6 +2104,8 @@ namespace SOPMistakeProofing
                 var appendLog = form.GetType().GetMethod("AppendLog", flags);
                 var detectionLog = form.GetType().GetField("txt_SystemLog", flags)?.GetValue(form) as TextBox;
                 appendLog?.Invoke(form, new object[] { "时间戳冒烟测试" });
+                // 摘要日志批量提交到UI队列；先执行已排队的回调，再检查实际控件中的完整时间戳格式。
+                Application.DoEvents();
                 if (appendLog == null
                     || detectionLog == null
                     || !System.Text.RegularExpressions.Regex.IsMatch(
@@ -2163,13 +2235,13 @@ namespace SOPMistakeProofing
                 if (sopList.Items.Count != 54
                     || sopList.Items[0].SubItems[4].Text == "已完成"
                     || sopList.Items[1].SubItems[4].Text == "当前步骤"
-                    || sopList.Columns.Count != 6
+                    || sopList.Columns.Count != 11
                     || sopList.Columns[2].Text != "通路"
                     || sopList.Columns[2].DisplayIndex != 2
                     || sopList.Columns.Cast<ColumnHeader>().Any(column => column.Text == "行为名称")
-                    || sopList.Items[0].SubItems.Count != 6
+                    || sopList.Items[0].SubItems.Count != 11
                     || sopList.Items[0].SubItems[2].Text != "通路1"
-                    || !sopTab.Text.Contains("通路1 54 + 通路2 0 = 54"))
+                    || sopTab.Text != "工件A")
                 {
                     throw new InvalidOperationException("SOP表格通路列、总孔数或AIDT中性状态验证失败。");
                 }
@@ -2177,7 +2249,7 @@ namespace SOPMistakeProofing
                 if (sopList.Items.Count != 4
                     || sopList.Items.Cast<ListViewItem>().Count(item => item.SubItems[2].Text == "通路1") != 2
                     || sopList.Items.Cast<ListViewItem>().Count(item => item.SubItems[2].Text == "通路2") != 2
-                    || !sopTab.Text.Contains("通路1 2 + 通路2 2 = 4"))
+                    || sopTab.Text != "工件A")
                 {
                     throw new InvalidOperationException("双通路行显示或启用孔位合计验证失败。");
                 }
@@ -2228,7 +2300,7 @@ namespace SOPMistakeProofing
                         }
                     }
                 });
-                if (!actionSummaryLabel.Text.Contains("通路1：2孔 + 通路2：2孔 = 总孔数：4")
+                if (!actionSummaryLabel.Text.Contains("通路1：2孔 + 通路2：2孔 + 通路3：0孔 = 总孔数：4")
                     || !actionSummaryLabel.Text.Contains("判定：只检完整性")
                     || actionSummaryLabel.Text == "孔位1"
                     || !aidtResultStatusLabel.Text.StartsWith("AIDT结果：", StringComparison.Ordinal))
@@ -2306,12 +2378,14 @@ namespace SOPMistakeProofing
                 {
                     new WorkpieceCycleResult
                     {
+                        Accepted = true,
                         WorkpieceSlotId = "A",
-                        Status = WorkpieceCycleStatus.Ng
+                        Status = WorkpieceCycleStatus.Ng,
+                        PendingHoleId = missingAction?.HoleId
                     }
                 });
                 if (missingAction == null
-                    || sopList.Items[1].SubItems[4].Text != "未停留"
+                    || sopList.Items[1].SubItems[4].Text != "未完成"
                     || sopList.Items[1].SubItems[4].ForeColor != Color.Red
                     || sopList.Items[1].SubItems[4].BackColor != sopList.BackColor)
                 {
@@ -2346,6 +2420,7 @@ namespace SOPMistakeProofing
                     new WorkpieceCycleResult
                     {
                         WorkpieceSlotId = "A",
+                        Accepted = true,
                         Status = WorkpieceCycleStatus.Ng,
                         SequenceErrorHoleIds = missingAction.HoleId
                     }
@@ -2355,10 +2430,11 @@ namespace SOPMistakeProofing
                 {
                     throw new InvalidOperationException("周期结束后顺序待定孔位没有转为顺序错误。");
                 }
+                var finishedStatuses = sopList.Items.Cast<ListViewItem>().Select(item => item.SubItems[4].Text).ToArray();
                 showWorkpieceWaitingUi.Invoke(form, new object[] { "A" });
-                if (sopList.Items.Cast<ListViewItem>().Any(item => item.SubItems[4].Text != "待检测"))
+                if (!sopList.Items.Cast<ListViewItem>().Select(item => item.SubItems[4].Text).SequenceEqual(finishedStatuses))
                 {
-                    throw new InvalidOperationException("工件离场后没有把当前工件状态恢复为待检测。");
+                    throw new InvalidOperationException("工件结束后未保留本周期表格状态。");
                 }
             }
             using (var configForm = new Forms.FrmConfig(parameters.Clone(), "SMOKE"))

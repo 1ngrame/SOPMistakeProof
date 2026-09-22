@@ -1,4 +1,4 @@
-namespace SOPMistakeProofing
+﻿namespace SOPMistakeProofing
 {
     partial class FrmMain
     {
@@ -37,6 +37,7 @@ namespace SOPMistakeProofing
             pictureBox3 = new SOPMistakeProofing.Common.Controls.NativeVideoPictureBox();
             pictureBox4 = new SOPMistakeProofing.Common.Controls.NativeVideoPictureBox();
             tableLayoutPanel4 = new System.Windows.Forms.TableLayoutPanel();
+            lbl_Conclusion = new System.Windows.Forms.Label();
             panel1 = new System.Windows.Forms.Panel();
             tableLayoutPanel12 = new System.Windows.Forms.TableLayoutPanel();
             lbl_CarModel = new System.Windows.Forms.Label();
@@ -56,18 +57,35 @@ namespace SOPMistakeProofing
             lbl_ActionName = new System.Windows.Forms.Label();
             tabControl1 = new System.Windows.Forms.TabControl();
             tabPage1 = new System.Windows.Forms.TabPage();
-            listView1 = new System.Windows.Forms.ListView();
+            listView1 = new SOPMistakeProofing.Common.Controls.BufferedListView();
             columnSopStepNo = new System.Windows.Forms.ColumnHeader();
             columnSopHoleId = new System.Windows.Forms.ColumnHeader();
             columnSopLane = new System.Windows.Forms.ColumnHeader();
             columnSopElapsed = new System.Windows.Forms.ColumnHeader();
             columnSopStatus = new System.Windows.Forms.ColumnHeader();
             columnSopStatusB = new System.Windows.Forms.ColumnHeader();
-            tabPage2 = new System.Windows.Forms.TabPage();
-            txt_Log = new System.Windows.Forms.TextBox();
-            tabPageLogB = new System.Windows.Forms.TabPage();
+            columnDiagnosticVisual = new System.Windows.Forms.ColumnHeader();
+            columnDiagnosticTiming = new System.Windows.Forms.ColumnHeader();
+            columnDiagnosticForce = new System.Windows.Forms.ColumnHeader();
+            columnDiagnosticSequence = new System.Windows.Forms.ColumnHeader();
+            columnDiagnosticReason = new System.Windows.Forms.ColumnHeader();
+            panelHoleDiagnostics = new System.Windows.Forms.Panel();
+            lblDiagnosticCycle = new System.Windows.Forms.Label();
+            tabPageWorkpieceB = new System.Windows.Forms.TabPage();
+            listViewWorkpieceB = new SOPMistakeProofing.Common.Controls.BufferedListView();
+            lblDiagnosticCycleB = new System.Windows.Forms.Label();
+            columnBStepNo = new System.Windows.Forms.ColumnHeader();
+            columnBHoleId = new System.Windows.Forms.ColumnHeader();
+            columnBLane = new System.Windows.Forms.ColumnHeader();
+            columnBElapsed = new System.Windows.Forms.ColumnHeader();
+            columnBStatusA = new System.Windows.Forms.ColumnHeader();
+            columnBStatusB = new System.Windows.Forms.ColumnHeader();
+            columnBVisual = new System.Windows.Forms.ColumnHeader();
+            columnBTiming = new System.Windows.Forms.ColumnHeader();
+            columnBForce = new System.Windows.Forms.ColumnHeader();
+            columnBSequence = new System.Windows.Forms.ColumnHeader();
+            columnBReason = new System.Windows.Forms.ColumnHeader();
             tabPageSystemLog = new System.Windows.Forms.TabPage();
-            txt_LogB = new System.Windows.Forms.TextBox();
             txt_SystemLog = new System.Windows.Forms.TextBox();
             statusStrip1 = new System.Windows.Forms.StatusStrip();
             Ts_Camera = new System.Windows.Forms.ToolStripStatusLabel();
@@ -103,6 +121,7 @@ namespace SOPMistakeProofing
             相机操作ToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             数据统计ToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             参数设置ToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
+            IoMonitorToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             tableLayoutPanel1.SuspendLayout();
             tableLayoutPanel2.SuspendLayout();
             tableLayoutPanel3.SuspendLayout();
@@ -121,7 +140,9 @@ namespace SOPMistakeProofing
             tableLayoutPanel11.SuspendLayout();
             tabControl1.SuspendLayout();
             tabPage1.SuspendLayout();
-            tabPage2.SuspendLayout();
+            panelHoleDiagnostics.SuspendLayout();
+            tabPageWorkpieceB.SuspendLayout();
+            tabPageSystemLog.SuspendLayout();
             statusStrip1.SuspendLayout();
             menuStrip1.SuspendLayout();
             SuspendLayout();
@@ -230,21 +251,38 @@ namespace SOPMistakeProofing
             tableLayoutPanel4.CellBorderStyle = System.Windows.Forms.TableLayoutPanelCellBorderStyle.Single;
             tableLayoutPanel4.ColumnCount = 1;
             tableLayoutPanel4.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 100F));
+            tableLayoutPanel4.Controls.Add(lbl_Conclusion, 0, 2);
             tableLayoutPanel4.Controls.Add(panel1, 0, 0);
             tableLayoutPanel4.Controls.Add(tableLayoutPanel6, 0, 1);
-            tableLayoutPanel4.Controls.Add(panel2, 0, 2);
-            tableLayoutPanel4.Controls.Add(tabControl1, 0, 3);
+            tableLayoutPanel4.Controls.Add(panel2, 0, 3);
+            tableLayoutPanel4.Controls.Add(tabControl1, 0, 4);
             tableLayoutPanel4.Dock = System.Windows.Forms.DockStyle.Fill;
             tableLayoutPanel4.Location = new System.Drawing.Point(1318, 4);
             tableLayoutPanel4.Margin = new System.Windows.Forms.Padding(4);
             tableLayoutPanel4.Name = "tableLayoutPanel4";
-            tableLayoutPanel4.RowCount = 4;
+            tableLayoutPanel4.RowCount = 5;
             tableLayoutPanel4.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 50F));
             tableLayoutPanel4.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 100F));
+            tableLayoutPanel4.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 50F));
             tableLayoutPanel4.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 6.66666651F));
             tableLayoutPanel4.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 93.3333359F));
             tableLayoutPanel4.Size = new System.Drawing.Size(592, 934);
             tableLayoutPanel4.TabIndex = 1;
+            // 
+            // lbl_Conclusion
+            // 
+            lbl_Conclusion.AutoEllipsis = true;
+            lbl_Conclusion.AutoSize = true;
+            lbl_Conclusion.BackColor = System.Drawing.Color.FromArgb(18, 35, 47);
+            lbl_Conclusion.Dock = System.Windows.Forms.DockStyle.Fill;
+            lbl_Conclusion.Font = new System.Drawing.Font("微软雅黑", 9.75F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, 134);
+            lbl_Conclusion.ForeColor = System.Drawing.Color.FromArgb(92, 199, 214);
+            lbl_Conclusion.Location = new System.Drawing.Point(4, 153);
+            lbl_Conclusion.Name = "lbl_Conclusion";
+            lbl_Conclusion.Size = new System.Drawing.Size(584, 50);
+            lbl_Conclusion.TabIndex = 4;
+            lbl_Conclusion.Text = "结论:";
+            lbl_Conclusion.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
             // 
             // panel1
             // 
@@ -282,7 +320,7 @@ namespace SOPMistakeProofing
             lbl_CarModel.Name = "lbl_CarModel";
             lbl_CarModel.Size = new System.Drawing.Size(432, 44);
             lbl_CarModel.TabIndex = 0;
-            lbl_CarModel.Text = "车型：未读取";
+            lbl_CarModel.Text = "工件SN：未读取";
             lbl_CarModel.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
             // 
             // lbl_CurrentProjectName
@@ -341,7 +379,7 @@ namespace SOPMistakeProofing
             label7.Name = "label7";
             label7.Size = new System.Drawing.Size(182, 44);
             label7.TabIndex = 3;
-            label7.Text = "正确作业";
+            label7.Text = "OK作业";
             label7.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
             // 
             // lbl_OKCount
@@ -381,7 +419,7 @@ namespace SOPMistakeProofing
             label9.Name = "label9";
             label9.Size = new System.Drawing.Size(182, 44);
             label9.TabIndex = 3;
-            label9.Text = "错误作业";
+            label9.Text = "NG作业";
             label9.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
             // 
             // lbl_NGCount
@@ -442,9 +480,9 @@ namespace SOPMistakeProofing
             panel2.BackColor = System.Drawing.Color.FromArgb(18, 35, 47);
             panel2.Controls.Add(tableLayoutPanel11);
             panel2.Dock = System.Windows.Forms.DockStyle.Fill;
-            panel2.Location = new System.Drawing.Point(4, 156);
+            panel2.Location = new System.Drawing.Point(4, 207);
             panel2.Name = "panel2";
-            panel2.Size = new System.Drawing.Size(584, 45);
+            panel2.Size = new System.Drawing.Size(584, 42);
             panel2.TabIndex = 2;
             // 
             // tableLayoutPanel11
@@ -458,7 +496,7 @@ namespace SOPMistakeProofing
             tableLayoutPanel11.Name = "tableLayoutPanel11";
             tableLayoutPanel11.RowCount = 1;
             tableLayoutPanel11.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
-            tableLayoutPanel11.Size = new System.Drawing.Size(584, 45);
+            tableLayoutPanel11.Size = new System.Drawing.Size(584, 42);
             tableLayoutPanel11.TabIndex = 2;
             // 
             // lbl_ActionName
@@ -469,7 +507,7 @@ namespace SOPMistakeProofing
             lbl_ActionName.ForeColor = System.Drawing.Color.FromArgb(225, 235, 242);
             lbl_ActionName.Location = new System.Drawing.Point(3, 0);
             lbl_ActionName.Name = "lbl_ActionName";
-            lbl_ActionName.Size = new System.Drawing.Size(578, 45);
+            lbl_ActionName.Size = new System.Drawing.Size(578, 42);
             lbl_ActionName.TabIndex = 1;
             lbl_ActionName.Text = "None";
             lbl_ActionName.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
@@ -477,138 +515,208 @@ namespace SOPMistakeProofing
             // tabControl1
             // 
             tabControl1.Controls.Add(tabPage1);
-            tabControl1.Controls.Add(tabPage2);
-            tabControl1.Controls.Add(tabPageLogB);
+            tabControl1.Controls.Add(tabPageWorkpieceB);
             tabControl1.Controls.Add(tabPageSystemLog);
             tabControl1.Dock = System.Windows.Forms.DockStyle.Fill;
-            tabControl1.Location = new System.Drawing.Point(4, 208);
+            tabControl1.Location = new System.Drawing.Point(4, 256);
             tabControl1.Name = "tabControl1";
             tabControl1.SelectedIndex = 0;
-            tabControl1.Size = new System.Drawing.Size(584, 722);
+            tabControl1.Size = new System.Drawing.Size(584, 674);
             tabControl1.TabIndex = 3;
+            tabControl1.SelectedIndexChanged += DiagnosticTabs_SelectedIndexChanged;
             // 
             // tabPage1
             // 
             tabPage1.BackColor = System.Drawing.Color.FromArgb(18, 32, 43);
             tabPage1.Controls.Add(listView1);
+            tabPage1.Controls.Add(panelHoleDiagnostics);
             tabPage1.Location = new System.Drawing.Point(4, 26);
             tabPage1.Name = "tabPage1";
             tabPage1.Padding = new System.Windows.Forms.Padding(3);
-            tabPage1.Size = new System.Drawing.Size(576, 692);
+            tabPage1.Size = new System.Drawing.Size(576, 644);
             tabPage1.TabIndex = 0;
-            tabPage1.Text = "AIDT孔位状态";
+            tabPage1.Text = "工件A";
             // 
             // listView1
             // 
             listView1.BackColor = System.Drawing.Color.FromArgb(18, 32, 43);
             listView1.BorderStyle = System.Windows.Forms.BorderStyle.FixedSingle;
-            listView1.Columns.AddRange(new System.Windows.Forms.ColumnHeader[] { columnSopStepNo, columnSopHoleId, columnSopLane, columnSopElapsed, columnSopStatus, columnSopStatusB });
+            listView1.Columns.AddRange(new System.Windows.Forms.ColumnHeader[] { columnSopStepNo, columnSopHoleId, columnSopLane, columnSopElapsed, columnSopStatus, columnSopStatusB, columnDiagnosticVisual, columnDiagnosticTiming, columnDiagnosticForce, columnDiagnosticSequence, columnDiagnosticReason });
             listView1.Dock = System.Windows.Forms.DockStyle.Fill;
             listView1.ForeColor = System.Drawing.Color.FromArgb(225, 235, 242);
             listView1.FullRowSelect = true;
             listView1.HeaderStyle = System.Windows.Forms.ColumnHeaderStyle.Nonclickable;
-            listView1.Location = new System.Drawing.Point(3, 3);
+            listView1.Location = new System.Drawing.Point(3, 35);
             listView1.MultiSelect = false;
+            listView1.HideSelection = false;
             listView1.Name = "listView1";
-            listView1.Size = new System.Drawing.Size(570, 686);
+            listView1.ShowItemToolTips = true;
+            listView1.Size = new System.Drawing.Size(570, 606);
             listView1.TabIndex = 1;
             listView1.UseCompatibleStateImageBehavior = false;
             listView1.View = System.Windows.Forms.View.Details;
             listView1.SelectedIndexChanged += ListView1_SelectedIndexChanged;
+            listView1.SizeChanged += DiagnosticTable_SizeChanged;
             // 
             // columnSopStepNo
             // 
             columnSopStepNo.Text = "AIDT序号";
-            columnSopStepNo.Width = 65;
+            columnSopStepNo.Width = 88;
             // 
             // columnSopHoleId
             // 
             columnSopHoleId.Text = "孔位";
-            columnSopHoleId.Width = 90;
+            columnSopHoleId.Width = 0;
             // 
             // columnSopLane
             // 
             columnSopLane.Text = "通路";
-            columnSopLane.Width = 55;
+            columnSopLane.Width = 0;
             // 
             // columnSopElapsed
             // 
             columnSopElapsed.Text = "动作耗时";
-            columnSopElapsed.Width = 70;
+            columnSopElapsed.Width = 0;
             // 
             // columnSopStatus
             // 
             columnSopStatus.Text = "工件A";
-            columnSopStatus.Width = 110;
+            columnSopStatus.Width = 0;
             // 
             // columnSopStatusB
             // 
             columnSopStatusB.Text = "工件B";
-            columnSopStatusB.Width = 110;
+            columnSopStatusB.Width = 0;
             // 
-            // tabPage2
+            // columnDiagnosticVisual
             // 
-            tabPage2.BackColor = System.Drawing.Color.FromArgb(18, 32, 43);
-            tabPage2.BorderStyle = System.Windows.Forms.BorderStyle.FixedSingle;
-            tabPage2.Controls.Add(txt_Log);
-            tabPage2.Location = new System.Drawing.Point(4, 26);
-            tabPage2.Name = "tabPage2";
-            tabPage2.Padding = new System.Windows.Forms.Padding(3);
-            tabPage2.Size = new System.Drawing.Size(576, 692);
-            tabPage2.TabIndex = 1;
-            tabPage2.Text = "工件A日志";
+            columnDiagnosticVisual.Text = "视觉";
+            columnDiagnosticVisual.Width = 68;
             // 
-            // txt_Log
+            // columnDiagnosticTiming
             // 
-            txt_Log.BackColor = System.Drawing.Color.FromArgb(12, 24, 33);
-            txt_Log.Dock = System.Windows.Forms.DockStyle.Fill;
-            txt_Log.ForeColor = System.Drawing.Color.FromArgb(168, 205, 219);
-            txt_Log.Location = new System.Drawing.Point(3, 3);
-            txt_Log.Multiline = true;
-            txt_Log.ReadOnly = true;
-            txt_Log.Name = "txt_Log";
-            txt_Log.ScrollBars = System.Windows.Forms.ScrollBars.Vertical;
-            txt_Log.Size = new System.Drawing.Size(568, 684);
-            txt_Log.TabIndex = 1;
-            // tabPageLogB
-            tabPageLogB.Controls.Add(txt_LogB);
-            tabPageLogB.BackColor = System.Drawing.Color.FromArgb(12, 24, 33);
-            tabPageLogB.Location = new System.Drawing.Point(4, 28);
-            tabPageLogB.Name = "tabPageLogB";
-            tabPageLogB.Padding = new System.Windows.Forms.Padding(3);
-            tabPageLogB.Size = new System.Drawing.Size(576, 690);
-            tabPageLogB.TabIndex = 2;
-            tabPageLogB.Text = "工件B日志";
-            // txt_LogB
-            txt_LogB.BackColor = System.Drawing.Color.FromArgb(12, 24, 33);
-            txt_LogB.ForeColor = System.Drawing.Color.FromArgb(168, 205, 219);
-            txt_LogB.Dock = System.Windows.Forms.DockStyle.Fill;
-            txt_LogB.Location = new System.Drawing.Point(3, 3);
-            txt_LogB.Multiline = true;
-            txt_LogB.ReadOnly = true;
-            txt_LogB.Name = "txt_LogB";
-            txt_LogB.ScrollBars = System.Windows.Forms.ScrollBars.Vertical;
-            txt_LogB.Size = new System.Drawing.Size(568, 684);
-            txt_LogB.TabIndex = 1;
+            columnDiagnosticTiming.Text = "起止";
+            columnDiagnosticTiming.Width = 68;
+            // 
+            // columnDiagnosticForce
+            // 
+            columnDiagnosticForce.Text = "拉力";
+            columnDiagnosticForce.Width = 68;
+            // 
+            // columnDiagnosticSequence
+            // 
+            columnDiagnosticSequence.Text = "顺序";
+            columnDiagnosticSequence.Width = 68;
+            // 
+            // columnDiagnosticReason
+            // 
+            columnDiagnosticReason.Text = "原因／动作";
+            columnDiagnosticReason.Width = 180;
+            // 
+            // panelHoleDiagnostics
+            // 
+            panelHoleDiagnostics.Controls.Add(lblDiagnosticCycle);
+            panelHoleDiagnostics.Dock = System.Windows.Forms.DockStyle.Top;
+            panelHoleDiagnostics.Location = new System.Drawing.Point(3, 3);
+            panelHoleDiagnostics.Name = "panelHoleDiagnostics";
+            panelHoleDiagnostics.Size = new System.Drawing.Size(570, 32);
+            panelHoleDiagnostics.TabIndex = 2;
+            // 
+            // lblDiagnosticCycle
+            // 
+            lblDiagnosticCycle.Dock = System.Windows.Forms.DockStyle.Fill;
+            lblDiagnosticCycle.ForeColor = System.Drawing.Color.Silver;
+            lblDiagnosticCycle.Location = new System.Drawing.Point(0, 0);
+            lblDiagnosticCycle.Name = "lblDiagnosticCycle";
+            lblDiagnosticCycle.Size = new System.Drawing.Size(470, 32);
+            lblDiagnosticCycle.TabIndex = 0;
+            lblDiagnosticCycle.Text = "等待启动";
+            lblDiagnosticCycle.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
+            //
+            // tabPageWorkpieceB
+            //
+            tabPageWorkpieceB.BackColor = System.Drawing.Color.FromArgb(18, 32, 43);
+            tabPageWorkpieceB.Controls.Add(listViewWorkpieceB);
+            tabPageWorkpieceB.Controls.Add(lblDiagnosticCycleB);
+            tabPageWorkpieceB.Location = new System.Drawing.Point(4, 26);
+            tabPageWorkpieceB.Name = "tabPageWorkpieceB";
+            tabPageWorkpieceB.Padding = new System.Windows.Forms.Padding(3);
+            tabPageWorkpieceB.Size = new System.Drawing.Size(576, 644);
+            tabPageWorkpieceB.TabIndex = 1;
+            tabPageWorkpieceB.Text = "工件B";
+            //
+            // listViewWorkpieceB
+            //
+            listViewWorkpieceB.BackColor = System.Drawing.Color.FromArgb(18, 32, 43);
+            listViewWorkpieceB.ForeColor = System.Drawing.Color.FromArgb(225, 235, 242);
+            listViewWorkpieceB.Columns.AddRange(new System.Windows.Forms.ColumnHeader[] { columnBStepNo, columnBHoleId, columnBLane, columnBElapsed, columnBStatusA, columnBStatusB, columnBVisual, columnBTiming, columnBForce, columnBSequence, columnBReason });
+            listViewWorkpieceB.Dock = System.Windows.Forms.DockStyle.Fill;
+            listViewWorkpieceB.FullRowSelect = true;
+            listViewWorkpieceB.HideSelection = false;
+            listViewWorkpieceB.HeaderStyle = System.Windows.Forms.ColumnHeaderStyle.Nonclickable;
+            listViewWorkpieceB.MultiSelect = false;
+            listViewWorkpieceB.Name = "listViewWorkpieceB";
+            listViewWorkpieceB.ShowItemToolTips = true;
+            listViewWorkpieceB.Size = new System.Drawing.Size(570, 606);
+            listViewWorkpieceB.TabIndex = 0;
+            listViewWorkpieceB.UseCompatibleStateImageBehavior = false;
+            listViewWorkpieceB.View = System.Windows.Forms.View.Details;
+            listViewWorkpieceB.SelectedIndexChanged += ListView1_SelectedIndexChanged;
+            listViewWorkpieceB.SizeChanged += DiagnosticTable_SizeChanged;
+            //
+            // lblDiagnosticCycleB
+            //
+            lblDiagnosticCycleB.Dock = System.Windows.Forms.DockStyle.Top;
+            lblDiagnosticCycleB.ForeColor = System.Drawing.Color.Silver;
+            lblDiagnosticCycleB.Name = "lblDiagnosticCycleB";
+            lblDiagnosticCycleB.Size = new System.Drawing.Size(570, 32);
+            lblDiagnosticCycleB.Text = "等待启动";
+            lblDiagnosticCycleB.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
+            columnBStepNo.Text = "孔位";
+            columnBStepNo.Width = 88;
+            columnBHoleId.Text = "孔位";
+            columnBHoleId.Width = 0;
+            columnBLane.Text = "通路";
+            columnBLane.Width = 0;
+            columnBElapsed.Text = "动作耗时";
+            columnBElapsed.Width = 0;
+            columnBStatusA.Text = "工件A";
+            columnBStatusA.Width = 0;
+            columnBStatusB.Text = "工件B";
+            columnBStatusB.Width = 0;
+            columnBVisual.Text = "视觉";
+            columnBVisual.Width = 68;
+            columnBTiming.Text = "起止";
+            columnBTiming.Width = 68;
+            columnBForce.Text = "拉力";
+            columnBForce.Width = 68;
+            columnBSequence.Text = "顺序";
+            columnBSequence.Width = 68;
+            columnBReason.Text = "原因／动作";
+            columnBReason.Width = 180;
+            // 
             // tabPageSystemLog
-            tabPageSystemLog.Controls.Add(txt_SystemLog);
+            // 
             tabPageSystemLog.BackColor = System.Drawing.Color.FromArgb(12, 24, 33);
-            tabPageSystemLog.Location = new System.Drawing.Point(4, 28);
+            tabPageSystemLog.Controls.Add(txt_SystemLog);
+            tabPageSystemLog.Location = new System.Drawing.Point(4, 26);
             tabPageSystemLog.Name = "tabPageSystemLog";
             tabPageSystemLog.Padding = new System.Windows.Forms.Padding(3);
-            tabPageSystemLog.Size = new System.Drawing.Size(576, 690);
+            tabPageSystemLog.Size = new System.Drawing.Size(576, 644);
             tabPageSystemLog.TabIndex = 3;
-            tabPageSystemLog.Text = "系统日志";
+            tabPageSystemLog.Text = "整体日志";
+            // 
             // txt_SystemLog
+            // 
             txt_SystemLog.BackColor = System.Drawing.Color.FromArgb(12, 24, 33);
-            txt_SystemLog.ForeColor = System.Drawing.Color.FromArgb(168, 205, 219);
             txt_SystemLog.Dock = System.Windows.Forms.DockStyle.Fill;
+            txt_SystemLog.ForeColor = System.Drawing.Color.FromArgb(168, 205, 219);
             txt_SystemLog.Location = new System.Drawing.Point(3, 3);
             txt_SystemLog.Multiline = true;
-            txt_SystemLog.ReadOnly = true;
             txt_SystemLog.Name = "txt_SystemLog";
+            txt_SystemLog.ReadOnly = true;
             txt_SystemLog.ScrollBars = System.Windows.Forms.ScrollBars.Vertical;
-            txt_SystemLog.Size = new System.Drawing.Size(568, 684);
+            txt_SystemLog.Size = new System.Drawing.Size(570, 638);
             txt_SystemLog.TabIndex = 1;
             // 
             // statusStrip1
@@ -661,7 +769,7 @@ namespace SOPMistakeProofing
             Ts_SoftwareVersion.Name = "Ts_SoftwareVersion";
             Ts_SoftwareVersion.Size = new System.Drawing.Size(1216, 15);
             Ts_SoftwareVersion.Spring = true;
-            Ts_SoftwareVersion.Text = "软件版本：V1.0.0.0";
+            Ts_SoftwareVersion.Text = "软件版本：V1.0.2.2";
             Ts_SoftwareVersion.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
             // 
             // Ts_AidtVersion
@@ -870,7 +978,7 @@ namespace SOPMistakeProofing
             // 
             menuStrip1.BackColor = System.Drawing.Color.FromArgb(14, 37, 51);
             menuStrip1.Font = new System.Drawing.Font("Microsoft YaHei UI", 10F);
-            menuStrip1.Items.AddRange(new System.Windows.Forms.ToolStripItem[] { 项目管理ToolStripMenuItem, 行为编辑ToolStripMenuItem, 相机操作ToolStripMenuItem, 数据统计ToolStripMenuItem, 参数设置ToolStripMenuItem });
+            menuStrip1.Items.AddRange(new System.Windows.Forms.ToolStripItem[] { 项目管理ToolStripMenuItem, 行为编辑ToolStripMenuItem, 相机操作ToolStripMenuItem, 数据统计ToolStripMenuItem, 参数设置ToolStripMenuItem, IoMonitorToolStripMenuItem });
             menuStrip1.Location = new System.Drawing.Point(0, 0);
             menuStrip1.Name = "menuStrip1";
             menuStrip1.Size = new System.Drawing.Size(1924, 28);
@@ -919,6 +1027,14 @@ namespace SOPMistakeProofing
             参数设置ToolStripMenuItem.Text = "参数设置";
             参数设置ToolStripMenuItem.Click += 参数设置ToolStripMenuItem_Click;
             // 
+            // IoMonitorToolStripMenuItem
+            // 
+            IoMonitorToolStripMenuItem.ForeColor = System.Drawing.Color.White;
+            IoMonitorToolStripMenuItem.Name = "IoMonitorToolStripMenuItem";
+            IoMonitorToolStripMenuItem.Size = new System.Drawing.Size(64, 24);
+            IoMonitorToolStripMenuItem.Text = "IO监控";
+            IoMonitorToolStripMenuItem.Click += IoMonitorToolStripMenuItem_Click;
+            // 
             // FrmMain
             // 
             AutoScaleDimensions = new System.Drawing.SizeF(7F, 17F);
@@ -945,6 +1061,7 @@ namespace SOPMistakeProofing
             ((System.ComponentModel.ISupportInitialize)pictureBox3).EndInit();
             ((System.ComponentModel.ISupportInitialize)pictureBox4).EndInit();
             tableLayoutPanel4.ResumeLayout(false);
+            tableLayoutPanel4.PerformLayout();
             panel1.ResumeLayout(false);
             tableLayoutPanel12.ResumeLayout(false);
             tableLayoutPanel12.PerformLayout();
@@ -960,8 +1077,10 @@ namespace SOPMistakeProofing
             tableLayoutPanel11.PerformLayout();
             tabControl1.ResumeLayout(false);
             tabPage1.ResumeLayout(false);
-            tabPage2.ResumeLayout(false);
-            tabPage2.PerformLayout();
+            panelHoleDiagnostics.ResumeLayout(false);
+            tabPageWorkpieceB.ResumeLayout(false);
+            tabPageSystemLog.ResumeLayout(false);
+            tabPageSystemLog.PerformLayout();
             statusStrip1.ResumeLayout(false);
             statusStrip1.PerformLayout();
             menuStrip1.ResumeLayout(false);
@@ -977,10 +1096,21 @@ namespace SOPMistakeProofing
         private System.Windows.Forms.TableLayoutPanel tableLayoutPanel2;
         private System.Windows.Forms.TableLayoutPanel tableLayoutPanel3;
         private System.Windows.Forms.TableLayoutPanel tableLayoutPanel4;
-        private System.Windows.Forms.TextBox txt_Log;
-        private System.Windows.Forms.TextBox txt_LogB;
+        private System.Windows.Forms.TabPage tabPageWorkpieceB;
+        private Common.Controls.BufferedListView listViewWorkpieceB;
+        private System.Windows.Forms.Label lblDiagnosticCycleB;
+        private System.Windows.Forms.ColumnHeader columnBStepNo;
+        private System.Windows.Forms.ColumnHeader columnBHoleId;
+        private System.Windows.Forms.ColumnHeader columnBLane;
+        private System.Windows.Forms.ColumnHeader columnBElapsed;
+        private System.Windows.Forms.ColumnHeader columnBStatusA;
+        private System.Windows.Forms.ColumnHeader columnBStatusB;
+        private System.Windows.Forms.ColumnHeader columnBVisual;
+        private System.Windows.Forms.ColumnHeader columnBTiming;
+        private System.Windows.Forms.ColumnHeader columnBForce;
+        private System.Windows.Forms.ColumnHeader columnBSequence;
+        private System.Windows.Forms.ColumnHeader columnBReason;
         private System.Windows.Forms.TextBox txt_SystemLog;
-        private System.Windows.Forms.TabPage tabPageLogB;
         private System.Windows.Forms.TabPage tabPageSystemLog;
         private System.Windows.Forms.Panel panel1;
         private System.Windows.Forms.Label lbl_CurrentProjectName;
@@ -1009,14 +1139,19 @@ namespace SOPMistakeProofing
         private System.Windows.Forms.Panel panel2;
         private System.Windows.Forms.TabControl tabControl1;
         private System.Windows.Forms.TabPage tabPage1;
-        private System.Windows.Forms.ListView listView1;
+        private System.Windows.Forms.Panel panelHoleDiagnostics;
+        private System.Windows.Forms.Label lblDiagnosticCycle;
+        private System.Windows.Forms.ColumnHeader columnDiagnosticVisual;
+        private System.Windows.Forms.ColumnHeader columnDiagnosticTiming;
+        private System.Windows.Forms.ColumnHeader columnDiagnosticForce;
+        private System.Windows.Forms.ColumnHeader columnDiagnosticSequence;
+        private System.Windows.Forms.ColumnHeader columnDiagnosticReason;
         private System.Windows.Forms.ColumnHeader columnSopStepNo;
         private System.Windows.Forms.ColumnHeader columnSopHoleId;
         private System.Windows.Forms.ColumnHeader columnSopLane;
         private System.Windows.Forms.ColumnHeader columnSopElapsed;
         private System.Windows.Forms.ColumnHeader columnSopStatus;
         private System.Windows.Forms.ColumnHeader columnSopStatusB;
-        private System.Windows.Forms.TabPage tabPage2;
         private System.Windows.Forms.Label lbl_CarModel;
         private System.Windows.Forms.Label lbl_ActionName;
         private System.Windows.Forms.Label lbl_ErrorCount;
@@ -1043,10 +1178,13 @@ namespace SOPMistakeProofing
         private System.Windows.Forms.ToolStripMenuItem 行为编辑ToolStripMenuItem;
         private System.Windows.Forms.ToolStripMenuItem 数据统计ToolStripMenuItem;
         private System.Windows.Forms.ToolStripMenuItem 参数设置ToolStripMenuItem;
+        private System.Windows.Forms.ToolStripMenuItem IoMonitorToolStripMenuItem;
         private Common.Controls.NativeVideoPictureBox pictureBox1;
         private Common.Controls.NativeVideoPictureBox pictureBox2;
         private Common.Controls.NativeVideoPictureBox pictureBox3;
         private Common.Controls.NativeVideoPictureBox pictureBox4;
+        private System.Windows.Forms.Label lbl_Conclusion;
+        private Common.Controls.BufferedListView listView1;
     }
 }
 

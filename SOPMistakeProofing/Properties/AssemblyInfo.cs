@@ -30,5 +30,5 @@ using System.Runtime.InteropServices;
 //      修订号
 //
 // 每次更新版本号必须同步填写 Docs/CHANGELOG.md，说明相对上一版本的新增、调整、修复及验证情况。
-[assembly: AssemblyVersion("1.0.1.0")]
-[assembly: AssemblyFileVersion("1.0.1.0")]
+[assembly: AssemblyVersion("1.0.2.2")]
+[assembly: AssemblyFileVersion("1.0.2.2")]
