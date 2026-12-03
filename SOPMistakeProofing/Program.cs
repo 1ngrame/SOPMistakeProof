@@ -249,10 +249,10 @@ namespace SOPMistakeProofing
                 _ = form.Handle;
                 var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
                 typeof(FrmMain).GetMethod("PopulateSopSequenceList", flags).Invoke(form, new object[] { restored.SopActions });
-                var rows = (ListView)typeof(FrmMain).GetField("listView1", flags).GetValue(form);
+                var rows = (DataGridView)typeof(FrmMain).GetField("dgvWorkpieceA", flags).GetValue(form);
                 var tab = (TabPage)typeof(FrmMain).GetField("tabPage1", flags).GetValue(form);
                 var summary = (string)typeof(FrmMain).GetMethod("BuildActionSummary", flags).Invoke(form, new object[] { restored });
-                if (rows.Items.Cast<ListViewItem>().Count(row => row.SubItems[2].Text == "通路3") != 2
+                if (rows.Rows.Cast<DataGridViewRow>().Count(row => row.Cells[2].Value?.ToString() == "通路3") != 2
                     || tab.Text != "工件A" || !summary.Contains("通路3：2孔 = 总孔数：6"))
                     throw new InvalidOperationException("主界面三通路显示或总数不正确。");
             }
@@ -2223,7 +2223,7 @@ namespace SOPMistakeProofing
 
                 var populateSopList = form.GetType().GetMethod("PopulateSopSequenceList", flags);
                 var applyAidtState = form.GetType().GetMethod("ApplyAidtSopBusinessState", flags);
-                var sopList = form.GetType().GetField("listView1", flags)?.GetValue(form) as ListView;
+                var sopList = form.GetType().GetField("dgvWorkpieceA", flags)?.GetValue(form) as DataGridView;
                 var sopTab = form.GetType().GetField("tabPage1", flags)?.GetValue(form) as TabPage;
                 const string uiStateJson = "{\"device_id\":\"device_a\",\"ready\":true,\"expected_sequence\":2,\"confirmed_count\":1,\"total_holes\":54,\"progress_text\":\"1/54\",\"hole_states\":[{\"sequence\":1,\"device_confirmed\":true,\"status\":\"confirmed\"},{\"sequence\":2,\"device_confirmed\":false,\"status\":\"expected\"}]}";
                 if (populateSopList == null || applyAidtState == null || sopList == null || sopTab == null)
@@ -2232,23 +2232,23 @@ namespace SOPMistakeProofing
                 }
                 populateSopList.Invoke(form, new object[] { mappingActions });
                 applyAidtState.Invoke(form, new object[] { AidtSopBusinessState.Parse("boot-ui", 1, false, uiStateJson) });
-                if (sopList.Items.Count != 54
-                    || sopList.Items[0].SubItems[4].Text == "已完成"
-                    || sopList.Items[1].SubItems[4].Text == "当前步骤"
+                if (sopList.Rows.Count != 54
+                    || sopList.Rows[0].Cells[4].Value?.ToString() == "已完成"
+                    || sopList.Rows[1].Cells[4].Value?.ToString() == "当前步骤"
                     || sopList.Columns.Count != 11
-                    || sopList.Columns[2].Text != "通路"
+                    || sopList.Columns[2].HeaderText != "通路"
                     || sopList.Columns[2].DisplayIndex != 2
-                    || sopList.Columns.Cast<ColumnHeader>().Any(column => column.Text == "行为名称")
-                    || sopList.Items[0].SubItems.Count != 11
-                    || sopList.Items[0].SubItems[2].Text != "通路1"
+                    || sopList.Columns.Cast<DataGridViewColumn>().Any(column => column.HeaderText == "行为名称")
+                    || sopList.Rows[0].Cells.Count != 11
+                    || sopList.Rows[0].Cells[2].Value?.ToString() != "通路1"
                     || sopTab.Text != "工件A")
                 {
                     throw new InvalidOperationException("SOP表格通路列、总孔数或AIDT中性状态验证失败。");
                 }
                 populateSopList.Invoke(form, new object[] { dualLaneSteps });
-                if (sopList.Items.Count != 4
-                    || sopList.Items.Cast<ListViewItem>().Count(item => item.SubItems[2].Text == "通路1") != 2
-                    || sopList.Items.Cast<ListViewItem>().Count(item => item.SubItems[2].Text == "通路2") != 2
+                if (sopList.Rows.Count != 4
+                    || sopList.Rows.Cast<DataGridViewRow>().Count(item => item.Cells[2].Value?.ToString() == "通路1") != 2
+                    || sopList.Rows.Cast<DataGridViewRow>().Count(item => item.Cells[2].Value?.ToString() == "通路2") != 2
                     || sopTab.Text != "工件A")
                 {
                     throw new InvalidOperationException("双通路行显示或启用孔位合计验证失败。");
@@ -2262,10 +2262,10 @@ namespace SOPMistakeProofing
                 var sequenceVersionField = form.GetType().GetField("_sopSequenceVersion", flags);
                 var actionSummaryLabel = form.GetType().GetField("lbl_ActionName", flags)?.GetValue(form) as Label;
                 var aidtResultStatusLabel = form.GetType().GetField("Ts_AidtResults", flags)?.GetValue(form) as ToolStripStatusLabel;
-                var firstAction = sopList.Items[0].Tag as SopActionItem;
-                sopList.Items[0].SubItems[3].Text = "0.777 s";
-                sopList.Items[0].SubItems[4].Text = "已完成";
-                sopList.Items[0].BackColor = Color.FromArgb(20, 64, 48);
+                var firstAction = sopList.Rows[0].Tag as SopActionItem;
+                sopList.Rows[0].Cells[3].Value = "0.777 s";
+                sopList.Rows[0].Cells[4].Value = "已完成";
+                sopList.Rows[0].Cells[0].Style.BackColor = Color.FromArgb(20, 64, 48);
                 resetWorkpieceUi?.Invoke(form, new object[] { "A" });
                 if (resetWorkpieceUi == null
                     || applyWorkpieceResult == null
@@ -2276,9 +2276,9 @@ namespace SOPMistakeProofing
                     || actionSummaryLabel == null
                     || aidtResultStatusLabel == null
                     || firstAction == null
-                    || sopList.Items[0].SubItems[3].Text != "-"
-                    || sopList.Items[0].SubItems[4].Text == "已完成"
-                    || sopList.Items[0].BackColor != sopList.BackColor)
+                    || sopList.Rows[0].Cells[3].Value?.ToString() != "-"
+                    || sopList.Rows[0].Cells[4].Value?.ToString() == "已完成"
+                    || sopList.Rows[0].Cells[0].InheritedStyle.BackColor != sopList.DefaultCellStyle.BackColor)
                 {
                     throw new InvalidOperationException("新工件开始时没有清除上一周期耗时、状态或行颜色。");
                 }
@@ -2326,11 +2326,11 @@ namespace SOPMistakeProofing
                     },
                     (int)sequenceVersionField.GetValue(form)
                 });
-                if (sopList.Items[0].SubItems[3].Text != "0.650 s"
-                    || sopList.Items[0].SubItems[4].Text != "已完成"
-                    || sopList.Items[0].SubItems[4].ForeColor != Color.LimeGreen
-                    || sopList.Items[0].SubItems[4].BackColor != sopList.BackColor
-                    || sopList.Items[0].BackColor != sopList.BackColor)
+                if (sopList.Rows[0].Cells[3].Value?.ToString() != "0.650 s"
+                    || sopList.Rows[0].Cells[4].Value?.ToString() != "已完成"
+                    || sopList.Rows[0].Cells[4].Style.ForeColor != Color.LimeGreen
+                    || sopList.Rows[0].Cells[4].InheritedStyle.BackColor != sopList.DefaultCellStyle.BackColor
+                    || sopList.Rows[0].Cells[0].InheritedStyle.BackColor != sopList.DefaultCellStyle.BackColor)
                 {
                     throw new InvalidOperationException("正常完成孔位没有显示本周期耗时或绿色状态标记。");
                 }
@@ -2353,14 +2353,14 @@ namespace SOPMistakeProofing
                     },
                     (int)sequenceVersionField.GetValue(form)
                 });
-                if (sopList.Items[0].SubItems[4].Text != "已完成-顺序提前"
-                    || sopList.Items[0].SubItems[4].ForeColor != Color.Gold
-                    || sopList.Items[0].SubItems[4].BackColor != sopList.BackColor)
+                if (sopList.Rows[0].Cells[4].Value?.ToString() != "已完成-顺序提前"
+                    || sopList.Rows[0].Cells[4].Style.ForeColor != Color.Gold
+                    || sopList.Rows[0].Cells[4].InheritedStyle.BackColor != sopList.DefaultCellStyle.BackColor)
                 {
                     throw new InvalidOperationException("顺序提前孔位没有显示黄色状态标记。");
                 }
 
-                var missingAction = sopList.Items[1].Tag as SopActionItem;
+                var missingAction = sopList.Rows[1].Tag as SopActionItem;
                 missingAction?.CameraObservations.Add(new CameraObservationDefinition
                 {
                     CameraId = "CAM1",
@@ -2385,9 +2385,9 @@ namespace SOPMistakeProofing
                     }
                 });
                 if (missingAction == null
-                    || sopList.Items[1].SubItems[4].Text != "未完成"
-                    || sopList.Items[1].SubItems[4].ForeColor != Color.Red
-                    || sopList.Items[1].SubItems[4].BackColor != sopList.BackColor)
+                    || sopList.Rows[1].Cells[4].Value?.ToString() != "未完成"
+                    || sopList.Rows[1].Cells[4].Style.ForeColor != Color.Red
+                    || sopList.Rows[1].Cells[4].InheritedStyle.BackColor != sopList.DefaultCellStyle.BackColor)
                 {
                     throw new InvalidOperationException("漏拉孔位没有显示红色状态标记。");
                 }
@@ -2409,9 +2409,9 @@ namespace SOPMistakeProofing
                     },
                     (int)sequenceVersionField.GetValue(form)
                 });
-                if (sopList.Items[1].SubItems[4].Text != "顺序待定"
-                    || sopList.Items[1].SubItems[4].ForeColor != Color.Gold
-                    || sopList.Items[1].SubItems[4].BackColor != sopList.BackColor)
+                if (sopList.Rows[1].Cells[4].Value?.ToString() != "顺序待定"
+                    || sopList.Rows[1].Cells[4].Style.ForeColor != Color.Gold
+                    || sopList.Rows[1].Cells[4].InheritedStyle.BackColor != sopList.DefaultCellStyle.BackColor)
                 {
                     throw new InvalidOperationException("提前停留孔位没有保持黄色顺序待定状态。");
                 }
@@ -2425,14 +2425,14 @@ namespace SOPMistakeProofing
                         SequenceErrorHoleIds = missingAction.HoleId
                     }
                 });
-                if (sopList.Items[1].SubItems[4].Text != "顺序错误"
-                    || sopList.Items[1].SubItems[4].ForeColor != Color.Gold)
+                if (sopList.Rows[1].Cells[4].Value?.ToString() != "顺序错误"
+                    || sopList.Rows[1].Cells[4].Style.ForeColor != Color.Gold)
                 {
                     throw new InvalidOperationException("周期结束后顺序待定孔位没有转为顺序错误。");
                 }
-                var finishedStatuses = sopList.Items.Cast<ListViewItem>().Select(item => item.SubItems[4].Text).ToArray();
+                var finishedStatuses = sopList.Rows.Cast<DataGridViewRow>().Select(item => item.Cells[4].Value?.ToString()).ToArray();
                 showWorkpieceWaitingUi.Invoke(form, new object[] { "A" });
-                if (!sopList.Items.Cast<ListViewItem>().Select(item => item.SubItems[4].Text).SequenceEqual(finishedStatuses))
+                if (!sopList.Rows.Cast<DataGridViewRow>().Select(item => item.Cells[4].Value?.ToString()).SequenceEqual(finishedStatuses))
                 {
                     throw new InvalidOperationException("工件结束后未保留本周期表格状态。");
                 }

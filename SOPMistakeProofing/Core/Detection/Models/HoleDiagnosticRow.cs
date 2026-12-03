@@ -19,5 +19,7 @@
         public HoleDiagnosticCell Sequence { get; set; }
         public string Reason { get; set; }
         public string Details { get; set; }
+        public double? TaktSeconds { get; set; }
+        public System.DateTime? CompletedAtUtc { get; set; }
     }
 }

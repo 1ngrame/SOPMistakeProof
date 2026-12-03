@@ -11,6 +11,7 @@ namespace SOPMistakeProofing.Core.Detection.Services
         private readonly Dictionary<string, int> _holeGunNumbers;
         private readonly TimeSpan _evidenceWindow;
         private readonly TimeSpan _resultTimeout;
+        private readonly bool _forceResultValidationEnabled;
         private readonly TimeSpan _visualTimeout = TimeSpan.FromMilliseconds(800);
         private readonly Dictionary<string, List<CameraEvidence>> _cameras = new Dictionary<string, List<CameraEvidence>>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<int, GunState> _guns = new Dictionary<int, GunState>();
@@ -21,17 +22,18 @@ namespace SOPMistakeProofing.Core.Detection.Services
         private readonly Func<int, IReadOnlyList<string>> _expectedHoleProvider;
         private readonly Dictionary<long, int> _unacknowledgedOkActions = new Dictionary<long, int>();
 
-        /// <summary>复制互斥孔位分配，默认接受启动前200毫秒至本次结束采集的图像，结束后最多等待800毫秒视觉返回及5秒拉力结果。</summary>
+        /// <summary>复制孔位分配及周期拉力策略，默认接受启动前200毫秒至结束的图像，结束后等800毫秒视觉及使能时的5秒拉力结果。</summary>
         public PlcRivetingActionGate(string workpieceSlotId, IReadOnlyDictionary<string, int> holeGunNumbers,
             TimeSpan? evidenceWindow = null, TimeSpan? resultTimeout = null,
             Func<int, IReadOnlyList<string>, string> holeResolver = null,
-            Func<int, IReadOnlyList<string>> expectedHoleProvider = null)
+            Func<int, IReadOnlyList<string>> expectedHoleProvider = null, bool forceResultValidationEnabled = true)
         {
             if (string.IsNullOrWhiteSpace(workpieceSlotId)) throw new ArgumentException("工位不能为空。", nameof(workpieceSlotId));
             if (holeGunNumbers == null) throw new ArgumentNullException(nameof(holeGunNumbers));
             _workpieceSlotId = workpieceSlotId;
             _holeResolver = holeResolver;
             _expectedHoleProvider = expectedHoleProvider;
+            _forceResultValidationEnabled = forceResultValidationEnabled;
             _evidenceWindow = evidenceWindow ?? TimeSpan.FromMilliseconds(200);
             _resultTimeout = resultTimeout ?? TimeSpan.FromSeconds(5);
             if (_evidenceWindow <= TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(evidenceWindow));
@@ -102,8 +104,9 @@ namespace SOPMistakeProofing.Core.Detection.Services
             state.IsFinished = isFinished;
             if (!isFinished)
             {
-                // 已结束且已缓存结果的旧动作继续等待其图像；未缓存结果不能借用新一次寄存器。
-                if (state.Action != null && state.Action.ForceResultCode == 0)
+                // 已结束且拉力已满足或未启用的旧动作继续等待图像；使能时未缓存结果不能借用新一次寄存器。
+                if (state.Action != null && (state.Action.EndedAt == default
+                    || (_forceResultValidationEnabled && state.Action.ForceResultCode == 0)))
                     FinishInvalid(state.Action, "下一次拉铆已开始，上一动作未取得完整结束及拉力结果。", PlcRivetingFailureKind.InterruptedByNextAction);
                 var action = new PendingAction
                 {
@@ -130,19 +133,33 @@ namespace SOPMistakeProofing.Core.Detection.Services
             }
             state.LastEndedAt = timestamp;
             if (state.Action == null) return null;
-            state.Action.EndedAt = timestamp;
-            state.Action.EndRivetIndex = rivetIndex;
-            if (_expectedHoleProvider != null) TryBindHole(state.Action, now: timestamp);
-            return Emit(state.Action, string.IsNullOrEmpty(state.Action.HoleId)
+            var endedAction = state.Action;
+            endedAction.EndedAt = timestamp;
+            endedAction.EndRivetIndex = rivetIndex;
+            if (_expectedHoleProvider != null) TryBindHole(endedAction, now: timestamp);
+            if (!_forceResultValidationEnabled)
+            {
+                var completed = TryComplete(endedAction);
+                if (completed != null) return completed;
+            }
+            return Emit(endedAction, string.IsNullOrEmpty(endedAction.HoleId)
                 ? PlcRivetingActionStatus.WaitingForVisual : PlcRivetingActionStatus.WaitingForResult,
-                string.IsNullOrEmpty(state.Action.HoleId) ? "已结束，等待视觉孔位确认。" : string.Empty);
+                string.IsNullOrEmpty(endedAction.HoleId) ? "已结束，等待视觉孔位确认。" : string.Empty);
         }
 
         /// <summary>只读取当前枪已结束且尚未缓存结果的动作，旧动作等待视觉时不再读取PLC结果。</summary>
         public bool IsAwaitingResult(int gunNumber)
         {
-            return _guns.TryGetValue(gunNumber, out var state) && state.Action != null
+            return _forceResultValidationEnabled && _guns.TryGetValue(gunNumber, out var state) && state.Action != null
                 && state.Action.EndedAt != default && state.Action.ForceResultCode == 0;
+        }
+
+        /// <summary>工件结束后的新枪动作使旧寄存器失去归属时，仅撤销该枪尚未取得拉力的已结束动作，保留已缓存结果的视觉补证据。</summary>
+        public void InvalidateAwaitingResult(int gunNumber, string reason)
+        {
+            ValidateGunNumber(gunNumber);
+            if (IsAwaitingResult(gunNumber))
+                FinishInvalid(_guns[gunNumber].Action, reason, PlcRivetingFailureKind.InterruptedByNextAction);
         }
 
         /// <summary>在当前结束动作内缓存OK/NG；序号仅供诊断，视觉迟到时保留结果直到补绑或超时。</summary>
@@ -500,15 +517,17 @@ namespace SOPMistakeProofing.Core.Detection.Services
                 action.VisualDiagnosticDetail += " 本次区间另有定位无效帧。";
         }
 
-        /// <summary>视觉和拉力齐全且已结束时仅结算一次，并解除该动作占用的当前寄存器关联。</summary>
+        /// <summary>视觉和真实结束齐全时按拉力使能结算一次，保留原值并等待调用方确认后释放同枪分配屏障。</summary>
         private PlcRivetingActionResult TryComplete(PendingAction action)
         {
-            if (action.EndedAt == default || action.ForceResultCode == 0 || string.IsNullOrEmpty(action.HoleId)) return null;
-            if ((_holeResolver != null || _expectedHoleProvider != null) && action.ForceResultCode == 1)
+            if (action.EndedAt == default || (_forceResultValidationEnabled && action.ForceResultCode == 0)
+                || string.IsNullOrEmpty(action.HoleId)) return null;
+            bool isOk = !_forceResultValidationEnabled || action.ForceResultCode == 1;
+            if ((_holeResolver != null || _expectedHoleProvider != null) && isOk)
                 _unacknowledgedOkActions[action.ActionId] = action.GunNumber;
             RemovePending(action);
-            return Emit(action, action.ForceResultCode == 1 ? PlcRivetingActionStatus.Ok : PlcRivetingActionStatus.Ng,
-                action.ForceResultCode == 1 ? string.Empty : "本次拉力结果为NG。");
+            return Emit(action, isOk ? PlcRivetingActionStatus.Ok : PlcRivetingActionStatus.Ng,
+                isOk ? string.Empty : "本次拉力结果为NG。");
         }
 
         /// <summary>仅在动作结束后限制视觉补绑及拉力等待；进行中的动作持续等待命中，超时动作不能被迟到证据复活。</summary>
@@ -526,7 +545,8 @@ namespace SOPMistakeProofing.Core.Detection.Services
                     && now - action.EndedAt > _visualTimeout
                     && !(_expectedHoleProvider != null && HasPreviousUnsettledAction(action)))
                     FinishInvalid(action, "拉铆结束后视觉孔位补绑超时（800ms）：" + action.VisualError, PlcRivetingFailureKind.VisualBindingTimeout);
-                else if (action.EndedAt != default && action.ForceResultCode == 0 && now - action.EndedAt > _resultTimeout)
+                else if (_forceResultValidationEnabled && action.EndedAt != default
+                    && action.ForceResultCode == 0 && now - action.EndedAt > _resultTimeout)
                     FinishInvalid(action, "等待本次拉力结果超时。", PlcRivetingFailureKind.ForceResultTimeout);
             }
         }
@@ -570,6 +590,7 @@ namespace SOPMistakeProofing.Core.Detection.Services
             {
                 WorkpieceSlotId = _workpieceSlotId, GunNumber = action.GunNumber, ActionId = action.ActionId,
                 RivetIndex = action.RivetIndex, EndRivetIndex = action.EndRivetIndex, ForceResultCode = action.ForceResultCode,
+                ForceResultValidationEnabled = _forceResultValidationEnabled,
                 VisualIssue = action.VisualIssue, VisualDiagnosticDetail = action.VisualDiagnosticDetail,
                 DiagnosticCameraId = action.DiagnosticCameraId, DiagnosticRequestId = action.DiagnosticRequestId, DiagnosticCapturedAt = action.DiagnosticCapturedAt,
                 HoleId = action.HoleId, FailureKind = action.FailureKind, StartedAt = action.StartedAt, EndedAt = action.EndedAt, Status = status, Reason = reason,
@@ -658,6 +679,8 @@ namespace SOPMistakeProofing.Core.Detection.Services
         public ushort RivetIndex { get; set; }
         public ushort EndRivetIndex { get; set; }
         public ushort ForceResultCode { get; set; }
+        /// <summary>生成该动作的周期拉力判定策略；原始结果为0时不会伪造为OK。</summary>
+        public bool ForceResultValidationEnabled { get; set; } = true;
         public string HoleId { get; set; }
         public string ObservedHoleIds { get; set; } // 分配前实际ROI候选，近孔按序分配时仍保留诊断依据。
         public DateTime StartedAt { get; set; }

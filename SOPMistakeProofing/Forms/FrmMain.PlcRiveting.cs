@@ -23,9 +23,9 @@ namespace SOPMistakeProofing
             var states = new[] { variables.GunStateAddress, variables.Gun2StateAddress, variables.Gun3StateAddress };
             var results = new[] { variables.GunRivetResultAddress, variables.Gun2RivetResultAddress, variables.Gun3RivetResultAddress };
             for (var index = 0; index < workpiece.GunCount; index++)
-                if (string.IsNullOrWhiteSpace(states[index]) || string.IsNullOrWhiteSpace(results[index]))
+                if (string.IsNullOrWhiteSpace(states[index]) || (parameters.ProductionConfig.ForceResultValidationEnabled && string.IsNullOrWhiteSpace(results[index])))
                     return $"工件{slotId}枪{index + 1}的起止状态或拉力结果地址未配置。";
-            if (results.Take(workpiece.GunCount).Select(value => value.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count() != workpiece.GunCount
+            if ((parameters.ProductionConfig.ForceResultValidationEnabled && results.Take(workpiece.GunCount).Select(value => value.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count() != workpiece.GunCount)
                 || states.Take(workpiece.GunCount).Select(value => value.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count() != workpiece.GunCount)
                 return $"工件{slotId}各枪的起止状态地址和拉力结果地址必须分别独立。";
             return string.Empty;
@@ -64,7 +64,8 @@ namespace SOPMistakeProofing
             cycle.RivetingGate = new PlcRivetingActionGate(slotId, cycle.GunAssignments,
                 holeResolver: cycle.NearHoleGroups.Count == 0 ? null
                     : (gun, observed) => ResolvePlcNearHole(cycle, slotId, observed),
-                expectedHoleProvider: gun => GetPlcRivetingExpectedHoles(cycle, slotId, gun));
+                expectedHoleProvider: gun => GetPlcRivetingExpectedHoles(cycle, slotId, gun),
+                forceResultValidationEnabled: cycle.ForceResultValidationEnabled);
         }
 
         /// <summary>普通孔保留SOP预期；近孔组使用本组质量进度，顺序错误不使已合格组员重新占用动作。</summary>
@@ -101,7 +102,7 @@ namespace SOPMistakeProofing
             if (camera == null) return;
             lock (_sopSequenceSync)
             {
-                if (!_workpieceCycles.TryGetValue(camera.WorkpieceSlotId, out var cycle) || !cycle.IsActive || cycle.SequenceAlarmResult != null || cycle.RivetingGate == null
+                if (!_workpieceCycles.TryGetValue(camera.WorkpieceSlotId, out var cycle) || !cycle.IsActive || cycle.RivetingGate == null
                     || NormalizeUtcTimestamp(timestamp) < cycle.StartTimestamp) return;
                 var assignments = cycle.GunAssignments ?? CreateWorkpieceGunAssignments(parameters, camera.WorkpieceSlotId);
                 var localizationValid = _latestLiveHolePolygons.TryGetValue(cameraId, out var polygons) && polygons.Count > 0;
@@ -128,7 +129,7 @@ namespace SOPMistakeProofing
                         Array.Empty<string>(), localizationValid: false, isInvalidation: true);
         }
 
-        /// <summary>独立统计枪状态边沿，立即NG后仍计数至工件结束；未报警时继续原有动作及拉力判定。</summary>
+        /// <summary>持续统计与判定所有枪；立即NG仅影响反馈，拉力开关采用本件开始时的快照。</summary>
         private void PollActivePlcRivetingGuns(PlcConnectionRuntime runtime)
         {
             lock (_sopSequenceSync)
@@ -148,16 +149,22 @@ namespace SOPMistakeProofing
                         address => runtime.Client.ReadBool(address), out bool finished))
                     {
                         RecordPlcGunSignalReadFailure(cycle, gun);
-                        if (cycle.SequenceAlarmResult != null) continue;
                         cycle.RivetingGate.InvalidateGun(gun, "拉铆状态读取失败，动作证据失效。");
                         continue;
                     }
                     ObservePlcGunSignalStatistics(cycle, runtime.WorkpieceSlotId, gun, finished, sampledAt);
-                    if (cycle.SequenceAlarmResult != null) continue;
                     ushort counter = 0;
                     var counterRead = !string.IsNullOrWhiteSpace(indices[index]) && TryReadPlcValue(runtime, indices[index],
                         $"枪{gun}铆钉序号", "UInt", address => runtime.Client.ReadUInt16(address), out counter);
-                    cycle.RivetingGate.ObserveState(gun, counter, finished, sampledAt);
+                    // 工件结束后的补证据阶段只读取旧动作结果，不接受新的枪动作。
+                    if (!cycle.RequestedPlcEndTimestamp.HasValue)
+                        cycle.RivetingGate.ObserveState(gun, counter, finished, sampledAt);
+                    else if (!finished)
+                    {
+                        // 已开始新的物理动作，旧动作不能再借用该枪寄存器；已缓存结果的视觉补帧仍保留。
+                        cycle.RivetingGate.InvalidateAwaitingResult(gun, "工件结束补证据期间枪再次启动，旧动作未取得拉力结果，拒绝跨动作取结果。");
+                        continue;
+                    }
                     if (!finished || !cycle.RivetingGate.IsAwaitingResult(gun)) continue;
                     if (!TryReadPlcValue(runtime, results[index], $"枪{gun}拉力曲线结果", "UInt",
                         address => runtime.Client.ReadUInt16(address), out ushort quality)
@@ -178,7 +185,7 @@ namespace SOPMistakeProofing
                     }
                     cycle.RivetingGate.ObserveResult(gun, counter, quality, DateTime.UtcNow);
                 }
-                if (cycle.SequenceAlarmResult == null) ConsumePlcRivetingUpdates(cycle, DateTime.UtcNow);
+                ConsumePlcRivetingUpdates(cycle, DateTime.UtcNow);
             }
         }
 
@@ -223,7 +230,6 @@ namespace SOPMistakeProofing
                 foreach (var action in cycle.RivetingActions.Values.Where(item => item.EndedAt != default)
                     .OrderBy(item => item.EndedAt).ThenBy(item => item.ActionId).ToArray())
                 {
-                    if (cycle.SequenceAlarmResult != null) break;
                     if (action.Status == PlcRivetingActionStatus.Invalid && string.IsNullOrEmpty(action.HoleId)) continue;
                     // 更早结束的动作还在等待证据时，保留后续动作，不把尚未返回误判为漏拉。
                     if (string.IsNullOrEmpty(action.HoleId) || action.Status == PlcRivetingActionStatus.WaitingForVisual) break;
@@ -233,7 +239,6 @@ namespace SOPMistakeProofing
                         if (skipped.Count > 0)
                         {
                             LatchPlcSequenceAlarm(cycle, action.WorkpieceSlotId, action.HoleId, skipped[0], action.EndedAt);
-                            if (cycle.SequenceAlarmResult != null) break;
                         }
                     }
                     if (action.Status == PlcRivetingActionStatus.WaitingForResult) break;
@@ -242,10 +247,11 @@ namespace SOPMistakeProofing
                     var actionEvent = new RivetingActionEvent
                     {
                         HoleId = action.HoleId, GunNumber = action.GunNumber, ActionId = action.ActionId,
-                        PlcRivetIndex = action.RivetIndex, PlcResultCode = 1,
+                        PlcRivetIndex = action.RivetIndex, PlcResultCode = action.ForceResultCode,
+                        ForceResultValidationEnabled = cycle.ForceResultValidationEnabled,
                         StartTime = action.StartedAt, GunStartTime = action.StartedAt,
                         GunStopTime = action.EndedAt, EndTime = action.EndedAt, IsValid = true,
-                        Message = $"枪{action.GunNumber}动作{action.ActionId}：视觉孔位、PLC起止及本次拉力OK齐全。"
+                        Message = $"枪{action.GunNumber}动作{action.ActionId}：视觉孔位、PLC起止已确认；" + (cycle.ForceResultValidationEnabled ? "本次拉力OK。" : "拉力判定未启用。")
                     };
                     var sequence = ProcessCompletedRivetingAction(action.WorkpieceSlotId, actionEvent);
                     acknowledged |= cycle.RivetingGate.AcknowledgeResult(action.ActionId);
@@ -253,7 +259,7 @@ namespace SOPMistakeProofing
                         && (sequence.ActionAccepted || sequence.IsOk)) tipState.CompletedHoleIds.Add(action.HoleId);
                     if (IsHandleCreated && !IsDisposed) BeginInvoke(new Action(() => ApplyPlcRivetingStatusToUi(cycle, action)));
                 }
-            } while (acknowledged && cycle.SequenceAlarmResult == null);
+            } while (acknowledged);
         }
 
         /// <summary>整件结束早于最后视觉回执时保留原结束时间，待有限证据等待完成后再结算整件。</summary>
@@ -269,15 +275,14 @@ namespace SOPMistakeProofing
             lock (_sopSequenceSync)
                 if (_workpieceCycles.TryGetValue(runtime.WorkpieceSlotId, out var cycle) && cycle.IsActive
                     && cycle.RequestedPlcEndTimestamp.HasValue
-                    && (cycle.SequenceAlarmResult != null || !cycle.RivetingGate.GetPendingActions().Any(action => action.EndedAt != default)))
+                    && !cycle.RivetingGate.GetPendingActions().Any(action => action.EndedAt != default))
                     timestamp = cycle.RequestedPlcEndTimestamp;
             if (timestamp.HasValue) RegisterPlcWorkpieceEndSignal(runtime.WorkpieceSlotId, timestamp.Value);
         }
 
-        /// <summary>记录顺序错误；仅当本周期启用立即NG时冻结全部枪并锁存待发送结果，否则继续检测直到整件结束。</summary>
+        /// <summary>持续记录每个孔位的顺序错误；立即NG只锁存反馈，门控和后续孔位判定继续运行。</summary>
         private void LatchPlcSequenceAlarm(WorkpieceCycleRuntimeState cycle, string slotId, string actualHoleId, string expectedHoleId, DateTime timestamp)
         {
-            if (cycle.SequenceAlarmResult != null) return;
             cycle.HasSequenceError = true;
             var firstErrorForHole = cycle.SequenceErrorHoleIds.Add(actualHoleId);
             cycle.DiagnosticSequenceReasons[actualHoleId] = $"顺序错误：应先执行{expectedHoleId}，实际执行{actualHoleId}。";
@@ -285,7 +290,7 @@ namespace SOPMistakeProofing
             var qualified = new HashSet<string>(GetPlcQualifiedHoleIds(cycle), StringComparer.OrdinalIgnoreCase);
             var missing = skipped.Where(hole => !qualified.Contains(hole)).ToArray();
             var sequenceOnly = skipped.Where(qualified.Contains).ToArray();
-            var missingText = missing.Length > 0 ? "漏拉孔位：" + string.Join("、", missing) + "（未取得三项合格证据）。" : string.Empty;
+            var missingText = missing.Length > 0 ? "漏拉孔位：" + string.Join("、", missing) + "（未取得已启用条件的合格证据）。" : string.Empty;
             if (sequenceOnly.Length > 0)
                 missingText += "已有作业合格证据、顺序未确认：" + string.Join("、", sequenceOnly) + "。";
             if (!cycle.ImmediateMissingHoleNgEnabled)
@@ -294,22 +299,29 @@ namespace SOPMistakeProofing
                     AppendWorkpieceLog(slotId, $"顺序NG：应执行孔位{expectedHoleId}，实际已结束孔位{actualHoleId}。{missingText}继续检测后续孔位，等待工件结束信号后返回整件结果。");
                 return;
             }
+            LatchImmediatePlcNg(cycle, slotId, timestamp,
+                $"顺序NG：应执行孔位{expectedHoleId}，实际已结束孔位{actualHoleId}。{missingText}");
+        }
+
+        /// <summary>仅首次NG锁存PLC反馈；保留活动周期，并让所有后续证据继续参与最终报告。</summary>
+        private void LatchImmediatePlcNg(WorkpieceCycleRuntimeState cycle, string slotId, DateTime timestamp, string reason)
+        {
+            if (!cycle.ImmediateMissingHoleNgEnabled || cycle.SequenceAlarmResult != null) return;
             cycle.SequenceAlarmResult = new WorkpieceCycleResult
             {
                 Accepted = true, WorkpieceSlotId = slotId, StartTimestamp = cycle.StartTimestamp,
                 EndTimestamp = NormalizeUtcTimestamp(timestamp), Status = WorkpieceCycleStatus.Ng,
                 PendingHoleId = string.Join(",", GetWorkpieceStateMachine(slotId).GetPendingHoleIds()),
-                SequenceErrorHoleIds = actualHoleId,
-                Reason = $"顺序NG：应执行孔位{expectedHoleId}，实际已结束孔位{actualHoleId}。{missingText}已停止后续拉铆判定，等待下一工件开始信号。"
+                SequenceErrorHoleIds = string.Join(",", cycle.SequenceErrorHoleIds),
+                Reason = reason + "立即反馈NG，继续判定后续孔位直到工件结束。"
             };
-            cycle.RivetingGate?.Clear();
             AppendWorkpieceLog(slotId, cycle.SequenceAlarmResult.Reason);
             if (IsHandleCreated && !IsDisposed)
                 BeginInvoke(new Action(() =>
                 {
                     lock (_sopSequenceSync)
                         if (_workpieceCycles.TryGetValue(slotId, out var current) && ReferenceEquals(current, cycle) && cycle.IsActive && !cycle.SequenceAlarmSuperseded)
-                            ApplyWorkpieceCycleResultToUiThreadSafe(cycle.SequenceAlarmResult);
+                            RefreshHoleDiagnostics();
                 }));
         }
 
@@ -330,7 +342,6 @@ namespace SOPMistakeProofing
         private void InvalidatePlcRivetingGun(PlcConnectionRuntime runtime, WorkpieceCycleRuntimeState cycle, int gun, string reason)
         {
             RecordPlcGunSignalReadFailure(cycle, gun);
-            if (cycle.SequenceAlarmResult != null) return;
             cycle.RivetingGate?.InvalidateGun(gun, reason);
             if (cycle.RivetingGate != null) ConsumePlcRivetingUpdates(cycle, DateTime.UtcNow);
         }
@@ -347,7 +358,6 @@ namespace SOPMistakeProofing
         /// <summary>按软件动作号保留异步状态；旧动作晚到可以结算，但不能覆盖同枪或同孔较新动作的显示与质量。</summary>
         private void ApplyPlcRivetingResult(WorkpieceCycleRuntimeState cycle, PlcRivetingActionResult result)
         {
-            if (cycle.SequenceAlarmResult != null) return;
             var wasBound = cycle.RivetingActions.TryGetValue(result.ActionId, out var previous) && !string.IsNullOrEmpty(previous.HoleId);
             cycle.RivetingActions[result.ActionId] = result;
             if (!wasBound && !string.IsNullOrEmpty(result.HoleId) && cycle.NearHoleGroups.TryGetValue(result.HoleId, out var group))
@@ -358,6 +368,9 @@ namespace SOPMistakeProofing
             {
                 if (!cycle.HoleRivetingResults.TryGetValue(result.HoleId, out var latestHole) || latestHole.ActionId <= result.ActionId)
                     cycle.HoleRivetingResults[result.HoleId] = result;
+                if (result.Status == PlcRivetingActionStatus.Ng)
+                    LatchImmediatePlcNg(cycle, result.WorkpieceSlotId, result.EndedAt,
+                        $"孔位{result.HoleId}拉力NG：{result.Reason}");
             }
             // 未绑定动作只保留诊断；不能推进SOP，也不单独使整件异常。
             var ignoredUnboundAction = string.IsNullOrWhiteSpace(result.HoleId) && result.IsTerminal;
@@ -367,7 +380,7 @@ namespace SOPMistakeProofing
                 : result.Status == PlcRivetingActionStatus.Started ? "拉铆开始"
                 : result.Status == PlcRivetingActionStatus.WaitingForVisual ? "等待视觉补绑"
                 : result.Status == PlcRivetingActionStatus.WaitingForResult ? "拉铆结束，等待拉力"
-                : result.Status == PlcRivetingActionStatus.Ok ? "拉力OK"
+                : result.Status == PlcRivetingActionStatus.Ok ? (cycle.ForceResultValidationEnabled ? "拉力OK" : "作业完成（拉力判定未启用）")
                 : result.Status == PlcRivetingActionStatus.Ng ? "拉力NG" : "拉铆证据异常";
             AppendWorkpieceLog(result.WorkpieceSlotId,
                 $"枪{result.GunNumber} 动作{result.ActionId} PLC计数{result.RivetIndex}→{result.EndRivetIndex} 孔位{(string.IsNullOrEmpty(result.HoleId) ? "待绑定" : result.HoleId)}：{statusText} {result.Reason} {result.VisualDiagnosticDetail}");
@@ -384,23 +397,23 @@ namespace SOPMistakeProofing
             lock (_sopSequenceSync)
             {
                 if (!_workpieceCycles.TryGetValue(result.WorkpieceSlotId, out var current) || !ReferenceEquals(current, cycle)
-                    || !cycle.IsActive || (cycle.SequenceAlarmResult != null && !result.IsTerminal) || string.IsNullOrEmpty(result.HoleId)
+                    || !cycle.IsActive || string.IsNullOrEmpty(result.HoleId)
                     || !cycle.HoleRivetingResults.TryGetValue(result.HoleId, out var latest) || !ReferenceEquals(latest, result)) return;
                 var item = FindSopSequenceItem(0, result.HoleId);
                 var column = result.WorkpieceSlotId == "B" ? 5 : 4;
-                if (item == null || item.SubItems.Count <= column) return;
+                if (item == null || item.Cells.Count <= column) return;
                 if (result.Status == PlcRivetingActionStatus.Ok)
                 {
                     // 三项合格即显示作业完成；顺序独立标注，不能因游标停在前孔而隐藏本孔合格证据。
                     var sequenceError = cycle.SequenceErrorHoleIds.Contains(result.HoleId);
                     var sequencePending = !cycle.SequenceCheckedActions.Contains(result.ActionId);
-                    item.SubItems[column].Text = sequenceError ? "已完成-顺序错误"
+                    item.Cells[column].Value = sequenceError ? "已完成-顺序错误"
                         : sequencePending ? "已完成-待顺序确认" : "已完成";
                     ApplySopStatusTextColor(item, column, sequenceError || sequencePending ? Color.Gold : Color.LimeGreen);
                 }
                 else
                 {
-                    item.SubItems[column].Text = result.Status == PlcRivetingActionStatus.Started ? $"枪{result.GunNumber}拉铆中"
+                    item.Cells[column].Value = result.Status == PlcRivetingActionStatus.Started ? $"枪{result.GunNumber}拉铆中"
                         : result.Status == PlcRivetingActionStatus.WaitingForVisual ? "待视觉确认"
                         : result.Status == PlcRivetingActionStatus.WaitingForResult ? "待拉力结果"
                         : result.Status == PlcRivetingActionStatus.Ng ? "拉力NG" : "拉铆证据异常";
@@ -437,10 +450,7 @@ namespace SOPMistakeProofing
             if (cycle.SequenceAlarmResult != null)
             {
                 result.Status = WorkpieceCycleStatus.Ng;
-                result.Reason = cycle.SequenceAlarmResult.Reason;
-                result.PendingHoleId = cycle.SequenceAlarmResult.PendingHoleId;
-                result.SequenceErrorHoleIds = cycle.SequenceAlarmResult.SequenceErrorHoleIds;
-                return;
+                result.Reason = "本件已触发立即NG；后续孔位已继续判定。" + result.Reason;
             }
             result.Reason = (result.Reason ?? string.Empty).Replace("未满足停留条件", "未完成拉铆联合判定或顺序确认")
                 .Replace("只有提前停留、未按正确顺序再次停留", "已取得作业合格证据、但顺序未确认");
@@ -452,7 +462,7 @@ namespace SOPMistakeProofing
                 if (result.Status == WorkpieceCycleStatus.Ok) result.Status = WorkpieceCycleStatus.Ng;
                 result.PendingHoleId = string.Join(",", new[] { result.PendingHoleId }.Where(value => !string.IsNullOrWhiteSpace(value))
                     .SelectMany(value => value.Split(',')).Concat(failed).Distinct(StringComparer.OrdinalIgnoreCase));
-                result.Reason += " 未取得本次三项合格证据的孔位：" + string.Join("、", failed) + "。";
+                result.Reason += " 未取得本次已启用条件合格证据的孔位：" + string.Join("、", failed) + "。";
             }
         }
     }

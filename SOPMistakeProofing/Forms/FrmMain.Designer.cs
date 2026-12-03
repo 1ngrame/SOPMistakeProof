@@ -28,7 +28,16 @@
         /// </summary>
         private void InitializeComponent()
         {
+            components = new System.ComponentModel.Container();
+            dailyProductionStatisticsTimer = new System.Windows.Forms.Timer(components);
+            dailyProductionStatisticsTimer.Interval = 1000;
+            dailyProductionStatisticsTimer.Tick += DailyProductionStatisticsTimer_Tick;
+            dailyProductionStatisticsTimer.Enabled = true;
             System.ComponentModel.ComponentResourceManager resources = new System.ComponentModel.ComponentResourceManager(typeof(FrmMain));
+            System.Windows.Forms.DataGridViewCellStyle diagnosticHeaderStyleA = new System.Windows.Forms.DataGridViewCellStyle();
+            System.Windows.Forms.DataGridViewCellStyle diagnosticCellStyleA = new System.Windows.Forms.DataGridViewCellStyle();
+            System.Windows.Forms.DataGridViewCellStyle diagnosticHeaderStyleB = new System.Windows.Forms.DataGridViewCellStyle();
+            System.Windows.Forms.DataGridViewCellStyle diagnosticCellStyleB = new System.Windows.Forms.DataGridViewCellStyle();
             tableLayoutPanel1 = new System.Windows.Forms.TableLayoutPanel();
             tableLayoutPanel2 = new System.Windows.Forms.TableLayoutPanel();
             tableLayoutPanel3 = new System.Windows.Forms.TableLayoutPanel();
@@ -57,34 +66,38 @@
             lbl_ActionName = new System.Windows.Forms.Label();
             tabControl1 = new System.Windows.Forms.TabControl();
             tabPage1 = new System.Windows.Forms.TabPage();
-            listView1 = new SOPMistakeProofing.Common.Controls.BufferedListView();
-            columnSopStepNo = new System.Windows.Forms.ColumnHeader();
-            columnSopHoleId = new System.Windows.Forms.ColumnHeader();
-            columnSopLane = new System.Windows.Forms.ColumnHeader();
-            columnSopElapsed = new System.Windows.Forms.ColumnHeader();
-            columnSopStatus = new System.Windows.Forms.ColumnHeader();
-            columnSopStatusB = new System.Windows.Forms.ColumnHeader();
-            columnDiagnosticVisual = new System.Windows.Forms.ColumnHeader();
-            columnDiagnosticTiming = new System.Windows.Forms.ColumnHeader();
-            columnDiagnosticForce = new System.Windows.Forms.ColumnHeader();
-            columnDiagnosticSequence = new System.Windows.Forms.ColumnHeader();
-            columnDiagnosticReason = new System.Windows.Forms.ColumnHeader();
+            dgvWorkpieceA = new SOPMistakeProofing.Common.Controls.BufferedDataGridView();
+            columnSopStepNo = new System.Windows.Forms.DataGridViewTextBoxColumn();
+            columnSopHoleId = new System.Windows.Forms.DataGridViewTextBoxColumn();
+            columnSopLane = new System.Windows.Forms.DataGridViewTextBoxColumn();
+            columnSopElapsed = new System.Windows.Forms.DataGridViewTextBoxColumn();
+            columnSopStatus = new System.Windows.Forms.DataGridViewTextBoxColumn();
+            columnSopStatusB = new System.Windows.Forms.DataGridViewTextBoxColumn();
+            columnDiagnosticVisual = new System.Windows.Forms.DataGridViewTextBoxColumn();
+            columnDiagnosticTiming = new System.Windows.Forms.DataGridViewTextBoxColumn();
+            columnDiagnosticForce = new System.Windows.Forms.DataGridViewTextBoxColumn();
+            columnDiagnosticSequence = new System.Windows.Forms.DataGridViewTextBoxColumn();
+            columnDiagnosticReason = new System.Windows.Forms.DataGridViewTextBoxColumn();
+            columnDiagnosticTakt = new System.Windows.Forms.DataGridViewTextBoxColumn();
             panelHoleDiagnostics = new System.Windows.Forms.Panel();
             lblDiagnosticCycle = new System.Windows.Forms.Label();
+            lblWorkpieceElapsedA = new System.Windows.Forms.Label();
             tabPageWorkpieceB = new System.Windows.Forms.TabPage();
-            listViewWorkpieceB = new SOPMistakeProofing.Common.Controls.BufferedListView();
+            dgvWorkpieceB = new SOPMistakeProofing.Common.Controls.BufferedDataGridView();
             lblDiagnosticCycleB = new System.Windows.Forms.Label();
-            columnBStepNo = new System.Windows.Forms.ColumnHeader();
-            columnBHoleId = new System.Windows.Forms.ColumnHeader();
-            columnBLane = new System.Windows.Forms.ColumnHeader();
-            columnBElapsed = new System.Windows.Forms.ColumnHeader();
-            columnBStatusA = new System.Windows.Forms.ColumnHeader();
-            columnBStatusB = new System.Windows.Forms.ColumnHeader();
-            columnBVisual = new System.Windows.Forms.ColumnHeader();
-            columnBTiming = new System.Windows.Forms.ColumnHeader();
-            columnBForce = new System.Windows.Forms.ColumnHeader();
-            columnBSequence = new System.Windows.Forms.ColumnHeader();
-            columnBReason = new System.Windows.Forms.ColumnHeader();
+            lblWorkpieceElapsedB = new System.Windows.Forms.Label();
+            columnBStepNo = new System.Windows.Forms.DataGridViewTextBoxColumn();
+            columnBHoleId = new System.Windows.Forms.DataGridViewTextBoxColumn();
+            columnBLane = new System.Windows.Forms.DataGridViewTextBoxColumn();
+            columnBElapsed = new System.Windows.Forms.DataGridViewTextBoxColumn();
+            columnBStatusA = new System.Windows.Forms.DataGridViewTextBoxColumn();
+            columnBStatusB = new System.Windows.Forms.DataGridViewTextBoxColumn();
+            columnBVisual = new System.Windows.Forms.DataGridViewTextBoxColumn();
+            columnBTiming = new System.Windows.Forms.DataGridViewTextBoxColumn();
+            columnBForce = new System.Windows.Forms.DataGridViewTextBoxColumn();
+            columnBSequence = new System.Windows.Forms.DataGridViewTextBoxColumn();
+            columnBReason = new System.Windows.Forms.DataGridViewTextBoxColumn();
+            columnBTakt = new System.Windows.Forms.DataGridViewTextBoxColumn();
             tabPageSystemLog = new System.Windows.Forms.TabPage();
             txt_SystemLog = new System.Windows.Forms.TextBox();
             statusStrip1 = new System.Windows.Forms.StatusStrip();
@@ -140,8 +153,10 @@
             tableLayoutPanel11.SuspendLayout();
             tabControl1.SuspendLayout();
             tabPage1.SuspendLayout();
+            ((System.ComponentModel.ISupportInitialize)dgvWorkpieceA).BeginInit();
             panelHoleDiagnostics.SuspendLayout();
             tabPageWorkpieceB.SuspendLayout();
+            ((System.ComponentModel.ISupportInitialize)dgvWorkpieceB).BeginInit();
             tabPageSystemLog.SuspendLayout();
             statusStrip1.SuspendLayout();
             menuStrip1.SuspendLayout();
@@ -379,7 +394,7 @@
             label7.Name = "label7";
             label7.Size = new System.Drawing.Size(182, 44);
             label7.TabIndex = 3;
-            label7.Text = "OK作业";
+            label7.Text = "今日OK";
             label7.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
             // 
             // lbl_OKCount
@@ -419,7 +434,7 @@
             label9.Name = "label9";
             label9.Size = new System.Drawing.Size(182, 44);
             label9.TabIndex = 3;
-            label9.Text = "NG作业";
+            label9.Text = "今日NG";
             label9.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
             // 
             // lbl_NGCount
@@ -459,7 +474,7 @@
             label11.Name = "label11";
             label11.Size = new System.Drawing.Size(184, 44);
             label11.TabIndex = 3;
-            label11.Text = "检测异常";
+            label11.Text = "今日异常";
             label11.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
             // 
             // lbl_ErrorCount
@@ -528,7 +543,7 @@
             // tabPage1
             // 
             tabPage1.BackColor = System.Drawing.Color.FromArgb(18, 32, 43);
-            tabPage1.Controls.Add(listView1);
+            tabPage1.Controls.Add(dgvWorkpieceA);
             tabPage1.Controls.Add(panelHoleDiagnostics);
             tabPage1.Location = new System.Drawing.Point(4, 26);
             tabPage1.Name = "tabPage1";
@@ -537,89 +552,153 @@
             tabPage1.TabIndex = 0;
             tabPage1.Text = "工件A";
             // 
-            // listView1
-            // 
-            listView1.BackColor = System.Drawing.Color.FromArgb(18, 32, 43);
-            listView1.BorderStyle = System.Windows.Forms.BorderStyle.FixedSingle;
-            listView1.Columns.AddRange(new System.Windows.Forms.ColumnHeader[] { columnSopStepNo, columnSopHoleId, columnSopLane, columnSopElapsed, columnSopStatus, columnSopStatusB, columnDiagnosticVisual, columnDiagnosticTiming, columnDiagnosticForce, columnDiagnosticSequence, columnDiagnosticReason });
-            listView1.Dock = System.Windows.Forms.DockStyle.Fill;
-            listView1.ForeColor = System.Drawing.Color.FromArgb(225, 235, 242);
-            listView1.FullRowSelect = true;
-            listView1.HeaderStyle = System.Windows.Forms.ColumnHeaderStyle.Nonclickable;
-            listView1.Location = new System.Drawing.Point(3, 35);
-            listView1.MultiSelect = false;
-            listView1.HideSelection = false;
-            listView1.Name = "listView1";
-            listView1.ShowItemToolTips = true;
-            listView1.Size = new System.Drawing.Size(570, 606);
-            listView1.TabIndex = 1;
-            listView1.UseCompatibleStateImageBehavior = false;
-            listView1.View = System.Windows.Forms.View.Details;
-            listView1.SelectedIndexChanged += ListView1_SelectedIndexChanged;
-            listView1.SizeChanged += DiagnosticTable_SizeChanged;
+            // dgvWorkpieceA
+            //
+            dgvWorkpieceA.AllowUserToAddRows = false;
+            dgvWorkpieceA.AllowUserToDeleteRows = false;
+            dgvWorkpieceA.AllowUserToOrderColumns = false;
+            dgvWorkpieceA.AllowUserToResizeColumns = false;
+            dgvWorkpieceA.AllowUserToResizeRows = false;
+            dgvWorkpieceA.AutoGenerateColumns = false;
+            dgvWorkpieceA.AutoSizeColumnsMode = System.Windows.Forms.DataGridViewAutoSizeColumnsMode.None;
+            dgvWorkpieceA.AutoSizeRowsMode = System.Windows.Forms.DataGridViewAutoSizeRowsMode.None;
+            dgvWorkpieceA.BackgroundColor = System.Drawing.Color.FromArgb(18, 32, 43);
+            dgvWorkpieceA.BorderStyle = System.Windows.Forms.BorderStyle.FixedSingle;
+            dgvWorkpieceA.CellBorderStyle = System.Windows.Forms.DataGridViewCellBorderStyle.SingleHorizontal;
+            dgvWorkpieceA.ColumnHeadersBorderStyle = System.Windows.Forms.DataGridViewHeaderBorderStyle.None;
+            dgvWorkpieceA.AdvancedColumnHeadersBorderStyle.Bottom = System.Windows.Forms.DataGridViewAdvancedCellBorderStyle.Single;
+            diagnosticHeaderStyleA.Alignment = System.Windows.Forms.DataGridViewContentAlignment.MiddleLeft;
+            diagnosticHeaderStyleA.BackColor = System.Drawing.SystemColors.Window;
+            diagnosticHeaderStyleA.ForeColor = System.Drawing.SystemColors.ControlText;
+            diagnosticHeaderStyleA.SelectionBackColor = System.Drawing.SystemColors.Window;
+            diagnosticHeaderStyleA.SelectionForeColor = System.Drawing.SystemColors.ControlText;
+            diagnosticHeaderStyleA.WrapMode = System.Windows.Forms.DataGridViewTriState.False;
+            dgvWorkpieceA.ColumnHeadersDefaultCellStyle = diagnosticHeaderStyleA;
+            dgvWorkpieceA.ColumnHeadersHeight = 24;
+            dgvWorkpieceA.ColumnHeadersHeightSizeMode = System.Windows.Forms.DataGridViewColumnHeadersHeightSizeMode.DisableResizing;
+            dgvWorkpieceA.Columns.AddRange(new System.Windows.Forms.DataGridViewColumn[] { columnSopStepNo, columnSopHoleId, columnSopLane, columnSopElapsed, columnSopStatus, columnSopStatusB, columnDiagnosticVisual, columnDiagnosticTiming, columnDiagnosticForce, columnDiagnosticSequence, columnDiagnosticReason, columnDiagnosticTakt });
+            diagnosticCellStyleA.Alignment = System.Windows.Forms.DataGridViewContentAlignment.MiddleLeft;
+            diagnosticCellStyleA.BackColor = System.Drawing.Color.FromArgb(18, 32, 43);
+            diagnosticCellStyleA.ForeColor = System.Drawing.Color.FromArgb(225, 235, 242);
+            diagnosticCellStyleA.SelectionBackColor = System.Drawing.SystemColors.Highlight;
+            diagnosticCellStyleA.SelectionForeColor = System.Drawing.SystemColors.HighlightText;
+            diagnosticCellStyleA.WrapMode = System.Windows.Forms.DataGridViewTriState.False;
+            dgvWorkpieceA.DefaultCellStyle = diagnosticCellStyleA;
+            dgvWorkpieceA.Dock = System.Windows.Forms.DockStyle.Fill;
+            dgvWorkpieceA.EnableHeadersVisualStyles = false;
+            dgvWorkpieceA.ForeColor = System.Drawing.Color.FromArgb(225, 235, 242);
+            dgvWorkpieceA.GridColor = System.Drawing.Color.FromArgb(65, 83, 96);
+            dgvWorkpieceA.Location = new System.Drawing.Point(3, 35);
+            dgvWorkpieceA.MultiSelect = false;
+            dgvWorkpieceA.Name = "dgvWorkpieceA";
+            dgvWorkpieceA.ReadOnly = true;
+            dgvWorkpieceA.RowHeadersVisible = false;
+            dgvWorkpieceA.RowTemplate.Height = 22;
+            dgvWorkpieceA.RowTemplate.Resizable = System.Windows.Forms.DataGridViewTriState.False;
+            dgvWorkpieceA.SelectionMode = System.Windows.Forms.DataGridViewSelectionMode.FullRowSelect;
+            dgvWorkpieceA.ShowCellToolTips = true;
+            dgvWorkpieceA.Size = new System.Drawing.Size(570, 606);
+            dgvWorkpieceA.TabIndex = 1;
+            dgvWorkpieceA.SelectionChanged += DiagnosticGrid_SelectionChanged;
+            dgvWorkpieceA.SizeChanged += DiagnosticTable_SizeChanged;
             // 
             // columnSopStepNo
             // 
-            columnSopStepNo.Text = "AIDT序号";
+            columnSopStepNo.HeaderText = "孔位";
+            columnSopStepNo.Name = "columnSopStepNo";
+            columnSopStepNo.SortMode = System.Windows.Forms.DataGridViewColumnSortMode.NotSortable;
             columnSopStepNo.Width = 88;
             // 
             // columnSopHoleId
             // 
-            columnSopHoleId.Text = "孔位";
-            columnSopHoleId.Width = 0;
+            columnSopHoleId.HeaderText = "孔位";
+            columnSopHoleId.Visible = false;
+            columnSopHoleId.Name = "columnSopHoleId";
+            columnSopHoleId.SortMode = System.Windows.Forms.DataGridViewColumnSortMode.NotSortable;
+            columnSopHoleId.Width = 60;
             // 
             // columnSopLane
             // 
-            columnSopLane.Text = "通路";
-            columnSopLane.Width = 0;
+            columnSopLane.HeaderText = "通路";
+            columnSopLane.Visible = false;
+            columnSopLane.Name = "columnSopLane";
+            columnSopLane.SortMode = System.Windows.Forms.DataGridViewColumnSortMode.NotSortable;
+            columnSopLane.Width = 60;
             // 
             // columnSopElapsed
             // 
-            columnSopElapsed.Text = "动作耗时";
-            columnSopElapsed.Width = 0;
+            columnSopElapsed.HeaderText = "动作耗时";
+            columnSopElapsed.Visible = false;
+            columnSopElapsed.Name = "columnSopElapsed";
+            columnSopElapsed.SortMode = System.Windows.Forms.DataGridViewColumnSortMode.NotSortable;
+            columnSopElapsed.Width = 60;
             // 
             // columnSopStatus
             // 
-            columnSopStatus.Text = "工件A";
-            columnSopStatus.Width = 0;
+            columnSopStatus.HeaderText = "工件A";
+            columnSopStatus.Visible = false;
+            columnSopStatus.Name = "columnSopStatus";
+            columnSopStatus.SortMode = System.Windows.Forms.DataGridViewColumnSortMode.NotSortable;
+            columnSopStatus.Width = 60;
             // 
             // columnSopStatusB
             // 
-            columnSopStatusB.Text = "工件B";
-            columnSopStatusB.Width = 0;
+            columnSopStatusB.HeaderText = "工件B";
+            columnSopStatusB.Visible = false;
+            columnSopStatusB.Name = "columnSopStatusB";
+            columnSopStatusB.SortMode = System.Windows.Forms.DataGridViewColumnSortMode.NotSortable;
+            columnSopStatusB.Width = 60;
             // 
             // columnDiagnosticVisual
             // 
-            columnDiagnosticVisual.Text = "视觉";
+            columnDiagnosticVisual.HeaderText = "视觉";
+            columnDiagnosticVisual.Name = "columnDiagnosticVisual";
+            columnDiagnosticVisual.SortMode = System.Windows.Forms.DataGridViewColumnSortMode.NotSortable;
             columnDiagnosticVisual.Width = 68;
             // 
             // columnDiagnosticTiming
             // 
-            columnDiagnosticTiming.Text = "起止";
+            columnDiagnosticTiming.HeaderText = "起止";
+            columnDiagnosticTiming.Name = "columnDiagnosticTiming";
+            columnDiagnosticTiming.SortMode = System.Windows.Forms.DataGridViewColumnSortMode.NotSortable;
             columnDiagnosticTiming.Width = 68;
             // 
             // columnDiagnosticForce
             // 
-            columnDiagnosticForce.Text = "拉力";
+            columnDiagnosticForce.HeaderText = "拉力";
+            columnDiagnosticForce.Name = "columnDiagnosticForce";
+            columnDiagnosticForce.SortMode = System.Windows.Forms.DataGridViewColumnSortMode.NotSortable;
             columnDiagnosticForce.Width = 68;
             // 
             // columnDiagnosticSequence
             // 
-            columnDiagnosticSequence.Text = "顺序";
+            columnDiagnosticSequence.HeaderText = "顺序";
+            columnDiagnosticSequence.Name = "columnDiagnosticSequence";
+            columnDiagnosticSequence.SortMode = System.Windows.Forms.DataGridViewColumnSortMode.NotSortable;
             columnDiagnosticSequence.Width = 68;
             // 
             // columnDiagnosticReason
             // 
-            columnDiagnosticReason.Text = "原因／动作";
+            columnDiagnosticReason.HeaderText = "原因／动作";
+            columnDiagnosticReason.Name = "columnDiagnosticReason";
+            columnDiagnosticReason.SortMode = System.Windows.Forms.DataGridViewColumnSortMode.NotSortable;
             columnDiagnosticReason.Width = 180;
+            // columnDiagnosticTakt
+            columnDiagnosticTakt.HeaderText = "节拍(s)";
+            columnDiagnosticTakt.Name = "columnDiagnosticTakt";
+            columnDiagnosticTakt.SortMode = System.Windows.Forms.DataGridViewColumnSortMode.NotSortable;
+            columnDiagnosticTakt.Width = 78;
+            columnDiagnosticTakt.DisplayIndex = 10;
+            columnDiagnosticTakt.ToolTipText = "上一孔完成至当前孔完成的耗时；首孔从工件开始计时。";
             // 
             // panelHoleDiagnostics
             // 
             panelHoleDiagnostics.Controls.Add(lblDiagnosticCycle);
+            panelHoleDiagnostics.Controls.Add(lblWorkpieceElapsedA);
             panelHoleDiagnostics.Dock = System.Windows.Forms.DockStyle.Top;
             panelHoleDiagnostics.Location = new System.Drawing.Point(3, 3);
             panelHoleDiagnostics.Name = "panelHoleDiagnostics";
-            panelHoleDiagnostics.Size = new System.Drawing.Size(570, 32);
+            panelHoleDiagnostics.Size = new System.Drawing.Size(570, 56);
             panelHoleDiagnostics.TabIndex = 2;
             // 
             // lblDiagnosticCycle
@@ -632,11 +711,19 @@
             lblDiagnosticCycle.TabIndex = 0;
             lblDiagnosticCycle.Text = "等待启动";
             lblDiagnosticCycle.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
+            // lblWorkpieceElapsedA
+            lblWorkpieceElapsedA.Dock = System.Windows.Forms.DockStyle.Bottom;
+            lblWorkpieceElapsedA.ForeColor = System.Drawing.Color.FromArgb(89, 217, 239);
+            lblWorkpieceElapsedA.Name = "lblWorkpieceElapsedA";
+            lblWorkpieceElapsedA.Size = new System.Drawing.Size(570, 24);
+            lblWorkpieceElapsedA.Text = "整件耗时：—";
+            lblWorkpieceElapsedA.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
             //
             // tabPageWorkpieceB
             //
             tabPageWorkpieceB.BackColor = System.Drawing.Color.FromArgb(18, 32, 43);
-            tabPageWorkpieceB.Controls.Add(listViewWorkpieceB);
+            tabPageWorkpieceB.Controls.Add(dgvWorkpieceB);
+            tabPageWorkpieceB.Controls.Add(lblWorkpieceElapsedB);
             tabPageWorkpieceB.Controls.Add(lblDiagnosticCycleB);
             tabPageWorkpieceB.Location = new System.Drawing.Point(4, 26);
             tabPageWorkpieceB.Name = "tabPageWorkpieceB";
@@ -645,24 +732,55 @@
             tabPageWorkpieceB.TabIndex = 1;
             tabPageWorkpieceB.Text = "工件B";
             //
-            // listViewWorkpieceB
+            // dgvWorkpieceB
             //
-            listViewWorkpieceB.BackColor = System.Drawing.Color.FromArgb(18, 32, 43);
-            listViewWorkpieceB.ForeColor = System.Drawing.Color.FromArgb(225, 235, 242);
-            listViewWorkpieceB.Columns.AddRange(new System.Windows.Forms.ColumnHeader[] { columnBStepNo, columnBHoleId, columnBLane, columnBElapsed, columnBStatusA, columnBStatusB, columnBVisual, columnBTiming, columnBForce, columnBSequence, columnBReason });
-            listViewWorkpieceB.Dock = System.Windows.Forms.DockStyle.Fill;
-            listViewWorkpieceB.FullRowSelect = true;
-            listViewWorkpieceB.HideSelection = false;
-            listViewWorkpieceB.HeaderStyle = System.Windows.Forms.ColumnHeaderStyle.Nonclickable;
-            listViewWorkpieceB.MultiSelect = false;
-            listViewWorkpieceB.Name = "listViewWorkpieceB";
-            listViewWorkpieceB.ShowItemToolTips = true;
-            listViewWorkpieceB.Size = new System.Drawing.Size(570, 606);
-            listViewWorkpieceB.TabIndex = 0;
-            listViewWorkpieceB.UseCompatibleStateImageBehavior = false;
-            listViewWorkpieceB.View = System.Windows.Forms.View.Details;
-            listViewWorkpieceB.SelectedIndexChanged += ListView1_SelectedIndexChanged;
-            listViewWorkpieceB.SizeChanged += DiagnosticTable_SizeChanged;
+            dgvWorkpieceB.AllowUserToAddRows = false;
+            dgvWorkpieceB.AllowUserToDeleteRows = false;
+            dgvWorkpieceB.AllowUserToOrderColumns = false;
+            dgvWorkpieceB.AllowUserToResizeColumns = false;
+            dgvWorkpieceB.AllowUserToResizeRows = false;
+            dgvWorkpieceB.AutoGenerateColumns = false;
+            dgvWorkpieceB.AutoSizeColumnsMode = System.Windows.Forms.DataGridViewAutoSizeColumnsMode.None;
+            dgvWorkpieceB.AutoSizeRowsMode = System.Windows.Forms.DataGridViewAutoSizeRowsMode.None;
+            dgvWorkpieceB.BackgroundColor = System.Drawing.Color.FromArgb(18, 32, 43);
+            dgvWorkpieceB.BorderStyle = System.Windows.Forms.BorderStyle.FixedSingle;
+            dgvWorkpieceB.CellBorderStyle = System.Windows.Forms.DataGridViewCellBorderStyle.SingleHorizontal;
+            dgvWorkpieceB.ColumnHeadersBorderStyle = System.Windows.Forms.DataGridViewHeaderBorderStyle.None;
+            dgvWorkpieceB.AdvancedColumnHeadersBorderStyle.Bottom = System.Windows.Forms.DataGridViewAdvancedCellBorderStyle.Single;
+            diagnosticHeaderStyleB.Alignment = System.Windows.Forms.DataGridViewContentAlignment.MiddleLeft;
+            diagnosticHeaderStyleB.BackColor = System.Drawing.SystemColors.Window;
+            diagnosticHeaderStyleB.ForeColor = System.Drawing.SystemColors.ControlText;
+            diagnosticHeaderStyleB.SelectionBackColor = System.Drawing.SystemColors.Window;
+            diagnosticHeaderStyleB.SelectionForeColor = System.Drawing.SystemColors.ControlText;
+            diagnosticHeaderStyleB.WrapMode = System.Windows.Forms.DataGridViewTriState.False;
+            dgvWorkpieceB.ColumnHeadersDefaultCellStyle = diagnosticHeaderStyleB;
+            dgvWorkpieceB.ColumnHeadersHeight = 24;
+            dgvWorkpieceB.ColumnHeadersHeightSizeMode = System.Windows.Forms.DataGridViewColumnHeadersHeightSizeMode.DisableResizing;
+            dgvWorkpieceB.Columns.AddRange(new System.Windows.Forms.DataGridViewColumn[] { columnBStepNo, columnBHoleId, columnBLane, columnBElapsed, columnBStatusA, columnBStatusB, columnBVisual, columnBTiming, columnBForce, columnBSequence, columnBReason, columnBTakt });
+            diagnosticCellStyleB.Alignment = System.Windows.Forms.DataGridViewContentAlignment.MiddleLeft;
+            diagnosticCellStyleB.BackColor = System.Drawing.Color.FromArgb(18, 32, 43);
+            diagnosticCellStyleB.ForeColor = System.Drawing.Color.FromArgb(225, 235, 242);
+            diagnosticCellStyleB.SelectionBackColor = System.Drawing.SystemColors.Highlight;
+            diagnosticCellStyleB.SelectionForeColor = System.Drawing.SystemColors.HighlightText;
+            diagnosticCellStyleB.WrapMode = System.Windows.Forms.DataGridViewTriState.False;
+            dgvWorkpieceB.DefaultCellStyle = diagnosticCellStyleB;
+            dgvWorkpieceB.Dock = System.Windows.Forms.DockStyle.Fill;
+            dgvWorkpieceB.EnableHeadersVisualStyles = false;
+            dgvWorkpieceB.ForeColor = System.Drawing.Color.FromArgb(225, 235, 242);
+            dgvWorkpieceB.GridColor = System.Drawing.Color.FromArgb(65, 83, 96);
+            dgvWorkpieceB.Location = new System.Drawing.Point(3, 35);
+            dgvWorkpieceB.MultiSelect = false;
+            dgvWorkpieceB.Name = "dgvWorkpieceB";
+            dgvWorkpieceB.ReadOnly = true;
+            dgvWorkpieceB.RowHeadersVisible = false;
+            dgvWorkpieceB.RowTemplate.Height = 22;
+            dgvWorkpieceB.RowTemplate.Resizable = System.Windows.Forms.DataGridViewTriState.False;
+            dgvWorkpieceB.SelectionMode = System.Windows.Forms.DataGridViewSelectionMode.FullRowSelect;
+            dgvWorkpieceB.ShowCellToolTips = true;
+            dgvWorkpieceB.Size = new System.Drawing.Size(570, 606);
+            dgvWorkpieceB.TabIndex = 0;
+            dgvWorkpieceB.SelectionChanged += DiagnosticGrid_SelectionChanged;
+            dgvWorkpieceB.SizeChanged += DiagnosticTable_SizeChanged;
             //
             // lblDiagnosticCycleB
             //
@@ -672,28 +790,69 @@
             lblDiagnosticCycleB.Size = new System.Drawing.Size(570, 32);
             lblDiagnosticCycleB.Text = "等待启动";
             lblDiagnosticCycleB.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
-            columnBStepNo.Text = "孔位";
+            columnBStepNo.HeaderText = "孔位";
+            columnBStepNo.Name = "columnBStepNo";
+            columnBStepNo.SortMode = System.Windows.Forms.DataGridViewColumnSortMode.NotSortable;
             columnBStepNo.Width = 88;
-            columnBHoleId.Text = "孔位";
-            columnBHoleId.Width = 0;
-            columnBLane.Text = "通路";
-            columnBLane.Width = 0;
-            columnBElapsed.Text = "动作耗时";
-            columnBElapsed.Width = 0;
-            columnBStatusA.Text = "工件A";
-            columnBStatusA.Width = 0;
-            columnBStatusB.Text = "工件B";
-            columnBStatusB.Width = 0;
-            columnBVisual.Text = "视觉";
+            columnBHoleId.HeaderText = "孔位";
+            columnBHoleId.Visible = false;
+            columnBHoleId.Name = "columnBHoleId";
+            columnBHoleId.SortMode = System.Windows.Forms.DataGridViewColumnSortMode.NotSortable;
+            columnBHoleId.Width = 60;
+            columnBLane.HeaderText = "通路";
+            columnBLane.Visible = false;
+            columnBLane.Name = "columnBLane";
+            columnBLane.SortMode = System.Windows.Forms.DataGridViewColumnSortMode.NotSortable;
+            columnBLane.Width = 60;
+            columnBElapsed.HeaderText = "动作耗时";
+            columnBElapsed.Visible = false;
+            columnBElapsed.Name = "columnBElapsed";
+            columnBElapsed.SortMode = System.Windows.Forms.DataGridViewColumnSortMode.NotSortable;
+            columnBElapsed.Width = 60;
+            columnBStatusA.HeaderText = "工件A";
+            columnBStatusA.Visible = false;
+            columnBStatusA.Name = "columnBStatusA";
+            columnBStatusA.SortMode = System.Windows.Forms.DataGridViewColumnSortMode.NotSortable;
+            columnBStatusA.Width = 60;
+            columnBStatusB.HeaderText = "工件B";
+            columnBStatusB.Visible = false;
+            columnBStatusB.Name = "columnBStatusB";
+            columnBStatusB.SortMode = System.Windows.Forms.DataGridViewColumnSortMode.NotSortable;
+            columnBStatusB.Width = 60;
+            columnBVisual.HeaderText = "视觉";
+            columnBVisual.Name = "columnBVisual";
+            columnBVisual.SortMode = System.Windows.Forms.DataGridViewColumnSortMode.NotSortable;
             columnBVisual.Width = 68;
-            columnBTiming.Text = "起止";
+            columnBTiming.HeaderText = "起止";
+            columnBTiming.Name = "columnBTiming";
+            columnBTiming.SortMode = System.Windows.Forms.DataGridViewColumnSortMode.NotSortable;
             columnBTiming.Width = 68;
-            columnBForce.Text = "拉力";
+            columnBForce.HeaderText = "拉力";
+            columnBForce.Name = "columnBForce";
+            columnBForce.SortMode = System.Windows.Forms.DataGridViewColumnSortMode.NotSortable;
             columnBForce.Width = 68;
-            columnBSequence.Text = "顺序";
+            columnBSequence.HeaderText = "顺序";
+            columnBSequence.Name = "columnBSequence";
+            columnBSequence.SortMode = System.Windows.Forms.DataGridViewColumnSortMode.NotSortable;
             columnBSequence.Width = 68;
-            columnBReason.Text = "原因／动作";
+            columnBReason.HeaderText = "原因／动作";
+            columnBReason.Name = "columnBReason";
+            columnBReason.SortMode = System.Windows.Forms.DataGridViewColumnSortMode.NotSortable;
             columnBReason.Width = 180;
+            // columnBTakt
+            columnBTakt.HeaderText = "节拍(s)";
+            columnBTakt.Name = "columnBTakt";
+            columnBTakt.SortMode = System.Windows.Forms.DataGridViewColumnSortMode.NotSortable;
+            columnBTakt.Width = 78;
+            columnBTakt.DisplayIndex = 10;
+            columnBTakt.ToolTipText = "上一孔完成至当前孔完成的耗时；首孔从工件开始计时。";
+            // lblWorkpieceElapsedB
+            lblWorkpieceElapsedB.Dock = System.Windows.Forms.DockStyle.Top;
+            lblWorkpieceElapsedB.ForeColor = System.Drawing.Color.FromArgb(89, 217, 239);
+            lblWorkpieceElapsedB.Name = "lblWorkpieceElapsedB";
+            lblWorkpieceElapsedB.Size = new System.Drawing.Size(570, 24);
+            lblWorkpieceElapsedB.Text = "整件耗时：—";
+            lblWorkpieceElapsedB.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
             // 
             // tabPageSystemLog
             // 
@@ -769,7 +928,7 @@
             Ts_SoftwareVersion.Name = "Ts_SoftwareVersion";
             Ts_SoftwareVersion.Size = new System.Drawing.Size(1216, 15);
             Ts_SoftwareVersion.Spring = true;
-            Ts_SoftwareVersion.Text = "软件版本：V1.0.2.2";
+            Ts_SoftwareVersion.Text = "软件版本：V1.0.2.4";
             Ts_SoftwareVersion.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
             // 
             // Ts_AidtVersion
@@ -1016,7 +1175,7 @@
             数据统计ToolStripMenuItem.Name = "数据统计ToolStripMenuItem";
             数据统计ToolStripMenuItem.Size = new System.Drawing.Size(77, 24);
             数据统计ToolStripMenuItem.Text = "数据统计";
-            数据统计ToolStripMenuItem.Visible = false;
+            数据统计ToolStripMenuItem.Visible = true;
             数据统计ToolStripMenuItem.Click += 数据统计ToolStripMenuItem_Click;
             // 
             // 参数设置ToolStripMenuItem
@@ -1076,8 +1235,10 @@
             tableLayoutPanel11.ResumeLayout(false);
             tableLayoutPanel11.PerformLayout();
             tabControl1.ResumeLayout(false);
+            ((System.ComponentModel.ISupportInitialize)dgvWorkpieceA).EndInit();
             tabPage1.ResumeLayout(false);
             panelHoleDiagnostics.ResumeLayout(false);
+            ((System.ComponentModel.ISupportInitialize)dgvWorkpieceB).EndInit();
             tabPageWorkpieceB.ResumeLayout(false);
             tabPageSystemLog.ResumeLayout(false);
             tabPageSystemLog.PerformLayout();
@@ -1097,19 +1258,21 @@
         private System.Windows.Forms.TableLayoutPanel tableLayoutPanel3;
         private System.Windows.Forms.TableLayoutPanel tableLayoutPanel4;
         private System.Windows.Forms.TabPage tabPageWorkpieceB;
-        private Common.Controls.BufferedListView listViewWorkpieceB;
+        private Common.Controls.BufferedDataGridView dgvWorkpieceB;
         private System.Windows.Forms.Label lblDiagnosticCycleB;
-        private System.Windows.Forms.ColumnHeader columnBStepNo;
-        private System.Windows.Forms.ColumnHeader columnBHoleId;
-        private System.Windows.Forms.ColumnHeader columnBLane;
-        private System.Windows.Forms.ColumnHeader columnBElapsed;
-        private System.Windows.Forms.ColumnHeader columnBStatusA;
-        private System.Windows.Forms.ColumnHeader columnBStatusB;
-        private System.Windows.Forms.ColumnHeader columnBVisual;
-        private System.Windows.Forms.ColumnHeader columnBTiming;
-        private System.Windows.Forms.ColumnHeader columnBForce;
-        private System.Windows.Forms.ColumnHeader columnBSequence;
-        private System.Windows.Forms.ColumnHeader columnBReason;
+        private System.Windows.Forms.Label lblWorkpieceElapsedB;
+        private System.Windows.Forms.DataGridViewTextBoxColumn columnBStepNo;
+        private System.Windows.Forms.DataGridViewTextBoxColumn columnBHoleId;
+        private System.Windows.Forms.DataGridViewTextBoxColumn columnBLane;
+        private System.Windows.Forms.DataGridViewTextBoxColumn columnBElapsed;
+        private System.Windows.Forms.DataGridViewTextBoxColumn columnBStatusA;
+        private System.Windows.Forms.DataGridViewTextBoxColumn columnBStatusB;
+        private System.Windows.Forms.DataGridViewTextBoxColumn columnBVisual;
+        private System.Windows.Forms.DataGridViewTextBoxColumn columnBTiming;
+        private System.Windows.Forms.DataGridViewTextBoxColumn columnBForce;
+        private System.Windows.Forms.DataGridViewTextBoxColumn columnBSequence;
+        private System.Windows.Forms.DataGridViewTextBoxColumn columnBReason;
+        private System.Windows.Forms.DataGridViewTextBoxColumn columnBTakt;
         private System.Windows.Forms.TextBox txt_SystemLog;
         private System.Windows.Forms.TabPage tabPageSystemLog;
         private System.Windows.Forms.Panel panel1;
@@ -1141,17 +1304,19 @@
         private System.Windows.Forms.TabPage tabPage1;
         private System.Windows.Forms.Panel panelHoleDiagnostics;
         private System.Windows.Forms.Label lblDiagnosticCycle;
-        private System.Windows.Forms.ColumnHeader columnDiagnosticVisual;
-        private System.Windows.Forms.ColumnHeader columnDiagnosticTiming;
-        private System.Windows.Forms.ColumnHeader columnDiagnosticForce;
-        private System.Windows.Forms.ColumnHeader columnDiagnosticSequence;
-        private System.Windows.Forms.ColumnHeader columnDiagnosticReason;
-        private System.Windows.Forms.ColumnHeader columnSopStepNo;
-        private System.Windows.Forms.ColumnHeader columnSopHoleId;
-        private System.Windows.Forms.ColumnHeader columnSopLane;
-        private System.Windows.Forms.ColumnHeader columnSopElapsed;
-        private System.Windows.Forms.ColumnHeader columnSopStatus;
-        private System.Windows.Forms.ColumnHeader columnSopStatusB;
+        private System.Windows.Forms.Label lblWorkpieceElapsedA;
+        private System.Windows.Forms.DataGridViewTextBoxColumn columnDiagnosticVisual;
+        private System.Windows.Forms.DataGridViewTextBoxColumn columnDiagnosticTiming;
+        private System.Windows.Forms.DataGridViewTextBoxColumn columnDiagnosticForce;
+        private System.Windows.Forms.DataGridViewTextBoxColumn columnDiagnosticSequence;
+        private System.Windows.Forms.DataGridViewTextBoxColumn columnDiagnosticReason;
+        private System.Windows.Forms.DataGridViewTextBoxColumn columnDiagnosticTakt;
+        private System.Windows.Forms.DataGridViewTextBoxColumn columnSopStepNo;
+        private System.Windows.Forms.DataGridViewTextBoxColumn columnSopHoleId;
+        private System.Windows.Forms.DataGridViewTextBoxColumn columnSopLane;
+        private System.Windows.Forms.DataGridViewTextBoxColumn columnSopElapsed;
+        private System.Windows.Forms.DataGridViewTextBoxColumn columnSopStatus;
+        private System.Windows.Forms.DataGridViewTextBoxColumn columnSopStatusB;
         private System.Windows.Forms.Label lbl_CarModel;
         private System.Windows.Forms.Label lbl_ActionName;
         private System.Windows.Forms.Label lbl_ErrorCount;
@@ -1184,7 +1349,8 @@
         private Common.Controls.NativeVideoPictureBox pictureBox3;
         private Common.Controls.NativeVideoPictureBox pictureBox4;
         private System.Windows.Forms.Label lbl_Conclusion;
-        private Common.Controls.BufferedListView listView1;
+        private Common.Controls.BufferedDataGridView dgvWorkpieceA;
+        private System.Windows.Forms.Timer dailyProductionStatisticsTimer;
     }
 }
 

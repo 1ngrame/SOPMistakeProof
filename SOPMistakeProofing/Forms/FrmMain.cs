@@ -159,6 +159,12 @@ namespace SOPMistakeProofing
             public object SyncRoot { get; } = new object();
             public System.Threading.Timer PollingTimer { get; set; }
             public int PollingBusy;
+            public System.Threading.Timer HealthTimer;
+            public int HealthBusy;
+            public bool LastHeartbeatValue;
+            public int HealthGeneration;
+            public bool CommunicationStopped = true;
+            public string LastHealthMessage;
             public bool Connected;
             public string LastError { get; set; } = string.Empty;
             public string LastCarModel { get; set; } = string.Empty;
@@ -278,6 +284,10 @@ namespace SOPMistakeProofing
             public bool HasSequenceError { get; set; }
 
             public bool ImmediateMissingHoleNgEnabled { get; set; } // 工件开始时冻结报警策略，配置修改从下一件生效。
+            public bool ForceResultValidationEnabled { get; set; } = true; // 本件是否要求拉力结果，关闭时仍验证视觉和起止。
+            public bool StartedByPlc { get; set; } // 手动调试和纯视觉周期不计入生产数据库。
+            public DateTime? ActualPlcEndTimestamp { get; set; } // 冻结首次真实结束边沿，不含补帧/异常收尾耗时。
+            public bool ProductionRecordSaved { get; set; }
 
             public WorkpieceCycleResult SequenceAlarmResult { get; set; } // 顺序报警锁存，只有新工件周期不继承。
             public bool SequenceAlarmPublished { get; set; }
@@ -285,6 +295,7 @@ namespace SOPMistakeProofing
 
             public Dictionary<string, string> DiagnosticSequenceReasons { get; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             public HashSet<string> DiagnosticVisualObservedHoles { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            public Dictionary<string, DateTime> VisualHoleCompletionTimes { get; } = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
             public bool PlcModeEnabled { get; set; } = true; // 本件开始时冻结模式，参数变化从下一件生效。
             public PlcRivetingActionGate RivetingGate { get; set; }
             public int GunCount { get; set; }
@@ -1104,8 +1115,9 @@ namespace SOPMistakeProofing
         /// <summary>
         /// 选择右侧表格孔位时，在所有已映射相机画面中用白色描边突出该孔位。
         /// </summary>
-        private void ListView1_SelectedIndexChanged(object sender, EventArgs e)
+        private void DiagnosticGrid_SelectionChanged(object sender, EventArgs e)
         {
+            if (_diagnosticGridUpdateDepth > 0) return;
             RefreshAllSopHoleOverlays();
         }
 
@@ -1168,16 +1180,16 @@ namespace SOPMistakeProofing
                     ? 5
                     : 4;
                 var selectionTable = !_offlineVideoTestRunning && !_offlineDualVideoMode && !_preserveOfflineClosedLoopResult
-                    && string.Equals(camera?.WorkpieceSlotId, "B", StringComparison.OrdinalIgnoreCase) ? listViewWorkpieceB : listView1;
-                var selectedHoleId = selectionTable.SelectedItems.Count == 0
+                    && string.Equals(camera?.WorkpieceSlotId, "B", StringComparison.OrdinalIgnoreCase) ? dgvWorkpieceB : dgvWorkpieceA;
+                var selectedHoleId = selectionTable.SelectedRows.Count == 0
                     ? string.Empty
-                    : (selectionTable.SelectedItems[0].Tag as SopActionItem)?.HoleId ?? string.Empty;
+                    : (selectionTable.SelectedRows[0].Tag as SopActionItem)?.HoleId ?? string.Empty;
                 foreach (var pair in polygons)
                 {
-                    var row = listView1.Items.Cast<ListViewItem>().FirstOrDefault(item =>
+                    var row = dgvWorkpieceA.Rows.Cast<DataGridViewRow>().FirstOrDefault(item =>
                         string.Equals((item.Tag as SopActionItem)?.HoleId, pair.Key, StringComparison.OrdinalIgnoreCase));
-                    var statusText = row != null && row.SubItems.Count > statusColumn
-                        ? row.SubItems[statusColumn].Text
+                    var statusText = row != null && row.Cells.Count > statusColumn
+                        ? GetSopCellText(row, statusColumn)
                         : string.Empty;
                     overlays.Add(new SopHoleOverlayItem
                     {
@@ -1403,17 +1415,17 @@ namespace SOPMistakeProofing
             {
                 if (offline)
                 {
-                    var tentativeItem = listView1.Items.Cast<ListViewItem>().FirstOrDefault(row =>
+                    var tentativeItem = dgvWorkpieceA.Rows.Cast<DataGridViewRow>().FirstOrDefault(row =>
                         string.Equals((row.Tag as SopActionItem)?.HoleId, action.HoleId, StringComparison.OrdinalIgnoreCase));
                     if (tentativeItem != null)
                     {
-                        while (tentativeItem.SubItems.Count <= 4)
+                        while (tentativeItem.Cells.Count <= 4)
                         {
-                            tentativeItem.SubItems.Add("-");
+                            tentativeItem.Cells.Add(new DataGridViewTextBoxCell { Value = "-" });
                         }
-                        tentativeItem.SubItems[3].Text = FormatAidtActionElapsed(
+                        tentativeItem.Cells[3].Value = FormatAidtActionElapsed(
                             TimeSpan.FromMilliseconds(completion.HoldMilliseconds));
-                        tentativeItem.SubItems[4].Text = "顺序待定(" + evidenceSource + ")";
+                        tentativeItem.Cells[4].Value = "顺序待定(" + evidenceSource + ")";
                         ApplySopStatusTextColor(tentativeItem, 4, Color.Gold);
                     }
                     Ts_Camera.Text = string.Format(
@@ -1458,39 +1470,39 @@ namespace SOPMistakeProofing
                     {
                         foreach (var skippedHoleId in result.SkippedHoleIds)
                         {
-                            var skippedItem = listView1.Items.Cast<ListViewItem>().FirstOrDefault(row =>
+                            var skippedItem = dgvWorkpieceA.Rows.Cast<DataGridViewRow>().FirstOrDefault(row =>
                                 string.Equals((row.Tag as SopActionItem)?.HoleId, skippedHoleId, StringComparison.OrdinalIgnoreCase));
                             if (skippedItem == null)
                             {
                                 continue;
                             }
-                            while (skippedItem.SubItems.Count <= 4)
+                            while (skippedItem.Cells.Count <= 4)
                             {
-                                skippedItem.SubItems.Add("-");
+                                skippedItem.Cells.Add(new DataGridViewTextBoxCell { Value = "-" });
                             }
-                            skippedItem.SubItems[4].Text = "待补检";
-                            skippedItem.SubItems[4].ForeColor = Color.Gold;
+                            skippedItem.Cells[4].Value = "待补检";
+                            skippedItem.Cells[4].Style.ForeColor = Color.Gold;
                         }
-                        var item = listView1.Items.Cast<ListViewItem>().FirstOrDefault(row =>
+                        var item = dgvWorkpieceA.Rows.Cast<DataGridViewRow>().FirstOrDefault(row =>
                             string.Equals((row.Tag as SopActionItem)?.HoleId, action.HoleId, StringComparison.OrdinalIgnoreCase));
                         if (item != null)
                         {
-                            while (item.SubItems.Count <= 4)
+                            while (item.Cells.Count <= 4)
                             {
-                                item.SubItems.Add("-");
+                                item.Cells.Add(new DataGridViewTextBoxCell { Value = "-" });
                             }
-                            item.SubItems[4].Text = "已完成-顺序提前(" + evidenceSource + ")";
+                            item.Cells[4].Value = "已完成-顺序提前(" + evidenceSource + ")";
                             ApplySopStatusTextColor(item, 4, Color.Gold);
                         }
                         foreach (var next in sequenceMachine.CurrentSteps)
                         {
-                            var nextItem = listView1.Items.Cast<ListViewItem>().FirstOrDefault(row =>
+                            var nextItem = dgvWorkpieceA.Rows.Cast<DataGridViewRow>().FirstOrDefault(row =>
                                 string.Equals((row.Tag as SopActionItem)?.HoleId, next.HoleId, StringComparison.OrdinalIgnoreCase));
-                            if (nextItem != null && !IsStayedSopStatus(nextItem.SubItems[4].Text)
-                                && !string.Equals(nextItem.SubItems[4].Text, "待补检", StringComparison.Ordinal))
+                            if (nextItem != null && !IsStayedSopStatus(GetSopCellText(nextItem, 4))
+                                && !string.Equals(GetSopCellText(nextItem, 4), "待补检", StringComparison.Ordinal))
                             {
-                                nextItem.SubItems[4].Text = "通路" + next.LaneId + "当前";
-                                nextItem.SubItems[4].ForeColor = Color.Gold;
+                                nextItem.Cells[4].Value = "通路" + next.LaneId + "当前";
+                                nextItem.Cells[4].Style.ForeColor = Color.Gold;
                             }
                         }
                         Ts_Camera.Text = string.Format(
@@ -1710,16 +1722,16 @@ namespace SOPMistakeProofing
             var elapsed = result.ActionEvent == null
                 ? TimeSpan.Zero
                 : TimeSpan.FromMilliseconds(Math.Max(0, result.ActionEvent.HoldMilliseconds));
-            var item = listView1.Items.Cast<ListViewItem>().FirstOrDefault(row =>
+            var item = dgvWorkpieceA.Rows.Cast<DataGridViewRow>().FirstOrDefault(row =>
                 string.Equals((row.Tag as SopActionItem)?.HoleId, action.HoleId, StringComparison.OrdinalIgnoreCase));
             if (item != null)
             {
-                while (item.SubItems.Count <= 4)
+                while (item.Cells.Count <= 4)
                 {
-                    item.SubItems.Add("-");
+                    item.Cells.Add(new DataGridViewTextBoxCell { Value = "-" });
                 }
-                item.SubItems[3].Text = FormatAidtActionElapsed(elapsed < TimeSpan.Zero ? TimeSpan.Zero : elapsed);
-                item.SubItems[4].Text = result.IsSupplementalStay
+                item.Cells[3].Value = FormatAidtActionElapsed(elapsed < TimeSpan.Zero ? TimeSpan.Zero : elapsed);
+                item.Cells[4].Value = result.IsSupplementalStay
                     ? "已完成-补检(" + cameraId + ")"
                     : "已完成(" + cameraId + ")";
                 ApplySopStatusTextColor(item, 4, Color.LimeGreen);
@@ -1742,15 +1754,15 @@ namespace SOPMistakeProofing
 
             foreach (var next in state.SequenceMachine.CurrentSteps)
             {
-                var nextItem = listView1.Items.Cast<ListViewItem>().FirstOrDefault(row =>
+                var nextItem = dgvWorkpieceA.Rows.Cast<DataGridViewRow>().FirstOrDefault(row =>
                     string.Equals((row.Tag as SopActionItem)?.HoleId, next.HoleId, StringComparison.OrdinalIgnoreCase));
                 if (nextItem == null)
                 {
                     continue;
                 }
-                while (nextItem.SubItems.Count <= 4) nextItem.SubItems.Add("-");
-                nextItem.SubItems[4].Text = "通路" + next.LaneId + "当前";
-                nextItem.SubItems[4].ForeColor = Color.Gold;
+                while (nextItem.Cells.Count <= 4) nextItem.Cells.Add(new DataGridViewTextBoxCell { Value = "-" });
+                nextItem.Cells[4].Value = "通路" + next.LaneId + "当前";
+                nextItem.Cells[4].Style.ForeColor = Color.Gold;
             }
             Ts_Camera.Text = string.Format("本地枪嘴SOP {0}/{1} | {2}",
                 state.CompletedHoleIds.Count,
@@ -1949,12 +1961,12 @@ namespace SOPMistakeProofing
                 return;
             }
             var expectedSequence = state.ExpectedSequence.Value;
-            var expectedItem = listView1.Items.Cast<ListViewItem>()
+            var expectedItem = dgvWorkpieceA.Rows.Cast<DataGridViewRow>()
                 .FirstOrDefault(item => ResolveAidtPhysicalSequence(item.Tag as SopActionItem) == expectedSequence);
             if (expectedItem != null)
             {
-                expectedItem.EnsureVisible();
-                var holeId = expectedItem.SubItems.Count > 1 ? expectedItem.SubItems[1].Text : "-";
+                EnsureSopGridRowVisible(expectedItem);
+                var holeId = expectedItem.Cells.Count > 1 ? GetSopCellText(expectedItem, 1) : "-";
                 Ts_Camera.Text = string.Format(
                     "当前第{0}/54步 | 孔位{1} | AIDT进度{2}",
                     expectedSequence,
@@ -2000,6 +2012,8 @@ namespace SOPMistakeProofing
                 Slot = variables.Slot,
                 ConnectTimeOut = Math.Max(500, variables.ConnectTimeoutMilliseconds)
             };
+            runtime.CommunicationStopped = false;
+            StartPlcHealthMonitoring(runtime);
             var interval = Math.Max(50, variables.PollIntervalMilliseconds);
             runtime.PollingTimer = new System.Threading.Timer(PollPlcSignals, runtime, 0, interval);
             AppendWorkpieceLog(runtime.WorkpieceSlotId, string.Format("{0} S7-1500轮询已启动：{1}:{2}，Rack={3}，Slot={4}，周期{5}ms。",
@@ -2113,6 +2127,7 @@ namespace SOPMistakeProofing
         /// </summary>
         private bool EnsurePlcConnected(PlcConnectionRuntime runtime)
         {
+            if (runtime.CommunicationStopped) return false;
             if (runtime.Connected)
             {
                 return true;
@@ -2336,7 +2351,7 @@ namespace SOPMistakeProofing
         }
 
         /// <summary>
-        /// 将已接受周期的单字节结果写入对应PLC，依次置位结果有效和视觉就绪；返回是否全部成功，失败不继续发布后续标志。
+        /// 写入PLC单字节结果和结果有效；立即NG保持视觉未就绪，真实结束才置就绪，失败不继续发布后续标志。
         /// </summary>
         private bool WritePlcCycleResult(WorkpieceCycleResult result)
         {
@@ -2350,6 +2365,11 @@ namespace SOPMistakeProofing
             {
                 return false;
             }
+
+            bool earlyNg;
+            lock (_sopSequenceSync)
+                earlyNg = _workpieceCycles.TryGetValue(result.WorkpieceSlotId, out var activeCycle)
+                    && activeCycle.IsActive && ReferenceEquals(activeCycle.SequenceAlarmResult, result);
 
             try
             {
@@ -2376,7 +2396,7 @@ namespace SOPMistakeProofing
                     }
                     AppendWorkpieceLog(runtime.WorkpieceSlotId, string.Format("{0}写入成功：整件结果 {1} [USInt]={2}（{3}）。", runtime.DisplayName, address, code, result.Status));
                     WritePlcFlag(runtime, runtime.Variables.ResultValidAddress, "结果有效", true);
-                    WritePlcFlag(runtime, runtime.Variables.VisionReadyAddress, "视觉准备就绪", true);
+                    WritePlcFlag(runtime, runtime.Variables.VisionReadyAddress, "视觉准备就绪", !earlyNg);
                     return true;
                 }
             }
@@ -2475,6 +2495,7 @@ namespace SOPMistakeProofing
         /// <summary>停止指定PLC的定时器和客户端，并清除边沿检测缓存。</summary>
         private void StopPlcConnection(PlcConnectionRuntime runtime)
         {
+            StopPlcHealthMonitoring(runtime);
             InvalidatePlcRivetingConnection(runtime);
             if (runtime.PollingTimer != null)
             {
@@ -2516,7 +2537,6 @@ namespace SOPMistakeProofing
             _camera1Connected = false;
             _camera2Connected = false;
             ApplyRuntimeContext(context, true);
-            RefreshCurrentProjectStatistics();
             if (_mainFormShown && !IsDisposed)
             {
                 BeginInvoke(new Action(InitializeCameraPreviewsOnStartup));
@@ -3448,26 +3468,26 @@ namespace SOPMistakeProofing
         /// <summary>把工件A状态列重置为待检测，作为一次新的双视频闭环周期。</summary>
         private void ResetOfflineClosedLoopStatus()
         {
-            foreach (ListViewItem item in listView1.Items)
+            foreach (DataGridViewRow item in dgvWorkpieceA.Rows)
             {
-                while (item.SubItems.Count <= 4)
+                while (item.Cells.Count <= 4)
                 {
-                    item.SubItems.Add("-");
+                    item.Cells.Add(new DataGridViewTextBoxCell { Value = "-" });
                 }
-                item.SubItems[3].Text = "-";
-                item.SubItems[4].Text = "待检测";
-                item.SubItems[4].ForeColor = listView1.ForeColor;
+                item.Cells[3].Value = "-";
+                item.Cells[4].Value = "待检测";
+                item.Cells[4].Style.ForeColor = dgvWorkpieceA.ForeColor;
             }
             var first = _offlineTipSequenceState == null || _offlineTipSequenceState.OrderedActions.Count == 0
                 ? null
                 : _offlineTipSequenceState.OrderedActions[0];
-            var firstItem = listView1.Items.Cast<ListViewItem>().FirstOrDefault(item =>
+            var firstItem = dgvWorkpieceA.Rows.Cast<DataGridViewRow>().FirstOrDefault(item =>
                 string.Equals((item.Tag as SopActionItem)?.HoleId, first?.HoleId, StringComparison.OrdinalIgnoreCase));
             if (firstItem != null)
             {
-                firstItem.SubItems[4].Text = "当前步骤";
-                firstItem.SubItems[4].ForeColor = Color.Gold;
-                firstItem.EnsureVisible();
+                firstItem.Cells[4].Value = "当前步骤";
+                firstItem.Cells[4].Style.ForeColor = Color.Gold;
+                EnsureSopGridRowVisible(firstItem);
             }
             RefreshAllSopHoleOverlays();
         }
@@ -4435,6 +4455,8 @@ namespace SOPMistakeProofing
             if (_workpieceCycles.TryGetValue(workpieceSlotId, out cycle))
             {
                 cycle.HasActionEvaluation = true;
+                if (result.ActionAccepted && result.ActionEvent != null && !string.IsNullOrWhiteSpace(result.ActualHoleId))
+                    cycle.VisualHoleCompletionTimes[result.ActualHoleId] = NormalizeUtcTimestamp(result.ActionEvent.EndTime);
                 cycle.HasSequenceError = cycle.HasSequenceError || result.IsNg || state.SequenceErrorHoleIds.Count > 0;
                 if (result.IsNg && result.ActionAccepted && !string.IsNullOrWhiteSpace(result.ActualHoleId))
                 {
@@ -4814,32 +4836,32 @@ namespace SOPMistakeProofing
             }
             foreach (var tentativeHoleId in tentativeHoleIds)
             {
-                var tentativeItem = listView1.Items.Cast<ListViewItem>().FirstOrDefault(row =>
+                var tentativeItem = dgvWorkpieceA.Rows.Cast<DataGridViewRow>().FirstOrDefault(row =>
                     string.Equals((row.Tag as SopActionItem)?.HoleId, tentativeHoleId, StringComparison.OrdinalIgnoreCase));
                 if (tentativeItem == null)
                 {
                     continue;
                 }
-                while (tentativeItem.SubItems.Count <= 4)
+                while (tentativeItem.Cells.Count <= 4)
                 {
-                    tentativeItem.SubItems.Add("-");
+                    tentativeItem.Cells.Add(new DataGridViewTextBoxCell { Value = "-" });
                 }
-                tentativeItem.SubItems[4].Text = "顺序错误";
+                tentativeItem.Cells[4].Value = "顺序错误";
                 ApplySopStatusTextColor(tentativeItem, 4, Color.Gold);
             }
             foreach (var missingHoleId in missingHoleIds)
             {
-                var pendingItem = listView1.Items.Cast<ListViewItem>().FirstOrDefault(row =>
+                var pendingItem = dgvWorkpieceA.Rows.Cast<DataGridViewRow>().FirstOrDefault(row =>
                     string.Equals((row.Tag as SopActionItem)?.HoleId, missingHoleId, StringComparison.OrdinalIgnoreCase));
                 if (pendingItem == null)
                 {
                     continue;
                 }
-                while (pendingItem.SubItems.Count <= 4)
+                while (pendingItem.Cells.Count <= 4)
                 {
-                    pendingItem.SubItems.Add("-");
+                    pendingItem.Cells.Add(new DataGridViewTextBoxCell { Value = "-" });
                 }
-                pendingItem.SubItems[4].Text = "未停留";
+                pendingItem.Cells[4].Value = "未停留";
                 ApplySopStatusTextColor(pendingItem, 4, Color.Red);
             }
             AppendLog(string.Format("双视频同步离线测试NG：已按序完成{0}/{1}，未停留孔位={2}，最终顺序错误孔位={3}，当前等待{4}。",
@@ -5493,6 +5515,7 @@ namespace SOPMistakeProofing
                 return;
             }
 
+            System.Threading.Interlocked.Exchange(ref _heartbeatFrameTicks[cameraIndex], DateTime.UtcNow.Ticks);
             UpdateCameraSourceSize(cameraIndex, frame.Width, frame.Height);
             lock (_inferenceQueueSync)
             {
@@ -5579,6 +5602,8 @@ namespace SOPMistakeProofing
                         cameraIndex,
                         detectionClient.Detect(frame, requestId =>
                             _aidtFrameCorrelationStore.Track("cam" + cameraIndex, requestId, frame)));
+                    if (generation == _detectionGeneration)
+                        System.Threading.Interlocked.Exchange(ref _heartbeatInferenceFaults[cameraIndex], 0);
                     if (IsPreviousWorkpieceCycleFrame(cameraIndex, frame.Timestamp))
                     {
                         continue;
@@ -5610,6 +5635,8 @@ namespace SOPMistakeProofing
                 }
                 catch (Exception exception)
                 {
+                    if (generation == _detectionGeneration)
+                        System.Threading.Interlocked.Exchange(ref _heartbeatInferenceFaults[cameraIndex], 1);
                     ReportDetectionError(string.Format("相机{0}：{1}", cameraIndex, exception.Message));
                 }
             }
@@ -6911,7 +6938,6 @@ namespace SOPMistakeProofing
                     return false;
                 }
                 var other = _workpieceCycles.FirstOrDefault(pair => pair.Value.IsActive
-                    && !(restartActiveCycle && (pair.Value.SequenceAlarmResult != null || pair.Value.RequestedPlcEndTimestamp.HasValue))
                     && !string.Equals(pair.Key, slotId, StringComparison.OrdinalIgnoreCase));
                 if (other.Value != null)
                 {
@@ -6960,14 +6986,19 @@ namespace SOPMistakeProofing
             lock (_sopSequenceSync)
                 if (_workpieceCycles.TryGetValue(slotId, out var previousLogCycle))
                     previousLogCycle.CycleLog?.TrimAfter(cycleLogBoundary);
-            // 已报警旧件在有效PLC新开始时按NG归档；相机/配置校验失败不得解除报警锁存。
+            // 同工位被新启动中断时保留旧件报告；只有已收到真实结束边沿的旧件才写生产记录。
             if (restartActiveCycle)
             {
                 string[] alarmSlots;
                 lock (_sopSequenceSync)
-                    alarmSlots = _workpieceCycles.Where(pair => pair.Value.IsActive && (pair.Value.SequenceAlarmResult != null || pair.Value.RequestedPlcEndTimestamp.HasValue))
+                    alarmSlots = _workpieceCycles.Where(pair => pair.Key == slotId && pair.Value.IsActive && (pair.Value.SequenceAlarmResult != null || pair.Value.RequestedPlcEndTimestamp.HasValue))
                         .Select(pair => pair.Key).ToArray();
-                foreach (var alarmSlot in alarmSlots) CompleteWorkpieceCycle(alarmSlot, timestamp, true);
+                foreach (var alarmSlot in alarmSlots)
+                {
+                    var previous = _workpieceCycles[alarmSlot];
+                    var previousResult = CompleteWorkpieceCycle(alarmSlot, previous.ActualPlcEndTimestamp ?? timestamp, true);
+                    SavePlcProductionRecord(previous, previousResult);
+                }
             }
             var startTimestamp = NormalizeUtcTimestamp(timestamp);
             var restartingCycle = false;
@@ -7010,6 +7041,8 @@ namespace SOPMistakeProofing
                     HasActionEvaluation = false,
                     HasSequenceError = false,
                     ImmediateMissingHoleNgEnabled = parameters.ProductionConfig.ImmediateMissingHoleNgEnabled,
+                    ForceResultValidationEnabled = parameters.ProductionConfig.ForceResultValidationEnabled,
+                    StartedByPlc = plcModeEnabled && restartActiveCycle,
                     GunCount = parameters.WorkpieceSlots.First(item => item.SlotId == slotId).GunCount,
                     PlcModeEnabled = plcModeEnabled,
                     GunAssignments = gunAssignments,
@@ -7056,7 +7089,7 @@ namespace SOPMistakeProofing
             ResetWorkpieceSopUiThreadSafe(slotId);
             InitializeFixedCoordinateMapping(parameters, slotId);
             AppendWorkpieceLog(slotId, string.Format("工件{0}周期开始：{1}，SOP与工件定位已重置，周期内抽帧推理已启用。", slotId,
-                plcModeEnabled ? "PLC联合判定（视觉＋起止＋拉力）" : "仅视觉检测（不验证拉铆起止和拉力）"));
+                plcModeEnabled ? (parameters.ProductionConfig.ForceResultValidationEnabled ? "PLC联合判定（视觉＋起止＋拉力）" : "PLC联合判定（视觉＋起止，拉力判定未启用）") : "仅视觉检测（不验证拉铆起止和拉力）"));
             return true;
         }
 
@@ -7079,6 +7112,8 @@ namespace SOPMistakeProofing
             {
                 if (_workpieceCycles.TryGetValue(slotId, out var cycle))
                 {
+                    if (cycle.IsActive || cycle.PendingPlcResult != null)
+                        cycle.ActualPlcEndTimestamp ??= NormalizeUtcTimestamp(timestamp);
                     if (cycle.IsActive)
                     {
                         cycle.GunSignalStatisticsFrozen = true;
@@ -7086,7 +7121,7 @@ namespace SOPMistakeProofing
                     }
                     if (cycle.IsActive && cycle.RivetingGate != null) ConsumePlcRivetingUpdates(cycle, DateTime.UtcNow);
                     if (!cycle.IsActive) result = cycle.PendingPlcResult;
-                    else if (cycle.SequenceAlarmResult == null && cycle.RivetingGate != null
+                    else if (cycle.RivetingGate != null
                         && cycle.RivetingGate.GetPendingActions().Any(action => action.EndedAt != default))
                     {
                         if (!cycle.RequestedPlcEndTimestamp.HasValue)
@@ -7119,14 +7154,15 @@ namespace SOPMistakeProofing
                         if (_workpieceCycles.TryGetValue(slotId, out var cycle))
                         {
                             cycle.PendingPlcResult = null;
-                            shouldPublish = cycle.SequenceAlarmResult == null
-                                || (!cycle.SequenceAlarmPublished && !cycle.SequenceAlarmSuperseded);
+                            // 立即NG只先发结果有效；真实工件结束仍需完成视觉就绪握手。
+                            shouldPublish = !cycle.SequenceAlarmSuperseded;
                         }
                     }
                     if (shouldPublish && WritePlcCycleResult(result))
                         lock (_sopSequenceSync)
                             if (_workpieceCycles.TryGetValue(slotId, out var cycle) && cycle.SequenceAlarmResult != null)
                                 cycle.SequenceAlarmPublished = true;
+                    SavePlcProductionRecord(logCycle, result);
                     ShowWorkpieceWaitingUiThreadSafe(slotId);
                 }
                 return result;
@@ -7660,15 +7696,11 @@ namespace SOPMistakeProofing
                 {
                     throw new InvalidOperationException(string.Format("工件{0}当前没有活动周期，拉铆动作已拒绝。", workpieceSlotId));
                 }
-                if (cycle.SequenceAlarmResult != null)
-                    return new SopSequenceJudgeResult
-                    {
-                        ResultType = Core.Detection.Models.SopSequenceResultType.InvalidAction,
-                        ActualHoleId = actionEvent.HoleId ?? string.Empty,
-                        Message = "顺序NG已锁存，忽略后续拉铆，等待下一工件开始。"
-                    };
                 if (!cycle.RivetingActions.TryGetValue(actionEvent.ActionId, out var confirmed)
                     || confirmed.Status != PlcRivetingActionStatus.Ok
+                    || confirmed.ForceResultValidationEnabled != cycle.ForceResultValidationEnabled
+                    || actionEvent.ForceResultValidationEnabled != cycle.ForceResultValidationEnabled
+                    || (cycle.ForceResultValidationEnabled && confirmed.ForceResultCode != 1)
                     || confirmed.GunNumber != actionEvent.GunNumber
                     || !string.Equals(confirmed.HoleId, actionEvent.HoleId, StringComparison.OrdinalIgnoreCase)
                     || confirmed.StartedAt != actionEvent.GunStartTime || confirmed.EndedAt != actionEvent.GunStopTime)
@@ -7733,7 +7765,7 @@ namespace SOPMistakeProofing
             if (result.ActionEvent?.HasPlcRivetingConfirmation == true)
             {
                 lock (_sopSequenceSync)
-                    if (!_workpieceCycles.TryGetValue(workpieceSlotId, out var cycle) || !cycle.IsActive || cycle.SequenceAlarmResult != null
+                    if (!_workpieceCycles.TryGetValue(workpieceSlotId, out var cycle) || !cycle.IsActive
                         || !cycle.HoleRivetingResults.TryGetValue(result.ActualHoleId, out var latest)
                         || latest.Status != PlcRivetingActionStatus.Ok
                         || latest.StartedAt != result.ActionEvent.GunStartTime) return;
@@ -7742,10 +7774,10 @@ namespace SOPMistakeProofing
             if (result.IsTentative)
             {
                 var tentativeItem = FindSopSequenceItem(result.ActualStepNo, result.ActualHoleId);
-                if (tentativeItem != null && tentativeItem.SubItems.Count > statusColumn)
+                if (tentativeItem != null && tentativeItem.Cells.Count > statusColumn)
                 {
-                    tentativeItem.SubItems[3].Text = FormatActionDuration(result.ActionEvent);
-                    tentativeItem.SubItems[statusColumn].Text = "顺序待定";
+                    tentativeItem.Cells[3].Value = FormatActionDuration(result.ActionEvent);
+                    tentativeItem.Cells[statusColumn].Value = "顺序待定";
                     ApplySopStatusTextColor(tentativeItem, statusColumn, Color.Gold);
                 }
                 HighlightCurrentWorkpieceSteps();
@@ -7754,22 +7786,22 @@ namespace SOPMistakeProofing
             foreach (var skippedHoleId in result.SkippedHoleIds)
             {
                 var skippedItem = FindSopSequenceItem(0, skippedHoleId);
-                if (skippedItem != null && skippedItem.SubItems.Count > statusColumn
-                    && !IsStayedSopStatus(skippedItem.SubItems[statusColumn].Text))
+                if (skippedItem != null && skippedItem.Cells.Count > statusColumn
+                    && !IsStayedSopStatus(GetSopCellText(skippedItem, statusColumn)))
                 {
-                    skippedItem.SubItems[statusColumn].Text = "待补检";
-                    skippedItem.SubItems[statusColumn].ForeColor = Color.Gold;
+                    skippedItem.Cells[statusColumn].Value = "待补检";
+                    skippedItem.Cells[statusColumn].Style.ForeColor = Color.Gold;
                 }
             }
 
             if (result.ActionAccepted)
             {
                 var stayedItem = FindSopSequenceItem(result.ActualStepNo, result.ActualHoleId);
-                if (stayedItem != null && stayedItem.SubItems.Count > statusColumn)
+                if (stayedItem != null && stayedItem.Cells.Count > statusColumn)
                 {
                     var isSequenceEarly = result.IsNg;
-                    stayedItem.SubItems[3].Text = FormatActionDuration(result.ActionEvent);
-                    stayedItem.SubItems[statusColumn].Text = isSequenceEarly
+                    stayedItem.Cells[3].Value = FormatActionDuration(result.ActionEvent);
+                    stayedItem.Cells[statusColumn].Value = isSequenceEarly
                         ? "已完成-顺序提前"
                         : result.IsSupplementalStay ? "已完成-补检" : "已完成";
                     ApplySopStatusTextColor(
@@ -7805,30 +7837,30 @@ namespace SOPMistakeProofing
                 ? "视觉检测中…（不含拉力验证）" : "检测中…";
             lbl_Conclusion.ForeColor = Color.FromArgb(92, 199, 214);
             var columnIndex = string.Equals(workpieceSlotId, "B", StringComparison.OrdinalIgnoreCase) ? 5 : 4;
-            foreach (ListViewItem item in listView1.Items)
+            foreach (DataGridViewRow item in dgvWorkpieceA.Rows)
             {
                 if (!(item.Tag is SopActionItem action)) continue;
-                while (item.SubItems.Count <= columnIndex)
+                while (item.Cells.Count <= columnIndex)
                 {
-                    item.SubItems.Add("-");
+                    item.Cells.Add(new DataGridViewTextBoxCell { Value = "-" });
                 }
-                item.SubItems[3].Text = "-";
-                item.SubItems[columnIndex].Text = GetInitialSopStatus(action);
-                item.BackColor = listView1.BackColor;
-                item.ForeColor = listView1.ForeColor;
-                foreach (ListViewItem.ListViewSubItem subItem in item.SubItems)
+                item.Cells[3].Value = "-";
+                item.Cells[columnIndex].Value = GetInitialSopStatus(action);
+                item.Cells[0].Style.BackColor = dgvWorkpieceA.BackgroundColor;
+                item.Cells[0].Style.ForeColor = dgvWorkpieceA.ForeColor;
+                foreach (DataGridViewCell subItem in item.Cells)
                 {
                     // 另一工件的结果及颜色保留到它自己的下一周期。
-                    if (subItem == item.SubItems[columnIndex == 4 ? 5 : 4]) continue;
-                    subItem.BackColor = listView1.BackColor;
-                    subItem.ForeColor = listView1.ForeColor;
+                    if (subItem == item.Cells[columnIndex == 4 ? 5 : 4]) continue;
+                    subItem.Style.BackColor = dgvWorkpieceA.BackgroundColor;
+                    subItem.Style.ForeColor = dgvWorkpieceA.ForeColor;
                 }
             }
             _preserveOfflineClosedLoopResult = false; // 新在线工件开始后切回当前周期诊断。
             tabControl1.SelectedTab = workpieceSlotId == "B" ? tabPageWorkpieceB : tabPage1;
             RefreshHoleDiagnostics();
             HighlightCurrentWorkpieceSteps();
-            listView1.RequestFullRowRedraw();
+
             UpdateMultiCameraStatusText();
         }
 
@@ -7910,10 +7942,10 @@ namespace SOPMistakeProofing
                 .Split(new[] { ',', '，', '、' }, StringSplitOptions.RemoveEmptyEntries)
                 .Select(id => id.Trim()),
                 StringComparer.OrdinalIgnoreCase);
-            foreach (ListViewItem item in listView1.Items)
+            foreach (DataGridViewRow item in dgvWorkpieceA.Rows)
             {
                 var action = item.Tag as SopActionItem;
-                if (item.SubItems.Count <= columnIndex || IsStayedSopStatus(item.SubItems[columnIndex].Text))
+                if (item.Cells.Count <= columnIndex || IsStayedSopStatus(GetSopCellText(item, columnIndex)))
                 {
                     continue;
                 }
@@ -7923,16 +7955,16 @@ namespace SOPMistakeProofing
                 }
                 if (sequenceErrorHoleIds.Contains(action.HoleId))
                 {
-                    item.SubItems[columnIndex].Text = "顺序错误";
+                    item.Cells[columnIndex].Value = "顺序错误";
                     ApplySopStatusTextColor(item, columnIndex, Color.Gold);
                 }
                 else
                 {
-                    item.SubItems[columnIndex].Text = result.Status == WorkpieceCycleStatus.Ok
+                    item.Cells[columnIndex].Value = result.Status == WorkpieceCycleStatus.Ok
                         ? "已完成"
                         : missingHoleIds.Count == 0 || missingHoleIds.Contains(action.HoleId)
                             ? unfinishedText
-                            : item.SubItems[columnIndex].Text;
+                            : GetSopCellText(item, columnIndex);
                     ApplySopStatusTextColor(
                         item,
                         columnIndex,
@@ -7945,7 +7977,7 @@ namespace SOPMistakeProofing
         }
 
         /// <summary>
-        /// 在UI线程把一次被接受的整件结算写入统计仓储，并刷新当前项目统计。
+        /// 在UI线程保留会话调试明细；主界面生产计数由SQLite保存成功后刷新。
         /// </summary>
         private void RecordWorkpieceCycleStatistics(WorkpieceCycleResult result)
         {
@@ -7968,7 +8000,6 @@ namespace SOPMistakeProofing
                 Category = ConvertWorkResultCategory(result.Status),
                 Reason = result.Reason ?? string.Empty
             });
-            RefreshCurrentProjectStatistics();
         }
 
         /// <summary>
@@ -7988,17 +8019,11 @@ namespace SOPMistakeProofing
         }
 
         /// <summary>
-        /// 查询当前项目本次运行的全部作业，并同步到运行时统计和主界面。
+        /// 从SQLite刷新当前项目自然日完工数量，调试内存统计不影响生产计数。
         /// </summary>
         private void RefreshCurrentProjectStatistics()
         {
-            var snapshot = QueryWorkResultStatistics(null, null);
-            RuntimeContextService.UpdateCurrentStatisticsState(state =>
-            {
-                state.OkCount = snapshot.CorrectCount;
-                state.NgCount = snapshot.IncorrectCount;
-                state.ErrorCount = snapshot.DetectionExceptionCount;
-            });
+            RefreshDailyProductionStatistics(DateTime.Now);
         }
 
         /// <summary>
@@ -8041,7 +8066,7 @@ namespace SOPMistakeProofing
                 activeB = _workpieceCycles.TryGetValue("B", out cycleB) && cycleB.IsActive;
             }
 
-            foreach (ListViewItem item in listView1.Items)
+            foreach (DataGridViewRow item in dgvWorkpieceA.Rows)
             {
                 var action = item.Tag as SopActionItem;
                 if (action == null)
@@ -8049,9 +8074,9 @@ namespace SOPMistakeProofing
                     continue;
                 }
 
-                while (item.SubItems.Count < 6)
+                while (item.Cells.Count < 6)
                 {
-                    item.SubItems.Add("-");
+                    item.Cells.Add(new DataGridViewTextBoxCell { Value = "-" });
                 }
                 UpdateWorkpieceStepCell(item, 4, action, currentA, "A", activeA);
                 UpdateWorkpieceStepCell(item, 5, action, currentB, "B", activeB);
@@ -8063,35 +8088,35 @@ namespace SOPMistakeProofing
         /// 更新一个工件状态单元格，不覆盖已经完成的步骤。
         /// </summary>
         private static void UpdateWorkpieceStepCell(
-            ListViewItem item,
+            DataGridViewRow item,
             int columnIndex,
             SopActionItem action,
             ISet<int> currentStepNumbers,
             string slotId,
             bool cycleActive)
         {
-            if (IsStayedSopStatus(item.SubItems[columnIndex].Text)
-                || IsTentativeSopStatus(item.SubItems[columnIndex].Text)
-                || string.Equals(item.SubItems[columnIndex].Text, "待补检", StringComparison.Ordinal))
+            if (IsStayedSopStatus(GetSopCellText(item, columnIndex))
+                || IsTentativeSopStatus(GetSopCellText(item, columnIndex))
+                || string.Equals(GetSopCellText(item, columnIndex), "待补检", StringComparison.Ordinal))
             {
                 return;
             }
 
             if (!action.Enabled)
             {
-                item.SubItems[columnIndex].Text = "已停用";
+                item.Cells[columnIndex].Value = "已停用";
             }
             else if (!HasObservationForWorkpiece(action, slotId))
             {
-                item.SubItems[columnIndex].Text = "ROI未配置";
+                item.Cells[columnIndex].Value = "ROI未配置";
             }
             else if (!cycleActive)
             {
-                item.SubItems[columnIndex].Text = "等待开始";
+                item.Cells[columnIndex].Value = "等待开始";
             }
             else
             {
-                item.SubItems[columnIndex].Text = currentStepNumbers.Contains(action.StepNo) ? "当前步骤" : "待检测";
+                item.Cells[columnIndex].Value = currentStepNumbers.Contains(action.StepNo) ? "当前步骤" : "待检测";
             }
         }
 
@@ -8457,6 +8482,7 @@ namespace SOPMistakeProofing
             _onlineDetectionSampleIntervalMilliseconds = safeParameters.ProductionConfig.DetectionSampleIntervalMilliseconds;
             var nextKey = BuildRuntimeIntegrationKey(nextPlc1Variables, nextPlc2Variables);
             var changed = !string.Equals(_runtimeIntegrationKey, nextKey, StringComparison.Ordinal);
+            if (changed) StopPlcCommunication(); // 先向旧地址下线，再替换参数。
             _plc1Runtime.Variables = nextPlc1Variables;
             _plc2Runtime.Variables = nextPlc2Variables;
             _runtimeIntegrationKey = nextKey;
@@ -8506,6 +8532,8 @@ namespace SOPMistakeProofing
                 plc1.CycleResultCodeAddress ?? string.Empty,
                 plc1.ResultValidAddress ?? string.Empty,
                 plc1.VisionReadyAddress ?? string.Empty,
+                plc1.HeartbeatAddress ?? string.Empty,
+                plc1.SoftwareOnlineAddress ?? string.Empty,
                 "PLC2",
                 plc2.Enabled,
                 plc2.IpAddress ?? string.Empty,
@@ -8530,7 +8558,9 @@ namespace SOPMistakeProofing
                 plc2.Gun3RivetResultAddress ?? string.Empty,
                 plc2.CycleResultCodeAddress ?? string.Empty,
                 plc2.ResultValidAddress ?? string.Empty,
-                plc2.VisionReadyAddress ?? string.Empty);
+                plc2.VisionReadyAddress ?? string.Empty,
+                plc2.HeartbeatAddress ?? string.Empty,
+                plc2.SoftwareOnlineAddress ?? string.Empty);
         }
 
         /// <summary>
@@ -8667,23 +8697,22 @@ namespace SOPMistakeProofing
                 .OrderBy(ResolveAidtPhysicalSequence)
                 .ThenBy(item => item.StepNo)
                 .Select(item => item.Clone()).ToList();
-            var availableRows = listView1.Items.Cast<ListViewItem>()
+            var availableRows = dgvWorkpieceA.Rows.Cast<DataGridViewRow>()
                 .Where(item => item.Tag is SopActionItem).ToList();
-            var desiredRows = new List<ListViewItem>();
+            var desiredRows = new List<DataGridViewRow>();
             foreach (var action in orderedActions)
             {
                 var row = availableRows.FirstOrDefault(item =>
                     string.Equals(((SopActionItem)item.Tag).HoleId, action.HoleId, StringComparison.OrdinalIgnoreCase));
                 if (row != null) availableRows.Remove(row);
-                else row = new ListViewItem();
+                else row = CreateSopGridRow(dgvWorkpieceA);
                 desiredRows.Add(row);
             }
-            var topItem = listView1.Items.Count > 0 ? listView1.TopItem : null;
-            listView1.BeginUpdate();
+            var view = BeginDiagnosticGridUpdate(dgvWorkpieceA);
             try
             {
-                foreach (var obsoleteRow in availableRows) listView1.Items.Remove(obsoleteRow);
-                var rowOffset = listView1.Items.Count - (desiredRows.Count(row => row.ListView == listView1));
+                foreach (var obsoleteRow in availableRows) dgvWorkpieceA.Rows.Remove(obsoleteRow);
+                var rowOffset = dgvWorkpieceA.Rows.Count - (desiredRows.Count(row => row.DataGridView == dgvWorkpieceA));
                 for (var index = 0; index < orderedActions.Count; index++)
                 {
                     var action = orderedActions[index];
@@ -8691,35 +8720,35 @@ namespace SOPMistakeProofing
                     var item = desiredRows[index];
                     item.Tag = action;
                     EnsureDiagnosticCells(item);
-                    item.SubItems[0].Text = (_offlineVideoTestRunning || _offlineDualVideoMode || _preserveOfflineClosedLoopResult)
+                    item.Cells[0].Value = (_offlineVideoTestRunning || _offlineDualVideoMode || _preserveOfflineClosedLoopResult)
                         ? ResolveAidtPhysicalSequence(action).ToString() : action.HoleId;
-                    item.SubItems[1].Text = string.IsNullOrWhiteSpace(roi.HoleId) ? "-" : roi.HoleId;
-                    item.SubItems[2].Text = "通路" + (action.LaneId >= 1 && action.LaneId <= 3 ? action.LaneId : 1);
-                    item.SubItems[3].Text = "-";
-                    item.SubItems[4].Text = GetInitialSopStatus(action);
-                    item.SubItems[5].Text = GetInitialSopStatus(action);
-                    item.ToolTipText = string.Empty;
-                    foreach (ListViewItem.ListViewSubItem cell in item.SubItems)
+                    item.Cells[1].Value = string.IsNullOrWhiteSpace(roi.HoleId) ? "-" : roi.HoleId;
+                    item.Cells[2].Value = "通路" + (action.LaneId >= 1 && action.LaneId <= 3 ? action.LaneId : 1);
+                    item.Cells[3].Value = "-";
+                    item.Cells[4].Value = GetInitialSopStatus(action);
+                    item.Cells[5].Value = GetInitialSopStatus(action);
+                    SetSopGridTooltip(item, string.Empty);
+                    foreach (DataGridViewCell cell in item.Cells)
                     {
-                        cell.BackColor = listView1.BackColor;
-                        cell.ForeColor = listView1.ForeColor;
+                        cell.Style.BackColor = dgvWorkpieceA.BackgroundColor;
+                        cell.Style.ForeColor = dgvWorkpieceA.ForeColor;
                     }
-                    for (var cellIndex = 6; cellIndex < 11; cellIndex++) item.SubItems[cellIndex].Text = "—";
+                    for (var cellIndex = 6; cellIndex < 12; cellIndex++) item.Cells[cellIndex].Value = "—";
 
                     if (!action.Enabled)
                     {
-                        item.ForeColor = Color.Gray;
+                        item.Cells[0].Style.ForeColor = Color.Gray;
                     }
                     else if (!HasAnyConfiguredObservation(action))
                     {
-                        item.ForeColor = Color.Goldenrod;
+                        item.Cells[0].Style.ForeColor = Color.Goldenrod;
                     }
 
                     var targetIndex = rowOffset + index;
-                    if (item.ListView != listView1 || item.Index != targetIndex)
+                    if (item.DataGridView != dgvWorkpieceA || item.Index != targetIndex)
                     {
-                        if (item.ListView == listView1) listView1.Items.Remove(item);
-                        listView1.Items.Insert(targetIndex, item);
+                        if (item.DataGridView == dgvWorkpieceA) dgvWorkpieceA.Rows.Remove(item);
+                        dgvWorkpieceA.Rows.Insert(targetIndex, item);
                     }
                 }
 
@@ -8727,12 +8756,10 @@ namespace SOPMistakeProofing
             }
             finally
             {
-                listView1.EndUpdate();
+                EndDiagnosticGridUpdate(dgvWorkpieceA, view);
             }
             RefreshHoleDiagnostics();
-            if (topItem != null && topItem.ListView == listView1 && listView1.TopItem != topItem)
-                listView1.TopItem = topItem;
-            listView1.RequestFullRowRedraw();
+
         }
 
         /// <summary>
@@ -8777,8 +8804,8 @@ namespace SOPMistakeProofing
                 var tentativeItem = FindSopSequenceItem(result.ActualStepNo, result.ActualHoleId);
                 if (tentativeItem != null)
                 {
-                    tentativeItem.SubItems[3].Text = FormatActionDuration(result.ActionEvent);
-                    tentativeItem.SubItems[4].Text = "顺序待定";
+                    tentativeItem.Cells[3].Value = FormatActionDuration(result.ActionEvent);
+                    tentativeItem.Cells[4].Value = "顺序待定";
                     ApplySopStatusTextColor(tentativeItem, 4, Color.Gold);
                 }
                 HighlightCurrentSopStep();
@@ -8788,10 +8815,10 @@ namespace SOPMistakeProofing
             foreach (var skippedHoleId in result.SkippedHoleIds)
             {
                 var skippedItem = FindSopSequenceItem(0, skippedHoleId);
-                if (skippedItem != null && !IsStayedSopStatus(skippedItem.SubItems[4].Text))
+                if (skippedItem != null && !IsStayedSopStatus(GetSopCellText(skippedItem, 4)))
                 {
-                    skippedItem.SubItems[4].Text = "待补检";
-                    skippedItem.SubItems[4].ForeColor = Color.Gold;
+                    skippedItem.Cells[4].Value = "待补检";
+                    skippedItem.Cells[4].Style.ForeColor = Color.Gold;
                 }
             }
 
@@ -8801,8 +8828,8 @@ namespace SOPMistakeProofing
                 if (stayedItem != null)
                 {
                     var isSequenceEarly = result.IsNg;
-                    stayedItem.SubItems[3].Text = FormatActionDuration(result.ActionEvent);
-                    stayedItem.SubItems[4].Text = isSequenceEarly
+                    stayedItem.Cells[3].Value = FormatActionDuration(result.ActionEvent);
+                    stayedItem.Cells[4].Value = isSequenceEarly
                         ? "已完成-顺序提前"
                         : result.IsSupplementalStay ? "已完成-补检" : "已完成";
                     ApplySopStatusTextColor(
@@ -8817,25 +8844,24 @@ namespace SOPMistakeProofing
 
         /// <summary>只修改指定工件状态单元格的字体颜色，保持表格原有背景不变。</summary>
         private static void ApplySopStatusTextColor(
-            ListViewItem item,
+            DataGridViewRow item,
             int statusColumn,
             Color foregroundColor)
         {
-            if (item == null || statusColumn < 0 || item.SubItems.Count <= statusColumn)
+            if (item == null || statusColumn < 0 || item.Cells.Count <= statusColumn)
             {
                 return;
             }
 
-            item.UseItemStyleForSubItems = false;
-            item.SubItems[statusColumn].ForeColor = foregroundColor;
+            item.Cells[statusColumn].Style.ForeColor = foregroundColor;
         }
 
         /// <summary>
         /// 按步骤号优先、孔位编号兜底查找与状态机结果对应的SOP列表行。
         /// </summary>
-        private ListViewItem FindSopSequenceItem(int stepNo, string holeId)
+        private DataGridViewRow FindSopSequenceItem(int stepNo, string holeId)
         {
-            foreach (ListViewItem item in listView1.Items)
+            foreach (DataGridViewRow item in dgvWorkpieceA.Rows)
             {
                 var action = item.Tag as SopActionItem;
                 if (action == null)
@@ -8895,39 +8921,39 @@ namespace SOPMistakeProofing
                     : new HashSet<int>(_sopSequenceStateMachine.CurrentSteps.Select(step => step.StepNo));
             }
 
-            foreach (ListViewItem item in listView1.Items)
+            foreach (DataGridViewRow item in dgvWorkpieceA.Rows)
             {
                 var action = item.Tag as SopActionItem;
                 if (action == null
-                    || item.SubItems.Count < 5
-                    || IsStayedSopStatus(item.SubItems[4].Text)
-                    || IsTentativeSopStatus(item.SubItems[4].Text)
-                    || string.Equals(item.SubItems[4].Text, "待补检", StringComparison.Ordinal))
+                    || item.Cells.Count < 5
+                    || IsStayedSopStatus(GetSopCellText(item, 4))
+                    || IsTentativeSopStatus(GetSopCellText(item, 4))
+                    || string.Equals(GetSopCellText(item, 4), "待补检", StringComparison.Ordinal))
                 {
                     continue;
                 }
 
-                item.BackColor = listView1.BackColor;
+                item.Cells[0].Style.BackColor = dgvWorkpieceA.BackgroundColor;
                 if (!action.Enabled)
                 {
-                    item.ForeColor = Color.Gray;
-                    item.SubItems[4].Text = "已停用";
+                    item.Cells[0].Style.ForeColor = Color.Gray;
+                    item.Cells[4].Value = "已停用";
                 }
                 else if (!HasAnyConfiguredObservation(action))
                 {
-                    item.ForeColor = Color.Goldenrod;
-                    item.SubItems[4].Text = "ROI未配置";
+                    item.Cells[0].Style.ForeColor = Color.Goldenrod;
+                    item.Cells[4].Value = "ROI未配置";
                 }
                 else if (currentStepNumbers.Contains(action.StepNo))
                 {
-                    item.ForeColor = Color.LightSkyBlue;
-                    item.BackColor = Color.FromArgb(24, 50, 66);
-                    item.SubItems[4].Text = "当前步骤";
+                    item.Cells[0].Style.ForeColor = Color.LightSkyBlue;
+                    item.Cells[0].Style.BackColor = Color.FromArgb(24, 50, 66);
+                    item.Cells[4].Value = "当前步骤";
                 }
                 else
                 {
-                    item.ForeColor = listView1.ForeColor;
-                    item.SubItems[4].Text = "待检测";
+                    item.Cells[0].Style.ForeColor = dgvWorkpieceA.ForeColor;
+                    item.Cells[4].Value = "待检测";
                 }
             }
             RefreshAllSopHoleOverlays();
@@ -8999,7 +9025,6 @@ namespace SOPMistakeProofing
         private void ApplyRuntimeStateToUi(AppRuntimeContext context)
         {
             var detectionState = context.CurrentDetectionState ?? new DetectionRuntimeState();
-            var statisticsState = context.CurrentStatisticsState ?? new StatisticsRuntimeState();
 
             UpdateDetectionMenuState(detectionState.IsRunning);
             UpdateMediaButtonState();
@@ -9017,9 +9042,10 @@ namespace SOPMistakeProofing
                 Ts_Camera.ForeColor = ResolveReadableStatusTextColor(Ts_Camera.BackColor);
             }
 
-            lbl_OKCount.Text = statisticsState.OkCount.ToString();
-            lbl_NGCount.Text = statisticsState.NgCount.ToString();
-            lbl_ErrorCount.Text = statisticsState.ErrorCount.ToString();
+            if (_dailyStatisticsDate != DateTime.Today || _dailyStatisticsProject != (_currentProjectName ?? string.Empty))
+                RefreshCurrentProjectStatistics();
+            else
+                ApplyDailyProductionCounts();
         }
 
         private string BuildActionSummary(ProjectParameters parameters)

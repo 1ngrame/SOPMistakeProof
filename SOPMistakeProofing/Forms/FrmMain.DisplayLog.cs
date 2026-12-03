@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows.Forms;
@@ -47,7 +47,7 @@ namespace SOPMistakeProofing
                 || message.StartsWith("周期枪信号统计", StringComparison.Ordinal)
                 || message.StartsWith("统计为软件实际采样", StringComparison.Ordinal)) return false;
             if (slotId.Length == 0) return true;
-            return message.Contains("周期开始：") || message.Contains("周期结束：") || message.Contains("周期异常终止：")
+            return message.Contains("视觉心跳") || message.Contains("周期开始：") || message.Contains("周期结束：") || message.Contains("周期异常终止：")
                 || message.Contains("自动周期已结束：") || message.Contains("收到新的PLC启动信号")
                 || message.Contains("开始被拒绝：") || message.Contains("开始信号被拒绝：")
                 || message.Contains("人工开始失败：") || message.Contains("人工结束失败：")

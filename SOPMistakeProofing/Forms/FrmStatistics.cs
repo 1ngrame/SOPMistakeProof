@@ -1,42 +1,44 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
 using System.Windows.Forms.DataVisualization.Charting;
+using SOPMistakeProofing.DAL;
 
 namespace SOPMistakeProofing.Forms
 {
     public partial class FrmStatistics : Form
     {
         private readonly BindingList<StatisticsRecord> _filteredRecords = new BindingList<StatisticsRecord>();
-        private List<StatisticsRecord> _allRecords = new List<StatisticsRecord>();
+        private readonly BindingList<ProductionRecord> _workpieces = new BindingList<ProductionRecord>();
 
+        /// <summary>初始化可查询真实 PLC 生产记录的统计窗口。</summary>
         public FrmStatistics()
         {
             InitializeComponent();
             InitializeStatisticsForm();
         }
 
+        /// <summary>初始化时间区间和工位筛选，并加载本地区间内已完成的工件。</summary>
         private void InitializeStatisticsForm()
         {
-            cboShift.Items.AddRange(new object[] { "全部班次", "白班", "夜班" });
-            cboShift.SelectedIndex = 0;
-
             dtpStartDate.Value = DateTime.Today.AddDays(-6);
-            dtpEndDate.Value = DateTime.Today;
+            dtpEndDate.Value = DateTime.Today.AddDays(1);
 
             dgvStatistics.AutoGenerateColumns = false;
             dgvStatistics.DataSource = _filteredRecords;
+            dgvWorkpieces.AutoGenerateColumns = false;
+            dgvWorkpieces.DataSource = _workpieces;
+            cboSlot.Items.AddRange(new object[] { "全部工位", "A", "B" });
+            cboSlot.SelectedIndex = 0;
 
             InitializeChart();
-            LoadDemoStatistics();
-
-
             QueryStatistics();
         }
 
+        /// <summary>沿用现有暗色柱状图，将三种实际完工结果分组显示。</summary>
         private void InitializeChart()
         {
             chartStatistics.ChartAreas[0].AxisX.Interval = 1;
@@ -50,6 +52,7 @@ namespace SOPMistakeProofing.Forms
             ConfigureSeries(chartStatistics.Series[2], Color.Goldenrod);
         }
 
+        /// <summary>配置柱图颜色与数量标签。</summary>
         private void ConfigureSeries(Series series, Color color)
         {
             series.ChartType = SeriesChartType.Column;
@@ -62,77 +65,68 @@ namespace SOPMistakeProofing.Forms
             series["PointWidth"] = "0.8";
         }
 
-        private void LoadDemoStatistics()
-        {
-            var random = new Random();
-            var shifts = new[] { "白班", "夜班" };
-            var startDate = DateTime.Today.AddDays(-14);
-
-            _allRecords = new List<StatisticsRecord>();
-
-            for (var day = 0; day < 15; day++)
-            {
-                var currentDate = startDate.AddDays(day);
-                foreach (var shift in shifts)
-                {
-                    var okCount = random.Next(60, 120);
-                    var ngCount = random.Next(5, 25);
-                    var errorCount = random.Next(0, 8);
-
-                    _allRecords.Add(new StatisticsRecord
-                    {
-                        WorkDate = currentDate,
-                        ShiftName = shift,
-                        OkCount = okCount,
-                        NgCount = ngCount,
-                        ErrorCount = errorCount
-                    });
-                }
-            }
-        }
-
+        /// <summary>按当前本地结束时间区间及筛选条件重新查询数据库。</summary>
         private void BtnQuery_Click(object sender, EventArgs e)
         {
             QueryStatistics();
         }
 
+        /// <summary>恢复最近七个自然日和全部工位后重新查询。</summary>
         private void BtnReset_Click(object sender, EventArgs e)
         {
             dtpStartDate.Value = DateTime.Today.AddDays(-6);
-            dtpEndDate.Value = DateTime.Today;
-            cboShift.SelectedIndex = 0;
+            dtpEndDate.Value = DateTime.Today.AddDays(1);
+            cboSlot.SelectedIndex = 0;
             QueryStatistics();
         }
 
+        /// <summary>读取真实已结束工件，按结束本地自然日与工位汇总；失败清除旧结果并明确显示错误。</summary>
         private void QueryStatistics()
         {
-            var startDate = dtpStartDate.Value.Date;
-            var endDate = dtpEndDate.Value.Date;
-
-            if (startDate > endDate)
+            var startDate = DateTime.SpecifyKind(dtpStartDate.Value, DateTimeKind.Local);
+            var endDate = DateTime.SpecifyKind(dtpEndDate.Value, DateTimeKind.Local);
+            if (startDate >= endDate)
             {
-                MessageBox.Show(this, "开始日期不能大于结束日期。", "提示", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show(this, "结束时间必须晚于开始时间（结束时刻不包含在区间内）。", "提示", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
 
-            var selectedShift = cboShift.Text;
-            var records = _allRecords
-                .Where(item => item.WorkDate.Date >= startDate && item.WorkDate.Date <= endDate)
-                .Where(item => selectedShift == "全部班次" || item.ShiftName == selectedShift)
-                .OrderBy(item => item.WorkDate)
-                .ThenBy(item => item.ShiftName)
-                .ToList();
-
             _filteredRecords.Clear();
-            foreach (var record in records)
+            _workpieces.Clear();
+            try
             {
-                _filteredRecords.Add(record);
+                var workpieces = new ProductionRecordRepository().Query(startDate.ToUniversalTime(), endDate.ToUniversalTime(),
+                    cboSlot.SelectedIndex > 0 ? cboSlot.Text : null);
+                var records = workpieces.GroupBy(item => new { WorkDate = item.EndTimestampUtc.ToLocalTime().Date, item.SlotId })
+                    .Select(group => new StatisticsRecord
+                    {
+                        WorkDate = group.Key.WorkDate, SlotId = group.Key.SlotId,
+                        OkCount = group.Count(item => item.Status == "OK"),
+                        NgCount = group.Count(item => item.Status == "NG"),
+                        ErrorCount = group.Count(item => item.Status == "Invalid"),
+                        AverageSeconds = group.Average(item => item.DurationSeconds),
+                        MinimumSeconds = group.Min(item => item.DurationSeconds),
+                        MaximumSeconds = group.Max(item => item.DurationSeconds)
+                    }).OrderBy(item => item.WorkDate)
+                    .ThenBy(item => item.SlotId).ToList();
+                foreach (var record in records) _filteredRecords.Add(record);
+                foreach (var workpiece in workpieces) _workpieces.Add(workpiece);
+                RefreshSummary(records);
+                RefreshChart(records);
+                double averageSeconds = workpieces.Count == 0 ? 0 : workpieces.Average(item => item.DurationSeconds);
+                groupBoxList.Text = string.Format("真实完工记录：{0} 件 | 平均节拍 {1:F3} 秒", workpieces.Count, averageSeconds);
             }
-
-            RefreshSummary(records);
-            RefreshChart(records);
+            catch (Exception ex)
+            {
+                RefreshSummary(new List<StatisticsRecord>());
+                RefreshChart(new List<StatisticsRecord>());
+                groupBoxList.Text = "查询失败，当前数据不可用";
+                lblTotalCount.Text = lblOkCount.Text = lblNgCount.Text = lblErrorCount.Text = lblOkRate.Text = "--";
+                MessageBox.Show(this, "生产记录查询失败：" + ex.Message, "数据库错误", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
         }
 
+        /// <summary>汇总查询区间内的实际完工数量和合格率，空库显示零。</summary>
         private void RefreshSummary(List<StatisticsRecord> records)
         {
             var totalCount = records.Sum(item => item.TotalCount);
@@ -148,6 +142,7 @@ namespace SOPMistakeProofing.Forms
             lblOkRate.Text = okRate.ToString("P2");
         }
 
+        /// <summary>按结束本地自然日汇总当前筛选结果，清空旧柱图避免残留历史查询数据。</summary>
         private void RefreshChart(List<StatisticsRecord> records)
         {
             foreach (var series in chartStatistics.Series)
@@ -161,15 +156,14 @@ namespace SOPMistakeProofing.Forms
             }
 
             var grouped = records
-                .GroupBy(item => new { item.WorkDate.Date, item.ShiftName })
+                .GroupBy(item => item.WorkDate.Date)
                 .Select(group => new
                 {
-                    Category = string.Format("{0:MM-dd}\n{1}", group.Key.Date, group.Key.ShiftName),
+                    Category = group.Key.ToString("yyyy-MM-dd"),
                     OkCount = group.Sum(item => item.OkCount),
                     NgCount = group.Sum(item => item.NgCount),
                     ErrorCount = group.Sum(item => item.ErrorCount)
                 })
-                .OrderBy(item => item.Category)
                 .ToList();
 
             foreach (var item in grouped)
@@ -184,7 +178,13 @@ namespace SOPMistakeProofing.Forms
         {
             public DateTime WorkDate { get; set; }
 
-            public string ShiftName { get; set; }
+            public string SlotId { get; set; }
+
+            public double AverageSeconds { get; set; }
+
+            public double MinimumSeconds { get; set; }
+
+            public double MaximumSeconds { get; set; }
 
             public int OkCount { get; set; }
 

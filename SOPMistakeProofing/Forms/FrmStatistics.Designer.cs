@@ -27,8 +27,6 @@
             this.panelFilter = new System.Windows.Forms.Panel();
             this.btnReset = new System.Windows.Forms.Button();
             this.btnQuery = new System.Windows.Forms.Button();
-            this.cboShift = new System.Windows.Forms.ComboBox();
-            this.label3 = new System.Windows.Forms.Label();
             this.dtpEndDate = new System.Windows.Forms.DateTimePicker();
             this.label2 = new System.Windows.Forms.Label();
             this.dtpStartDate = new System.Windows.Forms.DateTimePicker();
@@ -51,12 +49,30 @@
             this.groupBoxList = new System.Windows.Forms.GroupBox();
             this.dgvStatistics = new System.Windows.Forms.DataGridView();
             this.colDate = new System.Windows.Forms.DataGridViewTextBoxColumn();
-            this.colShift = new System.Windows.Forms.DataGridViewTextBoxColumn();
             this.colTotal = new System.Windows.Forms.DataGridViewTextBoxColumn();
             this.colOk = new System.Windows.Forms.DataGridViewTextBoxColumn();
             this.colNg = new System.Windows.Forms.DataGridViewTextBoxColumn();
             this.colError = new System.Windows.Forms.DataGridViewTextBoxColumn();
             this.colOkRate = new System.Windows.Forms.DataGridViewTextBoxColumn();
+            this.cboSlot = new System.Windows.Forms.ComboBox();
+            this.lblSlot = new System.Windows.Forms.Label();
+            this.lblQueryNote = new System.Windows.Forms.Label();
+            this.tabDetails = new System.Windows.Forms.TabControl();
+            this.tabSummary = new System.Windows.Forms.TabPage();
+            this.tabWorkpieces = new System.Windows.Forms.TabPage();
+            this.dgvWorkpieces = new System.Windows.Forms.DataGridView();
+            this.colSlot = new System.Windows.Forms.DataGridViewTextBoxColumn();
+            this.colAverage = new System.Windows.Forms.DataGridViewTextBoxColumn();
+            this.colMinimum = new System.Windows.Forms.DataGridViewTextBoxColumn();
+            this.colMaximum = new System.Windows.Forms.DataGridViewTextBoxColumn();
+            this.detailSlot = new System.Windows.Forms.DataGridViewTextBoxColumn();
+            this.detailNumber = new System.Windows.Forms.DataGridViewTextBoxColumn();
+            this.detailProject = new System.Windows.Forms.DataGridViewTextBoxColumn();
+            this.detailStart = new System.Windows.Forms.DataGridViewTextBoxColumn();
+            this.detailEnd = new System.Windows.Forms.DataGridViewTextBoxColumn();
+            this.detailDuration = new System.Windows.Forms.DataGridViewTextBoxColumn();
+            this.detailStatus = new System.Windows.Forms.DataGridViewTextBoxColumn();
+            this.detailReason = new System.Windows.Forms.DataGridViewTextBoxColumn();
             this.panelFilter.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)(this.splitContainer1)).BeginInit();
             this.splitContainer1.Panel1.SuspendLayout();
@@ -73,10 +89,11 @@
             // panelFilter
             //
             this.panelFilter.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(14)))), ((int)(((byte)(37)))), ((int)(((byte)(51)))));
+            this.panelFilter.Controls.Add(this.cboSlot);
+            this.panelFilter.Controls.Add(this.lblSlot);
+            this.panelFilter.Controls.Add(this.lblQueryNote);
             this.panelFilter.Controls.Add(this.btnReset);
             this.panelFilter.Controls.Add(this.btnQuery);
-            this.panelFilter.Controls.Add(this.cboShift);
-            this.panelFilter.Controls.Add(this.label3);
             this.panelFilter.Controls.Add(this.dtpEndDate);
             this.panelFilter.Controls.Add(this.label2);
             this.panelFilter.Controls.Add(this.dtpStartDate);
@@ -85,7 +102,7 @@
             this.panelFilter.Location = new System.Drawing.Point(0, 0);
             this.panelFilter.Name = "panelFilter";
             this.panelFilter.Padding = new System.Windows.Forms.Padding(14, 13, 14, 13);
-            this.panelFilter.Size = new System.Drawing.Size(1307, 69);
+            this.panelFilter.Size = new System.Drawing.Size(1307, 96);
             this.panelFilter.TabIndex = 0;
             //
             // btnReset
@@ -93,10 +110,10 @@
             this.btnReset.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(27)))), ((int)(((byte)(43)))), ((int)(((byte)(56)))));
             this.btnReset.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
             this.btnReset.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(225)))), ((int)(((byte)(235)))), ((int)(((byte)(242)))));
-            this.btnReset.Location = new System.Drawing.Point(843, 17);
+            this.btnReset.Location = new System.Drawing.Point(885, 17);
             this.btnReset.Name = "btnReset";
             this.btnReset.Size = new System.Drawing.Size(99, 36);
-            this.btnReset.TabIndex = 7;
+            this.btnReset.TabIndex = 6;
             this.btnReset.Text = "重置";
             this.btnReset.UseVisualStyleBackColor = false;
             this.btnReset.Click += new System.EventHandler(this.BtnReset_Click);
@@ -106,45 +123,27 @@
             this.btnQuery.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(35)))), ((int)(((byte)(106)))), ((int)(((byte)(140)))));
             this.btnQuery.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
             this.btnQuery.ForeColor = System.Drawing.Color.White;
-            this.btnQuery.Location = new System.Drawing.Point(737, 17);
+            this.btnQuery.Location = new System.Drawing.Point(779, 17);
             this.btnQuery.Name = "btnQuery";
             this.btnQuery.Size = new System.Drawing.Size(99, 36);
-            this.btnQuery.TabIndex = 6;
+            this.btnQuery.TabIndex = 5;
             this.btnQuery.Text = "查询";
             this.btnQuery.UseVisualStyleBackColor = false;
             this.btnQuery.Click += new System.EventHandler(this.BtnQuery_Click);
             // 
-            // cboShift
-            // 
-            this.cboShift.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(12)))), ((int)(((byte)(24)))), ((int)(((byte)(33)))));
-            this.cboShift.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
-            this.cboShift.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(225)))), ((int)(((byte)(235)))), ((int)(((byte)(242)))));
-            this.cboShift.FormattingEnabled = true;
-            this.cboShift.Location = new System.Drawing.Point(549, 21);
-            this.cboShift.Name = "cboShift";
-            this.cboShift.Size = new System.Drawing.Size(167, 27);
-            this.cboShift.TabIndex = 5;
-            // 
-            // label3
-            // 
-            this.label3.AutoSize = true;
-            this.label3.Location = new System.Drawing.Point(491, 26);
-            this.label3.Name = "label3";
-            this.label3.Size = new System.Drawing.Size(51, 20);
-            this.label3.TabIndex = 4;
-            this.label3.Text = "班次：";
-            // 
             // dtpEndDate
             // 
-            this.dtpEndDate.Location = new System.Drawing.Point(291, 21);
+            this.dtpEndDate.Location = new System.Drawing.Point(347, 21);
+            this.dtpEndDate.Format = System.Windows.Forms.DateTimePickerFormat.Custom;
+            this.dtpEndDate.CustomFormat = "yyyy-MM-dd HH:mm:ss";
             this.dtpEndDate.Name = "dtpEndDate";
-            this.dtpEndDate.Size = new System.Drawing.Size(182, 24);
+            this.dtpEndDate.Size = new System.Drawing.Size(213, 24);
             this.dtpEndDate.TabIndex = 3;
             // 
             // label2
             // 
             this.label2.AutoSize = true;
-            this.label2.Location = new System.Drawing.Point(257, 26);
+            this.label2.Location = new System.Drawing.Point(317, 26);
             this.label2.Name = "label2";
             this.label2.Size = new System.Drawing.Size(23, 20);
             this.label2.TabIndex = 2;
@@ -152,9 +151,11 @@
             // 
             // dtpStartDate
             // 
-            this.dtpStartDate.Location = new System.Drawing.Point(67, 21);
+            this.dtpStartDate.Location = new System.Drawing.Point(94, 21);
+            this.dtpStartDate.Format = System.Windows.Forms.DateTimePickerFormat.Custom;
+            this.dtpStartDate.CustomFormat = "yyyy-MM-dd HH:mm:ss";
             this.dtpStartDate.Name = "dtpStartDate";
-            this.dtpStartDate.Size = new System.Drawing.Size(182, 24);
+            this.dtpStartDate.Size = new System.Drawing.Size(213, 24);
             this.dtpStartDate.TabIndex = 1;
             // 
             // label1
@@ -164,13 +165,13 @@
             this.label1.Name = "label1";
             this.label1.Size = new System.Drawing.Size(51, 20);
             this.label1.TabIndex = 0;
-            this.label1.Text = "日期：";
+            this.label1.Text = "结束时间：";
             // 
             // splitContainer1
             // 
             this.splitContainer1.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(10)))), ((int)(((byte)(22)))), ((int)(((byte)(31)))));
             this.splitContainer1.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.splitContainer1.Location = new System.Drawing.Point(0, 69);
+            this.splitContainer1.Location = new System.Drawing.Point(0, 96);
             this.splitContainer1.Name = "splitContainer1";
             this.splitContainer1.Orientation = System.Windows.Forms.Orientation.Horizontal;
             // 
@@ -182,7 +183,7 @@
             // splitContainer1.Panel2
             // 
             this.splitContainer1.Panel2.Controls.Add(this.groupBoxList);
-            this.splitContainer1.Size = new System.Drawing.Size(1307, 670);
+            this.splitContainer1.Size = new System.Drawing.Size(1307, 643);
             this.splitContainer1.SplitterDistance = 260;
             this.splitContainer1.TabIndex = 1;
             //
@@ -217,13 +218,13 @@
             this.chartStatistics.Name = "chartStatistics";
             series1.ChartArea = "ChartArea1";
             series1.Legend = "Legend1";
-            series1.Name = "正确作业";
+            series1.Name = "合格 OK";
             series2.ChartArea = "ChartArea1";
             series2.Legend = "Legend1";
-            series2.Name = "错误作业";
+            series2.Name = "不合格 NG";
             series3.ChartArea = "ChartArea1";
             series3.Legend = "Legend1";
-            series3.Name = "检测异常";
+            series3.Name = "无效 Invalid";
             this.chartStatistics.Series.Add(series1);
             this.chartStatistics.Series.Add(series2);
             this.chartStatistics.Series.Add(series3);
@@ -346,7 +347,7 @@
             this.label10.Name = "label10";
             this.label10.Size = new System.Drawing.Size(188, 45);
             this.label10.TabIndex = 4;
-            this.label10.Text = "正确率";
+            this.label10.Text = "合格率";
             this.label10.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
             // 
             // label9
@@ -357,7 +358,7 @@
             this.label9.Name = "label9";
             this.label9.Size = new System.Drawing.Size(188, 43);
             this.label9.TabIndex = 3;
-            this.label9.Text = "检测异常";
+            this.label9.Text = "无效 Invalid";
             this.label9.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
             // 
             // label8
@@ -368,7 +369,7 @@
             this.label8.Name = "label8";
             this.label8.Size = new System.Drawing.Size(188, 43);
             this.label8.TabIndex = 2;
-            this.label8.Text = "错误作业";
+            this.label8.Text = "不合格 NG";
             this.label8.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
             // 
             // label7
@@ -379,7 +380,7 @@
             this.label7.Name = "label7";
             this.label7.Size = new System.Drawing.Size(188, 43);
             this.label7.TabIndex = 1;
-            this.label7.Text = "正确作业";
+            this.label7.Text = "合格 OK";
             this.label7.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
             // 
             // label6
@@ -390,13 +391,13 @@
             this.label6.Name = "label6";
             this.label6.Size = new System.Drawing.Size(188, 43);
             this.label6.TabIndex = 0;
-            this.label6.Text = "检测总数";
+            this.label6.Text = "完成工件数";
             this.label6.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
             // 
             // groupBoxList
             // 
             this.groupBoxList.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(18)))), ((int)(((byte)(32)))), ((int)(((byte)(43)))));
-            this.groupBoxList.Controls.Add(this.dgvStatistics);
+            this.groupBoxList.Controls.Add(this.tabDetails);
             this.groupBoxList.Dock = System.Windows.Forms.DockStyle.Fill;
             this.groupBoxList.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(225)))), ((int)(((byte)(235)))), ((int)(((byte)(242)))));
             this.groupBoxList.Location = new System.Drawing.Point(0, 0);
@@ -421,12 +422,15 @@
             this.dgvStatistics.ColumnHeadersHeightSizeMode = System.Windows.Forms.DataGridViewColumnHeadersHeightSizeMode.AutoSize;
             this.dgvStatistics.Columns.AddRange(new System.Windows.Forms.DataGridViewColumn[] {
             this.colDate,
-            this.colShift,
+            this.colSlot,
             this.colTotal,
             this.colOk,
             this.colNg,
             this.colError,
-            this.colOkRate});
+            this.colOkRate,
+            this.colAverage,
+            this.colMinimum,
+            this.colMaximum});
             dataGridViewCellStyle2.Alignment = System.Windows.Forms.DataGridViewContentAlignment.MiddleLeft;
             dataGridViewCellStyle2.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(18)))), ((int)(((byte)(32)))), ((int)(((byte)(43)))));
             dataGridViewCellStyle2.Font = new System.Drawing.Font("Microsoft YaHei UI", 10F);
@@ -455,48 +459,156 @@
             this.colDate.Name = "colDate";
             this.colDate.ReadOnly = true;
             // 
-            // colShift
-            // 
-            this.colShift.DataPropertyName = "ShiftName";
-            this.colShift.HeaderText = "班次";
-            this.colShift.Name = "colShift";
-            this.colShift.ReadOnly = true;
-            // 
             // colTotal
             // 
             this.colTotal.DataPropertyName = "TotalCount";
-            this.colTotal.HeaderText = "检测总数";
+            this.colTotal.HeaderText = "完成工件数";
             this.colTotal.Name = "colTotal";
             this.colTotal.ReadOnly = true;
             // 
             // colOk
             // 
             this.colOk.DataPropertyName = "OkCount";
-            this.colOk.HeaderText = "正确作业";
+            this.colOk.HeaderText = "合格 OK";
             this.colOk.Name = "colOk";
             this.colOk.ReadOnly = true;
             // 
             // colNg
             // 
             this.colNg.DataPropertyName = "NgCount";
-            this.colNg.HeaderText = "错误作业";
+            this.colNg.HeaderText = "不合格 NG";
             this.colNg.Name = "colNg";
             this.colNg.ReadOnly = true;
             // 
             // colError
             // 
             this.colError.DataPropertyName = "ErrorCount";
-            this.colError.HeaderText = "检测异常";
+            this.colError.HeaderText = "无效 Invalid";
             this.colError.Name = "colError";
             this.colError.ReadOnly = true;
             // 
             // colOkRate
             // 
             this.colOkRate.DataPropertyName = "OkRateText";
-            this.colOkRate.HeaderText = "正确率";
+            this.colOkRate.HeaderText = "合格率";
             this.colOkRate.Name = "colOkRate";
             this.colOkRate.ReadOnly = true;
             // 
+            // 工位与查询口径说明，保留在 Designer 中供维护。
+            this.cboSlot.BackColor = System.Drawing.Color.FromArgb(12, 24, 33);
+            this.cboSlot.ForeColor = System.Drawing.Color.FromArgb(225, 235, 242);
+            this.cboSlot.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
+            this.cboSlot.Location = new System.Drawing.Point(637, 21);
+            this.cboSlot.Size = new System.Drawing.Size(120, 27);
+            this.cboSlot.Name = "cboSlot";
+            this.cboSlot.TabIndex = 4;
+            this.lblSlot.AutoSize = true;
+            this.lblSlot.Location = new System.Drawing.Point(579, 26);
+            this.lblSlot.Text = "工位：";
+            this.lblSlot.Name = "lblSlot";
+            this.lblQueryNote.AutoSize = true;
+            this.lblQueryNote.Location = new System.Drawing.Point(17, 64);
+            this.lblQueryNote.ForeColor = System.Drawing.Color.FromArgb(168, 188, 201);
+            this.lblQueryNote.Text = "仅 PLC 在线完成工件；按结束时间查询 [开始, 结束)，本地时间；按工件结束的自然日和工位汇总。";
+            this.lblQueryNote.Name = "lblQueryNote";
+            this.tabDetails.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.tabDetails.Name = "tabDetails";
+            this.tabDetails.Controls.Add(this.tabSummary);
+            this.tabDetails.Controls.Add(this.tabWorkpieces);
+            this.tabSummary.Name = "tabSummary";
+            this.tabSummary.Text = "日期汇总";
+            this.tabSummary.BackColor = System.Drawing.Color.FromArgb(18, 32, 43);
+            this.tabSummary.Controls.Add(this.dgvStatistics);
+            this.tabWorkpieces.Name = "tabWorkpieces";
+            this.tabWorkpieces.Text = "每件节拍明细";
+            this.tabWorkpieces.BackColor = System.Drawing.Color.FromArgb(18, 32, 43);
+            this.tabWorkpieces.Controls.Add(this.dgvWorkpieces);
+            this.dgvWorkpieces.Name = "dgvWorkpieces";
+            this.dgvWorkpieces.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.dgvWorkpieces.AllowUserToAddRows = false;
+            this.dgvWorkpieces.AllowUserToDeleteRows = false;
+            this.dgvWorkpieces.AllowUserToResizeRows = false;
+            this.dgvWorkpieces.AutoGenerateColumns = false;
+            this.dgvWorkpieces.BackgroundColor = System.Drawing.Color.FromArgb(12, 24, 33);
+            this.dgvWorkpieces.ColumnHeadersDefaultCellStyle = dataGridViewCellStyle1;
+            this.dgvWorkpieces.DefaultCellStyle = dataGridViewCellStyle2;
+            this.dgvWorkpieces.ColumnHeadersHeightSizeMode = System.Windows.Forms.DataGridViewColumnHeadersHeightSizeMode.AutoSize;
+            this.dgvWorkpieces.EnableHeadersVisualStyles = false;
+            this.dgvWorkpieces.GridColor = System.Drawing.Color.FromArgb(45, 64, 77);
+            this.dgvWorkpieces.ReadOnly = true;
+            this.dgvWorkpieces.RowHeadersVisible = false;
+            this.dgvWorkpieces.MultiSelect = false;
+            this.dgvWorkpieces.SelectionMode = System.Windows.Forms.DataGridViewSelectionMode.FullRowSelect;
+            this.dgvWorkpieces.RowTemplate.Height = 26;
+            this.detailSlot.Name = "detailSlot";
+            this.detailSlot.DataPropertyName = "SlotId";
+            this.detailSlot.HeaderText = "工位";
+            this.detailSlot.Width = 55;
+            this.detailSlot.ReadOnly = true;
+            this.detailSlot.SortMode = System.Windows.Forms.DataGridViewColumnSortMode.NotSortable;
+            this.detailNumber.Name = "detailNumber";
+            this.detailNumber.DataPropertyName = "WorkpieceNumber";
+            this.detailNumber.HeaderText = "工件 SN";
+            this.detailNumber.Width = 150;
+            this.detailNumber.ReadOnly = true;
+            this.detailNumber.SortMode = System.Windows.Forms.DataGridViewColumnSortMode.NotSortable;
+            this.detailProject.Name = "detailProject";
+            this.detailProject.DataPropertyName = "ProjectName";
+            this.detailProject.HeaderText = "项目";
+            this.detailProject.Width = 100;
+            this.detailProject.ReadOnly = true;
+            this.detailProject.SortMode = System.Windows.Forms.DataGridViewColumnSortMode.NotSortable;
+            this.detailStart.Name = "detailStart";
+            this.detailStart.DataPropertyName = "StartTimeText";
+            this.detailStart.HeaderText = "开始时间";
+            this.detailStart.Width = 190;
+            this.detailStart.ReadOnly = true;
+            this.detailStart.SortMode = System.Windows.Forms.DataGridViewColumnSortMode.NotSortable;
+            this.detailEnd.Name = "detailEnd";
+            this.detailEnd.DataPropertyName = "EndTimeText";
+            this.detailEnd.HeaderText = "结束时间";
+            this.detailEnd.Width = 190;
+            this.detailEnd.ReadOnly = true;
+            this.detailEnd.SortMode = System.Windows.Forms.DataGridViewColumnSortMode.NotSortable;
+            this.detailDuration.Name = "detailDuration";
+            this.detailDuration.DataPropertyName = "DurationSeconds";
+            this.detailDuration.HeaderText = "节拍(秒)";
+            this.detailDuration.Width = 90;
+            this.detailDuration.ReadOnly = true;
+            this.detailDuration.SortMode = System.Windows.Forms.DataGridViewColumnSortMode.NotSortable;
+            this.detailStatus.Name = "detailStatus";
+            this.detailStatus.DataPropertyName = "Status";
+            this.detailStatus.HeaderText = "结果";
+            this.detailStatus.Width = 70;
+            this.detailStatus.ReadOnly = true;
+            this.detailStatus.SortMode = System.Windows.Forms.DataGridViewColumnSortMode.NotSortable;
+            this.detailReason.Name = "detailReason";
+            this.detailReason.DataPropertyName = "Reason";
+            this.detailReason.HeaderText = "原因";
+            this.detailReason.Width = 250;
+            this.detailReason.ReadOnly = true;
+            this.detailReason.SortMode = System.Windows.Forms.DataGridViewColumnSortMode.NotSortable;
+            this.detailDuration.DefaultCellStyle.Format = "F3";
+            this.dgvWorkpieces.Columns.AddRange(new System.Windows.Forms.DataGridViewColumn[] { this.detailSlot, this.detailNumber, this.detailProject, this.detailStart, this.detailEnd, this.detailDuration, this.detailStatus, this.detailReason });
+            this.colSlot.Name = "colSlot";
+            this.colSlot.DataPropertyName = "SlotId";
+            this.colSlot.HeaderText = "工位";
+            this.colSlot.ReadOnly = true;
+            this.colAverage.Name = "colAverage";
+            this.colAverage.DataPropertyName = "AverageSeconds";
+            this.colAverage.HeaderText = "平均节拍(秒)";
+            this.colAverage.ReadOnly = true;
+            this.colAverage.DefaultCellStyle.Format = "F3";
+            this.colMinimum.Name = "colMinimum";
+            this.colMinimum.DataPropertyName = "MinimumSeconds";
+            this.colMinimum.HeaderText = "最短节拍(秒)";
+            this.colMinimum.ReadOnly = true;
+            this.colMinimum.DefaultCellStyle.Format = "F3";
+            this.colMaximum.Name = "colMaximum";
+            this.colMaximum.DataPropertyName = "MaximumSeconds";
+            this.colMaximum.HeaderText = "最长节拍(秒)";
+            this.colMaximum.ReadOnly = true;
+            this.colMaximum.DefaultCellStyle.Format = "F3";
             // FrmStatistics
             // 
             this.AutoScaleDimensions = new System.Drawing.SizeF(8F, 19F);
@@ -507,6 +619,7 @@
             this.Controls.Add(this.panelFilter);
             this.Font = new System.Drawing.Font("Microsoft YaHei UI", 10F);
             this.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(225)))), ((int)(((byte)(235)))), ((int)(((byte)(242)))));
+            this.MinimumSize = new System.Drawing.Size(1220, 640);
             this.Name = "FrmStatistics";
             this.StartPosition = System.Windows.Forms.FormStartPosition.CenterParent;
             this.Text = "数据统计";
@@ -529,11 +642,28 @@
 
         #endregion
 
+        private System.Windows.Forms.ComboBox cboSlot;
+        private System.Windows.Forms.Label lblSlot;
+        private System.Windows.Forms.Label lblQueryNote;
+        private System.Windows.Forms.TabControl tabDetails;
+        private System.Windows.Forms.TabPage tabSummary;
+        private System.Windows.Forms.TabPage tabWorkpieces;
+        private System.Windows.Forms.DataGridView dgvWorkpieces;
+        private System.Windows.Forms.DataGridViewTextBoxColumn colSlot;
+        private System.Windows.Forms.DataGridViewTextBoxColumn colAverage;
+        private System.Windows.Forms.DataGridViewTextBoxColumn colMinimum;
+        private System.Windows.Forms.DataGridViewTextBoxColumn colMaximum;
+        private System.Windows.Forms.DataGridViewTextBoxColumn detailSlot;
+        private System.Windows.Forms.DataGridViewTextBoxColumn detailNumber;
+        private System.Windows.Forms.DataGridViewTextBoxColumn detailProject;
+        private System.Windows.Forms.DataGridViewTextBoxColumn detailStart;
+        private System.Windows.Forms.DataGridViewTextBoxColumn detailEnd;
+        private System.Windows.Forms.DataGridViewTextBoxColumn detailDuration;
+        private System.Windows.Forms.DataGridViewTextBoxColumn detailStatus;
+        private System.Windows.Forms.DataGridViewTextBoxColumn detailReason;
         private System.Windows.Forms.Panel panelFilter;
         private System.Windows.Forms.Button btnReset;
         private System.Windows.Forms.Button btnQuery;
-        private System.Windows.Forms.ComboBox cboShift;
-        private System.Windows.Forms.Label label3;
         private System.Windows.Forms.DateTimePicker dtpEndDate;
         private System.Windows.Forms.Label label2;
         private System.Windows.Forms.DateTimePicker dtpStartDate;
@@ -556,7 +686,6 @@
         private System.Windows.Forms.GroupBox groupBoxList;
         private System.Windows.Forms.DataGridView dgvStatistics;
         private System.Windows.Forms.DataGridViewTextBoxColumn colDate;
-        private System.Windows.Forms.DataGridViewTextBoxColumn colShift;
         private System.Windows.Forms.DataGridViewTextBoxColumn colTotal;
         private System.Windows.Forms.DataGridViewTextBoxColumn colOk;
         private System.Windows.Forms.DataGridViewTextBoxColumn colNg;

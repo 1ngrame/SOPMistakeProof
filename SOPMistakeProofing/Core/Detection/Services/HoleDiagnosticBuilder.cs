@@ -10,7 +10,8 @@ namespace SOPMistakeProofing.Core.Detection.Services
         /// <summary>分别生成视觉、起止、拉力和顺序状态；未绑定动作独立呈现，不归因到任意缺孔。</summary>
         public static HoleDiagnosticRow Build(bool plcMode, bool cycleActive, bool completed,
             bool visualObserved, bool sequenceError, bool sequenceChecked, bool requireSequenceCheck,
-            PlcRivetingActionResult action, bool unboundAction = false, string sequenceDetail = null)
+            PlcRivetingActionResult action, bool unboundAction = false, string sequenceDetail = null,
+            bool forceResultValidationEnabled = true)
         {
             var reasons = new List<string>();
             var row = new HoleDiagnosticRow();
@@ -24,7 +25,8 @@ namespace SOPMistakeProofing.Core.Detection.Services
             {
                 row.Visual = BuildPlcVisual(cycleActive, visualObserved, action, unboundAction, reasons);
                 row.Timing = BuildTiming(cycleActive, action, reasons);
-                row.Force = BuildForce(cycleActive, action, reasons);
+                row.Force = (action?.ForceResultValidationEnabled ?? forceResultValidationEnabled)
+                    ? BuildForce(cycleActive, action, reasons) : Cell("未启用");
                 if (action != null && !string.IsNullOrWhiteSpace(action.Reason))
                     reasons.Add("动作说明：" + action.Reason);
             }
@@ -36,7 +38,8 @@ namespace SOPMistakeProofing.Core.Detection.Services
                 reasons.Insert(0, sequenceDetail);
             }
             if (plcMode && !unboundAction && action?.Status == PlcRivetingActionStatus.Ok)
-                reasons.Insert(0, "作业已完成（三项合格）");
+                reasons.Insert(0, action.ForceResultValidationEnabled
+                    ? "作业已完成（三项合格）" : "作业已完成（视觉及起止合格，拉力未启用）");
             row.Reason = reasons.Count == 0 ? completed ? "本孔已完成" : "等待动作确认" : string.Join("；", reasons);
             row.Details = row.Reason;
             if (action != null)

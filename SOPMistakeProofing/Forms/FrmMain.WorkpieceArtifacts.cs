@@ -37,7 +37,8 @@ namespace SOPMistakeProofing
             File.WriteAllText(Path.Combine(directory, "cycle.json"), JsonConvert.SerializeObject(new
             {
                 sessionId = cycle.ArtifactSessionId, workpiece = slotId, workpieceNumber = cycle.WorkpieceNumber, startedAtUtc = cycle.StartTimestamp, status = "PENDING",
-                detectionMode = cycle.PlcModeEnabled ? "plc_joint" : "visual_only"
+                detectionMode = cycle.PlcModeEnabled ? "plc_joint" : "visual_only",
+                forceResultValidationEnabled = cycle.ForceResultValidationEnabled
             }, Formatting.Indented));
             cycle.ArtifactDirectory = directory;
             return directory;
@@ -229,7 +230,8 @@ namespace SOPMistakeProofing
                         ReportReplayRecordingWarning("工件" + slotId + "周期日志保存失败：" + exception.Message);
                     }
                     var manifest = new { sessionId, project, workpiece = slotId, workpieceNumber = diagnosticReport.WorkpieceNumber, startedAtUtc = start, endedAtUtc = end,
-                        status, detectionMode, reason, missingHoles = missing.ToArray(), abnormalHoles = abnormal.ToArray(),
+                        status, detectionMode, forceResultValidationEnabled = diagnosticReport.ForceResultValidationEnabled,
+                        reason, missingHoles = missing.ToArray(), abnormalHoles = abnormal.ToArray(),
                         cycleLogFile, diagnosticFiles, videos, replayFiles = videos.Select(path => path + ".aidt.jsonl").ToArray(), snapshots = pictures,
                         imageCapturedAtUtc = snapshots.ToDictionary(pair => "CAM" + pair.Key, pair => pair.Value.CapturedAtUtc), errors };
                     var path = Path.Combine(directory, "cycle.json");

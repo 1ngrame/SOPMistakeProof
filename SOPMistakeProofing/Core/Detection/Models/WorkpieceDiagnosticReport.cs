@@ -24,6 +24,7 @@ namespace SOPMistakeProofing.Core.Detection.Models
         public DateTime EndedAtUtc { get; set; }
         public string Result { get; set; }
         public string DetectionMode { get; set; }
+        public bool ForceResultValidationEnabled { get; set; } = true;
         public string Conclusion { get; set; }
         public List<PlcGunSignalStatistics> GunSignalStatistics { get; set; } = new List<PlcGunSignalStatistics>();
         public List<HoleDiagnosticEntry> Entries { get; set; } = new List<HoleDiagnosticEntry>();

@@ -43,15 +43,16 @@ namespace SOPMistakeProofing.Core.Detection.Services
             AppendMetadata(html, "工件号", string.IsNullOrWhiteSpace(report.WorkpieceNumber) ? "未编号" : report.WorkpieceNumber);
             AppendMetadata(html, "整件结果", report.Result);
             AppendMetadata(html, "检测模式", DescribeMode(report.DetectionMode));
+            AppendMetadata(html, "拉力判定", report.DetectionMode == "visual_only" ? "不适用" : report.ForceResultValidationEnabled ? "启用" : "未启用");
             AppendMetadata(html, "周期标识", report.SessionId);
             AppendMetadata(html, "开始时间（本地）", FormatLocalTime(report.StartedAtUtc));
             AppendMetadata(html, "结束时间（本地）", FormatLocalTime(report.EndedAtUtc));
             html.Append("</dl><div class=\"conclusion\"><strong>结论：</strong>").Append(Encode(report.Conclusion)).Append("</div>");
             AppendGunSignalStatistics(html, report.GunSignalStatistics);
             html.Append("<div class=\"legend\"><span class=\"badge ok\">通过</span><span class=\"badge visual\">视觉 / 绑定异常</span><span class=\"badge timing\">起止异常</span><span class=\"badge force\">拉力异常</span><span class=\"badge sequence\">顺序异常</span><span class=\"badge neutral\">未确认 / 不适用</span></div>");
-            html.Append("<table><thead><tr><th class=\"hole\">孔位 / 动作</th><th class=\"state\">视觉</th><th class=\"state\">起止</th><th class=\"state\">拉力</th><th class=\"state\">顺序</th><th class=\"reason\">原因分析</th><th class=\"details\">详细证据</th></tr></thead><tbody>");
+            html.Append("<table><thead><tr><th class=\"hole\">孔位 / 动作</th><th class=\"state\">视觉</th><th class=\"state\">起止</th><th class=\"state\">拉力</th><th class=\"state\">顺序</th><th class=\"state\">节拍(s)</th><th class=\"reason\">原因分析</th><th class=\"details\">详细证据</th></tr></thead><tbody>");
             if (report.Entries == null || report.Entries.Count == 0)
-                html.Append("<tr><td colspan=\"7\" class=\"empty\">本周期没有可显示的孔位或动作记录。</td></tr>");
+                html.Append("<tr><td colspan=\"8\" class=\"empty\">本周期没有可显示的孔位或动作记录。</td></tr>");
             else
                 foreach (var entry in report.Entries)
                     AppendEntry(html, entry);
@@ -96,6 +97,7 @@ namespace SOPMistakeProofing.Core.Detection.Services
             AppendCell(html, entry.Diagnostic?.Timing);
             AppendCell(html, entry.Diagnostic?.Force);
             AppendCell(html, entry.Diagnostic?.Sequence);
+            html.Append("<td>").Append(entry.Diagnostic?.TaktSeconds?.ToString("0.000", CultureInfo.InvariantCulture) ?? "—").Append("</td>");
             html.Append("<td>").Append(Encode(entry.Diagnostic?.Reason)).Append("</td><td>").Append(Encode(entry.Diagnostic?.Details)).Append("</td></tr>");
         }
 
@@ -128,7 +130,7 @@ namespace SOPMistakeProofing.Core.Detection.Services
                 case "PLC":
                 case "PLCJOINT":
                 case "PLC_JOINT":
-                    return "PLC 联合判定（视觉、拉铆起止、拉力及配置的顺序规则）";
+                    return "PLC 联合判定（视觉、拉铆起止及已启用的拉力、顺序规则）";
                 case "VISUALONLY":
                 case "VISUAL_ONLY":
                     return "仅视觉判定（不含 PLC 起止与拉力验证）";

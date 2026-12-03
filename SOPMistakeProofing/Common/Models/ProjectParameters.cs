@@ -491,13 +491,19 @@ namespace SOPMistakeProofing.Common.Models
         public bool RequireSopSequenceCheck { get; set; }
 
         [Category("SOP判定")]
-        [DisplayName("漏孔立即返回NG")]
-        [Description("默认关闭：发现漏孔或顺序错误后继续检测，收到PLC工件结束信号再返回整件结果。开启：确认顺序漏孔后立即返回NG并停止本件后续拉铆判定，等待下一工件开始。保存后下一工件生效，A/B共用此策略；不改变原有顺序判定规则。仅在启用SOP顺序检查时有效。")]
+        [DisplayName("启用拉力结果判定")]
+        [Description("默认开启：PLC在线模式须本次拉力结果为OK才可完成孔位。关闭后不读取或等待拉力结果，仅按有效视觉、真实枪起止及原有顺序规则判定。保存后下一工件生效，A/B共用；旧项目缺少此项时保持开启。")]
+        [DefaultValue(true)]
+        public bool ForceResultValidationEnabled { get; set; } = true;
+
+        [Category("SOP判定")]
+        [DisplayName("立即NG反馈")]
+        [Description("默认关闭：收到PLC工件结束信号后返回整件结果。开启：确认漏孔、顺序错误或已启用的拉力NG后立即向PLC返回NG，其余孔位继续判定直到工件结束，最终结果保持NG。保存后下一工件生效，A/B共用；顺序错误仅在启用SOP顺序检查时判定。")]
         public bool ImmediateMissingHoleNgEnabled { get; set; } = false;
 
         [Category("SOP判定")]
         [DisplayName("启用近孔组合模式")]
-        [Description("开启后，在线检测将同一工位、同一把枪、同一通路内顺序相邻且中心距不大于设定值的孔位组成近孔组；命中组内任一孔ROI时优先绑定组内当前期望孔，每次独立PLC拉铆须起止及拉力OK才完成一孔，NG不推进。组区域为成员ROI并集，不扩展间隙；不能区分组内真实漏拉、重复拉铆及错序。下一工件生效；离线仍按独立停留分配。")]
+        [Description("开启后，在线检测将同一工位、同一把枪、同一通路内顺序相邻且中心距不大于设定值的孔位组成近孔组；命中组内任一孔ROI时优先绑定组内当前期望孔，每次独立PLC拉铆须真实起止及已使能的拉力条件合格才完成一孔，NG不推进。组区域为成员ROI并集，不扩展间隙；不能区分组内真实漏拉、重复拉铆及错序。下一工件生效；离线仍按独立停留分配。")]
         public bool NearHoleGroupModeEnabled { get; set; }
 
         [Category("SOP判定")]
@@ -558,6 +564,7 @@ namespace SOPMistakeProofing.Common.Models
                 GunDetectionMinimumConfidence = GunDetectionMinimumConfidence,
                 GunKeypointMinimumConfidence = GunKeypointMinimumConfidence,
                 RequireSopSequenceCheck = RequireSopSequenceCheck,
+                ForceResultValidationEnabled = ForceResultValidationEnabled,
                 ImmediateMissingHoleNgEnabled = ImmediateMissingHoleNgEnabled,
                 NearHoleGroupModeEnabled = NearHoleGroupModeEnabled,
                 NearHoleGroupMaximumCenterDistancePixels = NearHoleGroupMaximumCenterDistancePixels

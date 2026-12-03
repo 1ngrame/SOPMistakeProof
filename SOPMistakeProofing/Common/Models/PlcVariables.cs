@@ -119,6 +119,16 @@ namespace SOPMistakeProofing.Common.Models
         [Description("Bool，整件结果码及结果有效写入成功后写True，下一件开始被接受后写False。")]
         public string VisionReadyAddress { get; set; } = "DB500.275.1";
 
+        /// <summary>视觉 PC 周期写入所属相机组及AIDT健康状态的心跳地址。</summary>
+        [Category("视觉输出变量"), DisplayName("软件心跳地址")]
+        [Description("Bool，视觉服务健康时每秒交替写True/False，相机掉线或AIDT异常时停止写入，恢复后继续交替；异常断电时无法保证清零。")]
+        public string HeartbeatAddress { get; set; } = "DB500.275.2";
+
+        /// <summary>视觉 PC 写入软件运行状态的地址，不代表相机或算法健康。</summary>
+        [Category("视觉输出变量"), DisplayName("软件在线地址")]
+        [Description("Bool，软件连接PLC成功后写True，正常关闭时写False；不代表相机或算法健康，异常断电时无法保证清零。")]
+        public string SoftwareOnlineAddress { get; set; } = "DB500.275.3";
+
         /// <summary>预留布尔信号地址 1。</summary>
         [Category("预留变量"), DisplayName("预留布尔地址1")]
         public string ReservedSignal1Address { get; set; } = string.Empty;
@@ -190,6 +200,8 @@ namespace SOPMistakeProofing.Common.Models
                 CycleResultCodeAddress = CycleResultCodeAddress,
                 ResultValidAddress = ResultValidAddress,
                 VisionReadyAddress = VisionReadyAddress,
+                HeartbeatAddress = HeartbeatAddress,
+                SoftwareOnlineAddress = SoftwareOnlineAddress,
                 ReservedSignal1Address = ReservedSignal1Address,
                 ReservedSignal2Address = ReservedSignal2Address
             };

@@ -24,9 +24,13 @@ namespace SOPMistakeProofing.Core.Detection.Models
         /// <summary>收到结束信号后读取的拉力结果，1为OK、2为NG、0为未确认。</summary>
         public ushort PlcResultCode { get; set; }
 
-        /// <summary>线上正式完成必须有合法枪号、真实起止时序及本次拉力OK。</summary>
+        /// <summary>本周期是否校验拉力；默认开启以保持旧项目和既有事件的判定规则。</summary>
+        public bool ForceResultValidationEnabled { get; set; } = true;
+
+        /// <summary>线上完成必须有合法枪号和真实起止时序；仅在使能时要求本次拉力OK。</summary>
         public bool HasPlcRivetingConfirmation => GunNumber >= 1 && GunNumber <= 3
-            && HasGunStartStopSignal && GunStopTime >= GunStartTime && PlcResultCode == 1;
+            && HasGunStartStopSignal && GunStopTime >= GunStartTime
+            && (!ForceResultValidationEnabled || PlcResultCode == 1);
 
         public DateTime StartTime { get; set; }
 
